@@ -429,6 +429,12 @@ fixtures = [
             ]
         ],
     },
+    "Workflow State",
+    "Workflow Action Master",
+    {
+        "doctype": "Workflow",
+        "filters": [["name", "in", ["KTA Mal Giris Sureci", "8D Formu Süreci"]]],
+    },
 ]
 doctype_js = {
     "Calisma Karti": "erpnextkta/kta_calisma_karti/doctype/calisma_karti/calisma_karti.js",
