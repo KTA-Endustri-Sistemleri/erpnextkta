@@ -176,17 +176,18 @@ def _get_deficit_bin_rows(target_wh: str) -> list[dict]:
 
 
 def _get_drafts_by_item(target_wh: str) -> dict[str, list]:
-    """Fetch in-flight draft replenishment order items grouped by item_code."""
+    """Fetch in-flight Draft and In Progress replenishment order items grouped by item_code."""
     rows = frappe.db.sql(
         """
         SELECT parent, item_code, suggested_batch_no, deficit_qty
         FROM `tabKTA Line Replenishment Item`
         WHERE docstatus = 0
+          AND COALESCE(is_skipped, 0) = 0
           AND parent IN (
             SELECT name FROM `tabKTA Line Replenishment Order`
             WHERE target_warehouse = %s
               AND docstatus = 0
-              AND status = 'Draft'
+              AND status IN ('Draft', 'In Progress')
           )
         """,
         (target_wh,),
@@ -309,8 +310,10 @@ def _build_deficit_result_row(
         "line_actual_qty": info["line_actual_qty"],
         "deficit_qty": deficit_qty,
         "suggested_source_warehouse": suggested_source_wh,
+        "source_parent_warehouse": central_wh,
         "suggested_batch_no": suggested_batch_no,
         "allocated_batches": allocated_batches,
+        "box_count": len(allocated_batches),
         "has_stock": has_stock,
         "available_stock": available_stock,
         "covered_by_draft": covered_by_draft,
