@@ -3,6 +3,61 @@
 
 
 
+## 🚀 v4.9.0 (2026-11-29)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **stock-reco**: add vue3 relabeling hub, draft labeling and rollback
+      
+      
+    
+      
+      
+        
+- **kta_stock**: add core package split and relabeling engine
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Testing
+
+    
+      
+      
+        
+- **stock-reco**: enable delete_linked_ledger_entries in override test
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.8.0 (2026-11-29)
 
 
