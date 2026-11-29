@@ -563,7 +563,7 @@ class TestWIPValuationReport(KTABaseTestCase):
                 "view_mode": "Flat 2D (Pivot)",
             }
         )
-        self.assertTrue(len(rows_day2_flat) >= 1)
+        self.assertGreaterEqual(len(rows_day2_flat), 1)
         self.assertTrue(
             all(flt(r["wo_confirmed_qty"], 4) == 0.0 for r in rows_day2_flat)
         )
@@ -3080,7 +3080,7 @@ class TestWIPValuationReport(KTABaseTestCase):
                     self.assertEqual(res["company"], self.company)
                     self.assertEqual(res["as_of_date"], "2026-11-25")
                     self.assertEqual(res["currency"], "TRY")
-                    self.assertTrue(len(res["rows"]) >= 1)
+                    self.assertGreaterEqual(len(res["rows"]), 1)
                     self.assertIsInstance(res["rows"][0]["last_posting_date"], str)
                     self.assertEqual(len(res["rows"][0]["last_posting_date"]), 10)
                     self.assertEqual(
