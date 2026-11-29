@@ -7,7 +7,9 @@ from frappe.tests.utils import FrappeTestCase
 from erpnextkta.kta_stock.line_replenishment_service import (
     allocate_fifo_batch,
     allocate_fifo_batches,
+    bulk_allocate_fifo_batches,
     create_line_replenishment_order,
+    get_in_flight_reserved_stock,
     get_warehouse_leaf_stock,
     override_item_source,
 )
@@ -110,6 +112,52 @@ class TestLineReplenishmentService(FrappeTestCase):
                 wh.warehouse_name = s_wh.replace(" - KTA", "").replace(" - _TC", "")
                 wh.company = cls.company
                 wh.parent_warehouse = cls.central_wh
+                wh.is_group = 0
+                wh.flags.ignore_permissions = True
+                wh.insert()
+                setattr(cls, attr, wh.name)
+
+        abbr = frappe.db.get_value("Company", cls.company, "abbr") or "_TC"
+        root_wh = frappe.db.get_value(
+            "Warehouse",
+            {
+                "company": cls.company,
+                "is_group": 1,
+                "parent_warehouse": ["in", ["", None]],
+            },
+            "name",
+        ) or frappe.db.get_value(
+            "Warehouse", {"company": cls.company, "is_group": 1}, "name"
+        )
+
+        cls.fifo_group_wh = f"_Test Line FIFO Group - {abbr}"
+        cls.fifo_shelf_a = f"_Test Line FIFO Shelf A - {abbr}"
+        cls.fifo_shelf_b = f"_Test Line FIFO Shelf B - {abbr}"
+        cls.fifo_target_wh = f"_Test Line FIFO Target - {abbr}"
+
+        if not frappe.db.exists("Warehouse", cls.fifo_group_wh):
+            fifo_grp = frappe.new_doc("Warehouse")
+            fifo_grp.warehouse_name = "_Test Line FIFO Group"
+            fifo_grp.company = cls.company
+            if root_wh:
+                fifo_grp.parent_warehouse = root_wh
+            fifo_grp.is_group = 1
+            fifo_grp.flags.ignore_permissions = True
+            fifo_grp.insert()
+            cls.fifo_group_wh = fifo_grp.name
+
+        for attr, wh_label, parent_wh in (
+            ("fifo_shelf_a", "_Test Line FIFO Shelf A", cls.fifo_group_wh),
+            ("fifo_shelf_b", "_Test Line FIFO Shelf B", cls.fifo_group_wh),
+            ("fifo_target_wh", "_Test Line FIFO Target", root_wh),
+        ):
+            wh_name = getattr(cls, attr)
+            if not frappe.db.exists("Warehouse", wh_name):
+                wh = frappe.new_doc("Warehouse")
+                wh.warehouse_name = wh_label
+                wh.company = cls.company
+                if parent_wh:
+                    wh.parent_warehouse = parent_wh
                 wh.is_group = 0
                 wh.flags.ignore_permissions = True
                 wh.insert()
@@ -244,6 +292,7 @@ class TestLineReplenishmentService(FrappeTestCase):
         self.assertNotIn(zero_item, item_codes)
         self.assertIn("_TEST-LRO-NO-BATCH", item_codes)
         self.assertEqual(doc.total_deficit_qty, 15.0)
+        frappe.delete_doc("KTA Line Replenishment Order", order_name, force=True)
 
     def test_get_warehouse_leaf_stock(self):
         """get_warehouse_leaf_stock accurately calculates leaf warehouse stock balances."""
@@ -299,6 +348,7 @@ class TestLineReplenishmentService(FrappeTestCase):
         self.assertEqual(len(doc.items), 2)
         self.assertEqual(doc.items[0].deficit_qty, 45.0)
         self.assertEqual(doc.items[1].deficit_qty, 55.0)
+        frappe.delete_doc("KTA Line Replenishment Order", order_name, force=True)
 
     def test_create_order_ignores_legacy_sourcing_kwargs(self):
         """Legacy sourcing kwargs and removed item keys are safely ignored."""
@@ -325,6 +375,7 @@ class TestLineReplenishmentService(FrappeTestCase):
         self.assertFalse(item_meta.has_field("sourcing_type"))
         self.assertFalse(item_meta.has_field("free_stock_qty"))
         self.assertEqual(doc.total_deficit_qty, 20.0)
+        frappe.delete_doc("KTA Line Replenishment Order", order_name, force=True)
 
     def test_allocate_fifo_batch(self):
         """allocate_fifo_batch returns None for non-batch item, and oldest batch for batch item."""
@@ -590,3 +641,772 @@ class TestLineReplenishmentService(FrappeTestCase):
         # Total deficit and picked are 30.0
         self.assertEqual(doc.total_deficit_qty, 30.0)
         self.assertEqual(doc.total_picked_qty, 30.0)
+        frappe.delete_doc("KTA Line Replenishment Order", order_name, force=True)
+
+    def test_fifo_prioritizes_manufacturing_date_over_creation_and_preserves_after_shelf_transfer(
+        self,
+    ):
+        """Older manufacturing_date wins over newer creation, and survives shelf Material Transfer."""
+        from frappe.utils import nowdate, nowtime
+
+        uid = frappe.generate_hash("", 5).upper()
+        grp_wh = self.fifo_group_wh
+        shelf_a = self.fifo_shelf_a
+        shelf_b = self.fifo_shelf_b
+        target_line_wh = self.fifo_target_wh
+
+        item_code = f"_TEST-LRO-MFG-FIFO-{uid}"
+        frappe.get_doc(
+            {
+                "doctype": "Item",
+                "item_code": item_code,
+                "item_name": item_code,
+                "item_group": create_test_item_group(),
+                "stock_uom": "Nos",
+                "is_stock_item": 1,
+                "has_batch_no": 1,
+                "create_new_batch": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+        batch_newer_mfg = f"BNEW{uid}0001"
+        batch_older_mfg = f"BOLD{uid}0001"
+
+        # Insert newer-mfg batch first so it has an earlier creation timestamp
+        b_new = frappe.get_doc(
+            {
+                "doctype": "Batch",
+                "batch_id": batch_newer_mfg,
+                "item": item_code,
+                "manufacturing_date": "2026-02-15",
+                "expiry_date": None,
+                "batch_qty": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+        b_old = frappe.get_doc(
+            {
+                "doctype": "Batch",
+                "batch_id": batch_older_mfg,
+                "item": item_code,
+                "manufacturing_date": "2026-01-05",
+                "expiry_date": None,
+                "batch_qty": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+        # Ensure creation timestamp of b_old is strictly later than b_new
+        frappe.db.set_value(
+            "Batch",
+            b_new.name,
+            "creation",
+            "2026-02-15 08:00:00",
+            update_modified=False,
+        )
+        frappe.db.set_value(
+            "Batch",
+            b_old.name,
+            "creation",
+            "2026-02-20 12:00:00",
+            update_modified=False,
+        )
+
+        # Receive both batches into shelf_a via Material Receipt
+        for batch_name, qty in ((b_new.name, 50.0), (b_old.name, 40.0)):
+            se = frappe.get_doc(
+                {
+                    "doctype": "Stock Entry",
+                    "stock_entry_type": "Material Receipt",
+                    "purpose": "Material Receipt",
+                    "company": self.company,
+                    "posting_date": nowdate(),
+                    "posting_time": nowtime(),
+                    "items": [
+                        {
+                            "item_code": item_code,
+                            "t_warehouse": shelf_a,
+                            "qty": qty,
+                            "allow_zero_valuation_rate": 1,
+                            "batch_no": batch_name,
+                            "use_serial_batch_fields": 1,
+                        }
+                    ],
+                }
+            )
+            se.insert(ignore_permissions=True)
+            se.submit()
+
+        single_alloc = allocate_fifo_batches(
+            item_code=item_code,
+            parent_warehouse=grp_wh,
+            required_qty=30.0,
+            target_warehouse=target_line_wh,
+        )
+        self.assertEqual(len(single_alloc), 1)
+        self.assertEqual(single_alloc[0]["batch_no"], b_old.name)
+        self.assertEqual(single_alloc[0]["warehouse"], shelf_a)
+
+        bulk_alloc = bulk_allocate_fifo_batches(
+            [
+                {
+                    "item_code": item_code,
+                    "parent_warehouse": grp_wh,
+                    "required_qty": 30.0,
+                }
+            ],
+            target_warehouse=target_line_wh,
+        )
+        self.assertEqual(len(bulk_alloc[item_code]), 1)
+        self.assertEqual(bulk_alloc[item_code][0]["batch_no"], b_old.name)
+        self.assertEqual(bulk_alloc[item_code][0]["warehouse"], shelf_a)
+
+        # Execute real Material Transfer moving older-mfg batch from shelf_a to shelf_b
+        move_se = frappe.get_doc(
+            {
+                "doctype": "Stock Entry",
+                "stock_entry_type": "Material Transfer",
+                "purpose": "Material Transfer",
+                "company": self.company,
+                "posting_date": nowdate(),
+                "posting_time": nowtime(),
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "s_warehouse": shelf_a,
+                        "t_warehouse": shelf_b,
+                        "qty": 40.0,
+                        "batch_no": b_old.name,
+                        "use_serial_batch_fields": 1,
+                    }
+                ],
+            }
+        )
+        move_se.insert(ignore_permissions=True)
+        move_se.submit()
+
+        single_after = allocate_fifo_batches(
+            item_code=item_code,
+            parent_warehouse=grp_wh,
+            required_qty=30.0,
+            target_warehouse=target_line_wh,
+        )
+        self.assertEqual(len(single_after), 1)
+        self.assertEqual(single_after[0]["batch_no"], b_old.name)
+        self.assertEqual(single_after[0]["warehouse"], shelf_b)
+
+        bulk_after = bulk_allocate_fifo_batches(
+            [
+                {
+                    "item_code": item_code,
+                    "parent_warehouse": grp_wh,
+                    "required_qty": 30.0,
+                }
+            ],
+            target_warehouse=target_line_wh,
+        )
+        self.assertEqual(len(bulk_after[item_code]), 1)
+        self.assertEqual(bulk_after[item_code][0]["batch_no"], b_old.name)
+        self.assertEqual(bulk_after[item_code][0]["warehouse"], shelf_b)
+
+    def test_create_order_multi_shelf_hub_payload_allocates_all_boxes(self):
+        """Hub payload spanning multiple shelves allocates all FIFO boxes across shelves."""
+        from frappe.utils import add_days, nowdate, nowtime
+
+        uid = frappe.generate_hash("", 5).upper()
+        item_code = f"_TEST-LRO-MULTI-SHELF-{uid}"
+        frappe.get_doc(
+            {
+                "doctype": "Item",
+                "item_code": item_code,
+                "item_name": item_code,
+                "item_group": create_test_item_group(),
+                "stock_uom": "Nos",
+                "is_stock_item": 1,
+                "has_batch_no": 1,
+                "create_new_batch": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+        b1 = frappe.get_doc(
+            {
+                "doctype": "Batch",
+                "batch_id": f"BMS1-{uid}",
+                "item": item_code,
+                "manufacturing_date": "2026-01-10",
+                "expiry_date": add_days(nowdate(), 60),
+                "batch_qty": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+        b2 = frappe.get_doc(
+            {
+                "doctype": "Batch",
+                "batch_id": f"BMS2-{uid}",
+                "item": item_code,
+                "manufacturing_date": "2026-02-10",
+                "expiry_date": add_days(nowdate(), 120),
+                "batch_qty": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+        for batch_name, shelf_wh, qty in (
+            (b1.name, self.fifo_shelf_a, 50.0),
+            (b2.name, self.fifo_shelf_b, 100.0),
+        ):
+            se = frappe.get_doc(
+                {
+                    "doctype": "Stock Entry",
+                    "stock_entry_type": "Material Receipt",
+                    "purpose": "Material Receipt",
+                    "company": self.company,
+                    "posting_date": nowdate(),
+                    "posting_time": nowtime(),
+                    "items": [
+                        {
+                            "item_code": item_code,
+                            "t_warehouse": shelf_wh,
+                            "qty": qty,
+                            "allow_zero_valuation_rate": 1,
+                            "batch_no": batch_name,
+                            "use_serial_batch_fields": 1,
+                        }
+                    ],
+                }
+            )
+            se.insert(ignore_permissions=True)
+            se.submit()
+
+        allocated_payload = [
+            {
+                "warehouse": self.fifo_shelf_a,
+                "batch_no": b1.name,
+                "allocated_qty": 50.0,
+            },
+            {
+                "warehouse": self.fifo_shelf_b,
+                "batch_no": b2.name,
+                "allocated_qty": 100.0,
+            },
+        ]
+
+        # Test Case A: explicit source_parent_warehouse with leaf suggested_source_warehouse
+        order_a_name = create_line_replenishment_order(
+            target_warehouse=self.fifo_target_wh,
+            items=[
+                {
+                    "item_code": item_code,
+                    "deficit_qty": 120.0,
+                    "source_parent_warehouse": self.fifo_group_wh,
+                    "suggested_source_warehouse": self.fifo_shelf_a,
+                    "allocated_batches": allocated_payload,
+                }
+            ],
+            company=self.company,
+        )
+        doc_a = frappe.get_doc("KTA Line Replenishment Order", order_a_name)
+        self.assertEqual(len(doc_a.items), 2)
+        self.assertEqual(doc_a.items[0].suggested_source_warehouse, self.fifo_shelf_a)
+        self.assertEqual(doc_a.items[0].suggested_batch_no, b1.name)
+        self.assertEqual(doc_a.items[0].deficit_qty, 50.0)
+        self.assertEqual(doc_a.items[1].suggested_source_warehouse, self.fifo_shelf_b)
+        self.assertEqual(doc_a.items[1].suggested_batch_no, b2.name)
+        self.assertEqual(doc_a.items[1].deficit_qty, 100.0)
+        self.assertEqual(doc_a.total_deficit_qty, 150.0)
+
+        # Release Test Case A's in-flight reservation before Test Case B re-allocates the same boxes
+        frappe.delete_doc("KTA Line Replenishment Order", order_a_name, force=True)
+
+        # Test Case B: omitted source_parent_warehouse falls back via allocated_batches LCA
+        order_b_name = create_line_replenishment_order(
+            target_warehouse=self.fifo_target_wh,
+            items=[
+                {
+                    "item_code": item_code,
+                    "deficit_qty": 120.0,
+                    "suggested_source_warehouse": self.fifo_shelf_a,
+                    "allocated_batches": allocated_payload,
+                }
+            ],
+            company=self.company,
+        )
+        doc_b = frappe.get_doc("KTA Line Replenishment Order", order_b_name)
+        self.assertEqual(len(doc_b.items), 2)
+        self.assertEqual(doc_b.items[0].suggested_source_warehouse, self.fifo_shelf_a)
+        self.assertEqual(doc_b.items[0].suggested_batch_no, b1.name)
+        self.assertEqual(doc_b.items[0].deficit_qty, 50.0)
+        self.assertEqual(doc_b.items[1].suggested_source_warehouse, self.fifo_shelf_b)
+        self.assertEqual(doc_b.items[1].suggested_batch_no, b2.name)
+        self.assertEqual(doc_b.items[1].deficit_qty, 100.0)
+        self.assertEqual(doc_b.total_deficit_qty, 150.0)
+        frappe.delete_doc("KTA Line Replenishment Order", order_b_name, force=True)
+
+    def _create_test_item_with_batches(
+        self, prefix: str, batches: list[tuple[str, str, int, float]]
+    ) -> tuple[str, list[str]]:
+        """Create a unique batch-tracked Item and receive given (suffix, shelf, expiry_days, qty) batches."""
+        from frappe.utils import add_days, nowdate, nowtime
+
+        uid = frappe.generate_hash("", 5).upper()
+        item_code = f"_TEST-LRO-{prefix}-{uid}"
+        frappe.get_doc(
+            {
+                "doctype": "Item",
+                "item_code": item_code,
+                "item_name": item_code,
+                "item_group": create_test_item_group(),
+                "stock_uom": "Nos",
+                "is_stock_item": 1,
+                "has_batch_no": 1,
+                "create_new_batch": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+        batch_names: list[str] = []
+        for suffix, shelf_wh, expiry_days, qty in batches:
+            batch_doc = frappe.get_doc(
+                {
+                    "doctype": "Batch",
+                    "batch_id": f"{prefix}-{suffix}-{uid}",
+                    "item": item_code,
+                    "manufacturing_date": "2026-01-10",
+                    "expiry_date": add_days(nowdate(), expiry_days),
+                    "batch_qty": 0,
+                }
+            ).insert(ignore_permissions=True)
+            batch_names.append(batch_doc.name)
+
+            se = frappe.get_doc(
+                {
+                    "doctype": "Stock Entry",
+                    "stock_entry_type": "Material Receipt",
+                    "purpose": "Material Receipt",
+                    "company": self.company,
+                    "posting_date": nowdate(),
+                    "posting_time": nowtime(),
+                    "items": [
+                        {
+                            "item_code": item_code,
+                            "t_warehouse": shelf_wh,
+                            "qty": qty,
+                            "allow_zero_valuation_rate": 1,
+                            "batch_no": batch_doc.name,
+                            "use_serial_batch_fields": 1,
+                        }
+                    ],
+                }
+            )
+            se.insert(ignore_permissions=True)
+            se.submit()
+
+        return item_code, batch_names
+
+    def test_allocate_and_bulk_allocate_skip_batches_reserved_in_draft_and_in_progress_orders(
+        self,
+    ):
+        """Draft (any target wh) and In Progress orders reserve batches; skipped/Completed/Cancelled do not."""
+        item_code, (b1, b2, b3, b4) = self._create_test_item_with_batches(
+            "EXCB",
+            [
+                ("B1", self.fifo_shelf_a, 30, 20.0),
+                ("B2", self.fifo_shelf_a, 60, 20.0),
+                ("B3", self.fifo_shelf_b, 90, 20.0),
+                ("B4", self.fifo_shelf_b, 120, 20.0),
+            ],
+        )
+
+        # Draft order targeting a DIFFERENT warehouse still reserves B1 globally
+        draft_order = frappe.get_doc(
+            {
+                "doctype": "KTA Line Replenishment Order",
+                "target_warehouse": self.target_wh,
+                "company": self.company,
+                "status": "Draft",
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "uom": "Nos",
+                        "deficit_qty": 20.0,
+                        "suggested_source_warehouse": self.fifo_shelf_a,
+                        "suggested_batch_no": b1,
+                    }
+                ],
+            }
+        ).insert(ignore_permissions=True)
+
+        # In Progress order reserves picked_batch_no B2; is_skipped=1 row must NOT reserve B3
+        in_progress_order = frappe.get_doc(
+            {
+                "doctype": "KTA Line Replenishment Order",
+                "target_warehouse": self.sibling_wh,
+                "company": self.company,
+                "status": "In Progress",
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "uom": "Nos",
+                        "deficit_qty": 20.0,
+                        "suggested_source_warehouse": self.fifo_shelf_a,
+                        "suggested_batch_no": b1,
+                        "is_picked": 1,
+                        "picked_qty": 20.0,
+                        "picked_source_warehouse": self.fifo_shelf_a,
+                        "picked_batch_no": b2,
+                    },
+                    {
+                        "item_code": item_code,
+                        "uom": "Nos",
+                        "deficit_qty": 20.0,
+                        "suggested_source_warehouse": self.fifo_shelf_b,
+                        "suggested_batch_no": b3,
+                        "is_skipped": 1,
+                    },
+                ],
+            }
+        ).insert(ignore_permissions=True)
+
+        # Completed and Cancelled orders must NOT reserve B3 or B4
+        completed_order = frappe.get_doc(
+            {
+                "doctype": "KTA Line Replenishment Order",
+                "target_warehouse": self.target_wh,
+                "company": self.company,
+                "status": "Completed",
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "uom": "Nos",
+                        "deficit_qty": 20.0,
+                        "suggested_source_warehouse": self.fifo_shelf_b,
+                        "suggested_batch_no": b3,
+                    }
+                ],
+            }
+        ).insert(ignore_permissions=True)
+
+        cancelled_order = frappe.get_doc(
+            {
+                "doctype": "KTA Line Replenishment Order",
+                "target_warehouse": self.target_wh,
+                "company": self.company,
+                "status": "Cancelled",
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "uom": "Nos",
+                        "deficit_qty": 20.0,
+                        "suggested_source_warehouse": self.fifo_shelf_b,
+                        "suggested_batch_no": b4,
+                    }
+                ],
+            }
+        ).insert(ignore_permissions=True)
+
+        reserved_batches, reserved_non_batch = get_in_flight_reserved_stock([item_code])
+        self.assertEqual(reserved_batches.get(item_code), {b1, b2})
+        self.assertEqual(reserved_non_batch, {})
+
+        single_alloc = allocate_fifo_batches(
+            item_code=item_code,
+            parent_warehouse=self.fifo_group_wh,
+            required_qty=25.0,
+            target_warehouse=self.fifo_target_wh,
+        )
+        self.assertEqual([a["batch_no"] for a in single_alloc], [b3, b4])
+
+        bulk_alloc = bulk_allocate_fifo_batches(
+            [
+                {
+                    "item_code": item_code,
+                    "parent_warehouse": self.fifo_group_wh,
+                    "required_qty": 25.0,
+                }
+            ],
+            target_warehouse=self.fifo_target_wh,
+        )
+        self.assertEqual([a["batch_no"] for a in bulk_alloc[item_code]], [b3, b4])
+
+        for ord_doc in (
+            draft_order,
+            in_progress_order,
+            completed_order,
+            cancelled_order,
+        ):
+            frappe.delete_doc("KTA Line Replenishment Order", ord_doc.name, force=True)
+
+    def test_create_order_does_not_double_allocate_reserved_batch_and_skips_when_none_left(
+        self,
+    ):
+        """Sequential orders allocate distinct batches and raise ValidationError when none remain."""
+        item_code, (b1, b2) = self._create_test_item_with_batches(
+            "DBL",
+            [
+                ("B1", self.fifo_shelf_a, 30, 30.0),
+                ("B2", self.fifo_shelf_b, 60, 40.0),
+            ],
+        )
+
+        # 1st order allocates B1
+        order_1_name = create_line_replenishment_order(
+            target_warehouse=self.fifo_target_wh,
+            items=[
+                {
+                    "item_code": item_code,
+                    "deficit_qty": 25.0,
+                    "suggested_source_warehouse": self.fifo_group_wh,
+                }
+            ],
+            company=self.company,
+        )
+        doc_1 = frappe.get_doc("KTA Line Replenishment Order", order_1_name)
+        self.assertEqual(len(doc_1.items), 1)
+        self.assertEqual(doc_1.items[0].suggested_batch_no, b1)
+        self.assertEqual(doc_1.items[0].suggested_source_warehouse, self.fifo_shelf_a)
+
+        # 2nd order skips reserved B1 (even if stale suggested_batch_no=B1 is sent) and gets B2
+        order_2_name = create_line_replenishment_order(
+            target_warehouse=self.target_wh,
+            items=[
+                {
+                    "item_code": item_code,
+                    "deficit_qty": 25.0,
+                    "suggested_source_warehouse": self.fifo_group_wh,
+                    "suggested_batch_no": b1,
+                }
+            ],
+            company=self.company,
+        )
+        doc_2 = frappe.get_doc("KTA Line Replenishment Order", order_2_name)
+        self.assertEqual(len(doc_2.items), 1)
+        self.assertEqual(doc_2.items[0].suggested_batch_no, b2)
+        self.assertEqual(doc_2.items[0].suggested_source_warehouse, self.fifo_shelf_b)
+
+        # 3rd order has zero unreserved batches left -> must NOT fall back to stale B1
+        with self.assertRaises(frappe.ValidationError):
+            create_line_replenishment_order(
+                target_warehouse=self.sibling_wh,
+                items=[
+                    {
+                        "item_code": item_code,
+                        "deficit_qty": 25.0,
+                        "suggested_source_warehouse": self.fifo_group_wh,
+                        "suggested_batch_no": b1,
+                    }
+                ],
+                company=self.company,
+            )
+
+        # Mixed payload skips exhausted batch item and creates order with available non-batch item
+        order_3_name = create_line_replenishment_order(
+            target_warehouse=self.sibling_wh,
+            items=[
+                {
+                    "item_code": item_code,
+                    "deficit_qty": 25.0,
+                    "suggested_source_warehouse": self.fifo_group_wh,
+                    "suggested_batch_no": b1,
+                },
+                {
+                    "item_code": "_TEST-LRO-ITEM-2",
+                    "deficit_qty": 10.0,
+                    "suggested_source_warehouse": self.central_wh,
+                },
+            ],
+            company=self.company,
+        )
+        doc_3 = frappe.get_doc("KTA Line Replenishment Order", order_3_name)
+        self.assertEqual([r.item_code for r in doc_3.items], ["_TEST-LRO-ITEM-2"])
+
+        for ord_name in (order_1_name, order_2_name, order_3_name):
+            frappe.delete_doc("KTA Line Replenishment Order", ord_name, force=True)
+
+    def test_non_batch_in_flight_qty_deducted_from_shelf_allocation(self):
+        """In-flight non-batch reservations are deducted per shelf in allocation and fallback."""
+        from frappe.utils import nowdate, nowtime
+
+        uid = frappe.generate_hash("", 5).upper()
+        item_code = f"_TEST-LRO-NBEXC-{uid}"
+        frappe.get_doc(
+            {
+                "doctype": "Item",
+                "item_code": item_code,
+                "item_name": item_code,
+                "item_group": create_test_item_group(),
+                "stock_uom": "Nos",
+                "is_stock_item": 1,
+                "has_batch_no": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+        for shelf_wh, qty in ((self.fifo_shelf_a, 50.0), (self.fifo_shelf_b, 30.0)):
+            se = frappe.get_doc(
+                {
+                    "doctype": "Stock Entry",
+                    "stock_entry_type": "Material Receipt",
+                    "purpose": "Material Receipt",
+                    "company": self.company,
+                    "posting_date": nowdate(),
+                    "posting_time": nowtime(),
+                    "items": [
+                        {
+                            "item_code": item_code,
+                            "t_warehouse": shelf_wh,
+                            "qty": qty,
+                            "allow_zero_valuation_rate": 1,
+                        }
+                    ],
+                }
+            )
+            se.insert(ignore_permissions=True)
+            se.submit()
+
+        # Reserve 35.0 on fifo_shelf_a via Draft order (15.0 remains on shelf A, 30.0 on shelf B)
+        order_1_name = create_line_replenishment_order(
+            target_warehouse=self.fifo_target_wh,
+            items=[
+                {
+                    "item_code": item_code,
+                    "deficit_qty": 35.0,
+                    "suggested_source_warehouse": self.fifo_shelf_a,
+                }
+            ],
+            company=self.company,
+        )
+
+        allocs = allocate_fifo_batches(
+            item_code=item_code,
+            parent_warehouse=self.fifo_group_wh,
+            required_qty=40.0,
+            target_warehouse=self.fifo_target_wh,
+        )
+        alloc_by_wh = {a["warehouse"]: a["allocated_qty"] for a in allocs}
+        self.assertEqual(alloc_by_wh.get(self.fifo_shelf_a), 15.0)
+        self.assertEqual(alloc_by_wh.get(self.fifo_shelf_b), 25.0)
+
+        # Reserve the remaining 15.0 on shelf A and 30.0 on shelf B (In Progress with picked_qty)
+        order_2 = frappe.get_doc(
+            {
+                "doctype": "KTA Line Replenishment Order",
+                "target_warehouse": self.target_wh,
+                "company": self.company,
+                "status": "In Progress",
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "uom": "Nos",
+                        "deficit_qty": 15.0,
+                        "suggested_source_warehouse": self.fifo_shelf_a,
+                        "is_picked": 1,
+                        "picked_qty": 15.0,
+                        "picked_source_warehouse": self.fifo_shelf_a,
+                    },
+                    {
+                        "item_code": item_code,
+                        "uom": "Nos",
+                        "deficit_qty": 20.0,
+                        "suggested_source_warehouse": self.fifo_shelf_b,
+                        "is_picked": 1,
+                        "picked_qty": 30.0,
+                        "picked_source_warehouse": self.fifo_shelf_b,
+                    },
+                ],
+            }
+        ).insert(ignore_permissions=True)
+
+        self.assertEqual(
+            allocate_fifo_batches(
+                item_code=item_code,
+                parent_warehouse=self.fifo_group_wh,
+                required_qty=10.0,
+                target_warehouse=self.fifo_target_wh,
+            ),
+            [],
+        )
+
+        with self.assertRaises(frappe.ValidationError):
+            create_line_replenishment_order(
+                target_warehouse=self.sibling_wh,
+                items=[
+                    {
+                        "item_code": item_code,
+                        "deficit_qty": 10.0,
+                        "suggested_source_warehouse": self.fifo_group_wh,
+                    }
+                ],
+                company=self.company,
+            )
+
+        frappe.delete_doc("KTA Line Replenishment Order", order_1_name, force=True)
+        frappe.delete_doc("KTA Line Replenishment Order", order_2.name, force=True)
+
+    def test_override_item_source_excludes_other_orders_but_allows_self_order(self):
+        """override_item_source excludes other orders' batches while keeping own batch eligible."""
+        item_code, (b1, b2, b3, b4) = self._create_test_item_with_batches(
+            "OVRD",
+            [
+                ("B1", self.fifo_shelf_a, 30, 20.0),
+                ("B2", self.fifo_shelf_a, 60, 20.0),
+                ("B3", self.fifo_shelf_b, 90, 20.0),
+                ("B4", self.fifo_shelf_b, 120, 20.0),
+            ],
+        )
+
+        order_1_name = create_line_replenishment_order(
+            target_warehouse=self.fifo_target_wh,
+            items=[
+                {
+                    "item_code": item_code,
+                    "deficit_qty": 20.0,
+                    "suggested_source_warehouse": self.fifo_shelf_a,
+                }
+            ],
+            company=self.company,
+        )
+        doc_1 = frappe.get_doc("KTA Line Replenishment Order", order_1_name)
+        self.assertEqual(doc_1.items[0].suggested_batch_no, b1)
+
+        order_2_name = create_line_replenishment_order(
+            target_warehouse=self.target_wh,
+            items=[
+                {
+                    "item_code": item_code,
+                    "deficit_qty": 20.0,
+                    "suggested_source_warehouse": self.fifo_shelf_a,
+                }
+            ],
+            company=self.company,
+        )
+        doc_2 = frappe.get_doc("KTA Line Replenishment Order", order_2_name)
+        self.assertEqual(doc_2.items[0].suggested_batch_no, b2)
+
+        # Re-evaluating on shelf_a must exclude order_1's B1 but still allow order_2's own B2
+        res_self = override_item_source(
+            order_name=order_2_name,
+            item_code=item_code,
+            new_source_warehouse=self.fifo_shelf_a,
+        )
+        self.assertEqual(res_self["suggested_batch_no"], b2)
+
+        # Order 3 reserves B3 on shelf_b; overriding order_2 to shelf_b must skip B3 and pick B4
+        order_3_name = create_line_replenishment_order(
+            target_warehouse=self.sibling_wh,
+            items=[
+                {
+                    "item_code": item_code,
+                    "deficit_qty": 20.0,
+                    "suggested_source_warehouse": self.fifo_shelf_b,
+                }
+            ],
+            company=self.company,
+        )
+        doc_3 = frappe.get_doc("KTA Line Replenishment Order", order_3_name)
+        self.assertEqual(doc_3.items[0].suggested_batch_no, b3)
+
+        res_other = override_item_source(
+            order_name=order_2_name,
+            item_code=item_code,
+            new_source_warehouse=self.fifo_shelf_b,
+        )
+        self.assertEqual(res_other["suggested_batch_no"], b4)
+
+        for ord_name in (order_1_name, order_2_name, order_3_name):
+            frappe.delete_doc("KTA Line Replenishment Order", ord_name, force=True)
