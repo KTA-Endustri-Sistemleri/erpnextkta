@@ -1,11 +1,18 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { WorkOrderViewMode } from '../types';
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
-const props = defineProps<{
-  activeView: WorkOrderViewMode;
-}>();
+const props = withDefaults(
+  defineProps<{
+    activeView: WorkOrderViewMode;
+    canAccessManufacturing?: boolean;
+  }>(),
+  {
+    canAccessManufacturing: true,
+  }
+);
 
 const emit = defineEmits<{
   (e: 'update:activeView', view: WorkOrderViewMode): void;
@@ -26,6 +33,12 @@ const tabs: NavTab[] = [
   { id: 'reports', icon: '📊', label: 'Reports' },
 ];
 
+const visibleTabs = computed(() =>
+  props.canAccessManufacturing === false
+    ? tabs.filter((tab) => tab.id === 'reports')
+    : tabs
+);
+
 function handleSelectTab(view: WorkOrderViewMode) {
   if (props.activeView === view) return;
   emit('update:activeView', view);
@@ -42,7 +55,7 @@ function handleSelectTab(view: WorkOrderViewMode) {
 
     <nav class="navbar-tabs" role="tablist" :aria-label="__('Shopfloor Views')">
       <button
-        v-for="tab in tabs"
+        v-for="tab in visibleTabs"
         :key="tab.id"
         type="button"
         role="tab"

@@ -335,7 +335,11 @@ export interface WorkOrderPrintOptionsResponse {
   allow_print_for_cancelled: number;
 }
 
-export type ReportCategory = "Üretim Teyitleri" | "Malzeme ve Stok" | "Analitik";
+export type ReportCategory =
+  | "Üretim Teyitleri"
+  | "Malzeme ve Stok"
+  | "Maliyet ve Muhasebe"
+  | "Analitik";
 
 export interface ReportDefinition {
   id: string;
@@ -343,6 +347,7 @@ export interface ReportDefinition {
   description: string;
   category: ReportCategory;
   icon: string;
+  allowedRoles?: string[];
   component: Component;
 }
 
@@ -602,5 +607,121 @@ export interface BulkCancelConfirmationsResponse {
   cascade_cancelled: BulkCancelCascadeItem[];
   failed: BulkCancelFailedItem[];
   affected_work_orders: string[];
+}
+
+export type WipValuationViewMode = "Tree View" | "Flat 2D (Pivot)";
+
+export interface WipValuationColumn {
+  label: string;
+  fieldname: string;
+  fieldtype: string;
+  options?: string;
+  width?: number;
+  sortable?: boolean;
+}
+
+export interface WipValuationTreeRow {
+  work_order: string;
+  production_item?: string | null;
+  item_name?: string | null;
+  wo_status?: string | null;
+  qty?: number | null;
+  produced_qty?: number | null;
+  required_qty?: number | null;
+  consumed_qty?: number | null;
+  remaining_qty?: number | null;
+  wip_qty?: number | null;
+  uom?: string | null;
+  unit_rate?: number | null;
+  consumed_value?: number | null;
+  fg_transferred_value?: number | null;
+  wip_adjustment_value?: number | null;
+  wip_balance?: number | null;
+  wip_in_wip_account?: number | null;
+  wip_in_adjustment_account?: number | null;
+  last_posting_date?: string | null;
+  currency?: string;
+  indent: number;
+  tree_node: string;
+  parent_node: string;
+  row_type: string;
+  work_order_ref?: string | null;
+  operation?: string | null;
+  material_item?: string | null;
+}
+
+export interface WipValuationFlatRow {
+  posting_date?: string | null;
+  work_order: string;
+  wo_status?: string | null;
+  item_code?: string | null;
+  item_name?: string | null;
+  planned_qty?: number | null;
+  wo_confirmed_qty?: number | null;
+  wo_consumed_value?: number | null;
+  wo_fg_output_value?: number | null;
+  wo_classic_fg_value?: number | null;
+  wo_scrap_value?: number | null;
+  wo_wip_balance?: number | null;
+  operation?: string | null;
+  op_sequence?: number | null;
+  op_confirmed_qty?: number | null;
+  op_wip_qty?: number | null;
+  raw_material_code?: string | null;
+  raw_material_name?: string | null;
+  required_qty?: number | null;
+  consumed_qty?: number | null;
+  remaining_qty?: number | null;
+  wip_qty?: number | null;
+  stock_uom?: string | null;
+  raw_material_value?: number | null;
+  raw_material_wip_value?: number | null;
+  consumption_source?: string | null;
+  currency?: string;
+}
+
+export interface WipValuationSummaryItem {
+  key?: string;
+  value: number;
+  label: string;
+  datatype: string;
+  currency?: string;
+  indicator?: string;
+}
+
+export interface WipValuationWorkOrderOption {
+  name: string;
+  production_item: string;
+  item_name?: string | null;
+  status?: string | null;
+}
+
+export interface WipValuationFilterOptions {
+  companies: string[];
+  work_orders: WipValuationWorkOrderOption[];
+}
+
+export interface WipValuationReportResponse {
+  company: string;
+  as_of_date: string;
+  currency: string;
+  view_mode: WipValuationViewMode;
+  columns: WipValuationColumn[];
+  rows: (WipValuationTreeRow | WipValuationFlatRow)[];
+  total_row?: WipValuationTreeRow | null;
+  summary: WipValuationSummaryItem[];
+  filter_options: WipValuationFilterOptions;
+}
+
+export interface WipValuationFiltersState {
+  company: string;
+  as_of_date: string;
+  work_order: string;
+  wo_status: string;
+  only_open_wip: boolean;
+  show_consumption_details: boolean;
+  include_classic_manufacture: boolean;
+  view_mode: WipValuationViewMode;
+  search: string;
 }
 
