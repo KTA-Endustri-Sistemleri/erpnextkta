@@ -283,14 +283,19 @@
         <h4 class="flow-card-title">[ 📊 Raporlar ] (<code>Reports</code>) Görünümü</h4>
       </div>
       <p class="flow-card-desc">
-        <strong>Genişletilebilir Rapor Kataloğu ve Saha Analizi:</strong> Sol
-        çekmecede <code>ReportsSidebar</code> üzerinden kategori bazlı rapor
-        kataloğunu sunar: <em>Üretim Teyitleri</em> altında
+        <strong>Genişletilebilir Rapor Kataloğu ve Saha/Maliyet Analizi:</strong> Sol
+        çekmecede <code>ReportsSidebar</code> üzerinden rol bazlı filtrelenen kategori
+        bazlı rapor kataloğunu sunar: <em>Üretim Teyitleri</em> altında
         <em>İş Emri Operasyon Tamamlanma Özeti</em> (aktif iş emirlerindeki
-        tamamlanan/kısmi/teyitsiz operasyonlar, CO11N detayları) ve
+        tamamlanan/kısmi/teyitsiz operasyonlar, CO11N detayları),
         <em>Malzeme ve Stok</em> altında <em>Eksik Malzeme ile Açılan İş Emirleri</em>
         (canlı depo stok karşılama, kritik eksik / transfer gerekli ayrımı ve
-        genişletilebilir hammadde kırılımı) tek ekrandan yönetilir.
+        genişletilebilir hammadde kırılımı) ile yetkili yöneticiler ve muhasebe
+        kullanıcıları için <em>Maliyet ve Muhasebe</em> altında
+        <strong><em>KTA WIP Valuation Report</em></strong> (<em>KTA WIP Değerleme Raporu</em>)
+        tek ekrandan yönetilir. Üretim rolü olmayan <code>Accounts User</code> ve
+        <code>Accounts Manager</code> kullanıcıları doğrudan <code>Raporlar</code>
+        sekmesine açılarak yalnızca <em>Maliyet ve Muhasebe</em> raporunu görür.
       </p>
     </div>
 
@@ -808,16 +813,19 @@ flowchart TD
     </div>
   </div>
 
-  <h3>D. Raporlar Görünümü: Genişletilebilir Rapor Kataloğu, Operasyon Tamamlanma Özeti ve Eksik Malzeme Raporu</h3>
+  <h3>D. Raporlar Görünümü: Genişletilebilir Rapor Kataloğu, Operasyon Tamamlanma, Eksik Malzeme ve WIP Değerleme Raporları</h3>
   <div class="step-container">
     <div class="step-item">
-      <h4>1. Genişletilebilir Sol Rapor Kataloğu (<code>ReportsSidebar</code>)</h4>
+      <h4>1. Genişletilebilir Sol Rapor Kataloğu (<code>ReportsSidebar</code>) ve Rol Bazlı İzolasyon</h4>
       <p>
         Üst navigasyonda <strong>[ 📊 Raporlar ]</strong> (<code>Reports</code>) sekmesi seçildiğinde, sol çekmece iş emri listesi yerine deklaratif kayıt defterinden (<code>reports/registry.ts</code> — <code>REPORT_CATALOG</code>) beslenen genişletilebilir rapor kataloğunu (<code>ReportsSidebar</code>) yükler:
       </p>
       <ul>
         <li>
-          <strong>Kategori Gruplama ve Arama:</strong> Raporlar kategori başlıkları (<em>Üretim Teyitleri</em> altında <code>operation_completion</code> — <em>İş Emri Operasyon Tamamlanma Özeti</em> ve <em>Malzeme ve Stok</em> altında 2. rapor olarak <code>material_shortage</code> — <em>Eksik Malzeme ile Açılan İş Emirleri</em>) altında listelenir; sol paneldeki <code>Rapor Ara…</code> kutusuyla rapor adı, açıklama veya kategoriye göre anlık süzme yapılır.
+          <strong>Kategori Gruplama ve Arama:</strong> Raporlar rol yetkisine göre filtrelenen kategori başlıkları (<em>Üretim Teyitleri</em> altında <code>operation_completion</code> — <em>İş Emri Operasyon Tamamlanma Özeti</em>, <em>Malzeme ve Stok</em> altında <code>material_shortage</code> — <em>Eksik Malzeme ile Açılan İş Emirleri</em> ve <em>Maliyet ve Muhasebe</em> altında <code>wip_valuation</code> — <em>KTA WIP Valuation Report</em>) altında listelenir; sol paneldeki <code>Rapor Ara…</code> kutusuyla rapor adı, açıklama veya kategoriye göre anlık süzme yapılır.
+        </li>
+        <li>
+          <strong>Rol Bazlı Görünüm ve Sekme İzolasyonu:</strong> <code>Manufacturing User</code> kullanıcıları <em>Üretim Teyitleri</em> ve <em>Malzeme ve Stok</em> raporlarını görür, ancak <em>Maliyet ve Muhasebe</em> kategorisindeki <code>KTA WIP Valuation Report</code> kendilerinden gizlenir. Buna karşılık üretim rolü taşımayan <code>Accounts User</code> ve <code>Accounts Manager</code> kullanıcıları Shopfloor Hub'a girdiklerinde doğrudan <code>Raporlar</code> sekmesine yönlendirilir; üst navigasyondaki üretim yürütme sekmeleri (<code>Work Orders</code>, <code>Operations</code>, <code>Teyitler</code>, <code>Work Cards</code>) gizlenir ve sol katalogda yalnızca <em>Maliyet ve Muhasebe &rarr; KTA WIP Valuation Report</em> yer alır (detaylar için bkz. <strong>Bölüm 5.F</strong>).
         </li>
         <li>
           <strong>Modüler Genişletilebilirlik:</strong> Seçilen rapor sağdaki çalışma alanında (<code>ReportsWorkspace</code>) dinamik olarak render edilir; yeni Shopfloor raporları mevcut çekirdek kokpit kodunu değiştirmeden kataloğa eklenebilir.
@@ -885,6 +893,13 @@ flowchart TD
           <strong>Genişletilebilir Hammadde Kırılımı ve Düz CSV Dışa Aktarma:</strong> Herhangi bir iş emri satırı genişletildiğinde <code>MaterialShortageItemsRow.vue</code> alt tablosu <em>Hammadde</em>, <em>Operasyon</em>, <em>Kaynak Depo</em>, <em>Kalan İhtiyaç</em>, <em>Hat Deposu</em>, <em>Diğer Depolar</em>, <em>Eksik Miktar</em> ve <em>Durum</em> sütunlarını listeler; <code>İş Emrine Git →</code> düğmesiyle ilgili iş emri doğrudan <code>Work Orders</code> görünümünde açılır. <strong><code>⬇ CSV İndir</code></strong> komutu ise e-tablo uyumluluğu için iş emri-hammadde ikilisi bazında <code>"Oluşturma Tarihi"</code> (<code>wo_creation</code>) sütununu da içeren <strong>düz <code>(İş Emri, Hammadde)</code> satırları</strong> halinde (<code>shopfloor-eksik-malzeme-YYYY-MM-DD.csv</code>) dışa aktarır.
         </li>
       </ul>
+    </div>
+
+    <div class="step-item">
+      <h4>5. KTA WIP Valuation Report (<code>wip_valuation</code> — Maliyet ve Muhasebe)</h4>
+      <p>
+        Kataloğun <strong>Maliyet ve Muhasebe</strong> kategorisindeki yerleşik raporu (<code>reports/registry.ts</code> &mdash; <code>id: "wip_valuation"</code>; bileşenler: <code>WipValuationReport.vue</code>, <code>WipValuationFilters.vue</code>, <code>WipValuationTreeTable.vue</code>, <code>WipValuationFlatTable.vue</code>) önceki bağımsız Desk Script Report'un yerini alarak Shopfloor Hub içinde doğrudan çalışır. <code>System Manager</code>, <code>Manufacturing Manager</code>, <code>Accounts Manager</code>, <code>Accounts User</code> (ve <code>Administrator</code>) rollerine açıktır; <code>Manufacturing User</code> rolü raporu görmez ve API çağrılarında <code>PermissionError</code> alır. Üretim rolü olmayan muhasebe kullanıcıları (<code>Accounts User</code> / <code>Accounts Manager</code>) için yalnızca <code>Raporlar</code> sekmesi ve <em>Maliyet ve Muhasebe</em> raporu görüntülenir, üretim sekmeleri ile <code>İş Emrine Git</code> bağlantıları gizlenir. 8 orijinal filtre + serbest metin <code>Search</code>, 5 KPI kartı, 19 sütunlu 3 seviyeli <code>Tree View</code>, 26 sütunlu <code>Flat 2D (Pivot)</code>, terminal açık WIP vurgusu, tek tıkla <code>Export 2D Excel</code> (<code>.xlsx</code>) ve <code>Export CSV</code> (<code>CSV İndir</code>) dahil tüm yeteneklerin ayrıntılı muhasebe kuralları <strong>Bölüm 5.F</strong>'de açıklanmıştır.
+      </p>
     </div>
   </div>
 
@@ -1281,9 +1296,9 @@ flowchart TD
     </ul>
   </div>
 
-  <h3>F. Salt-Okunur <code>KTA WIP Valuation Report</code> (İş Emri WIP Değerleme Raporu)</h3>
+  <h3>F. Salt-Okunur <code>KTA WIP Valuation Report</code> (<code>KTA WIP Değerleme Raporu</code> — Shopfloor Hub &rarr; Raporlar &rarr; Maliyet ve Muhasebe)</h3>
   <p>
-    Muhasebe ve üretim kontrol ekiplerinin sahadaki açık üretim değerini muhasebe defteriyle birebir (GL-exact) izleyebilmesi için <strong>Rapor &rarr; KTA WIP Valuation Report</strong> ekranı sunulur. Rapor tamamen <strong>salt-okunurdur</strong> (yalnızca analiz amaçlıdır; otomatik veya taslak mahsup fişi oluşturmaz).
+    Muhasebe ve üretim kontrol ekiplerinin sahadaki açık üretim değerini muhasebe defteriyle birebir (GL-exact) izleyebilmesi için önceki bağımsız Desk Script Report yerine <strong>Shopfloor Hub &rarr; Raporlar (<code>Reports</code>) &rarr; Maliyet ve Muhasebe &rarr; <code>KTA WIP Valuation Report</code></strong> (<em>KTA WIP Değerleme Raporu</em>) ekranı yerleşik (native) olarak sunulur. Backend servis ve Excel dışa aktarma katmanı <code>kta_shopfloor/services/wip_valuation_service.py</code> ile <code>kta_shopfloor/api.py</code> (<code>get_wip_valuation_report</code>, <code>export_wip_valuation_2d_excel</code>) üzerinde, ön yüz ise <code>public/shopfloor-hub/components/reports/WipValuation*.vue</code> (<code>WipValuationReport.vue</code>, <code>WipValuationFilters.vue</code>, <code>WipValuationTreeTable.vue</code>, <code>WipValuationFlatTable.vue</code>) ve <code>reports/wipValuationFormatters.ts</code> bileşenleri üzerinde çalışır. Rapor tamamen <strong>salt-okunurdur</strong> (yalnızca analiz amaçlıdır; otomatik veya taslak mahsup fişi oluşturmaz).
   </p>
 
   <table class="doc-table">
@@ -1295,33 +1310,50 @@ flowchart TD
     </thead>
     <tbody>
       <tr>
-        <td><strong>Filtreler</strong></td>
+        <td><strong>Rol Bazlı Erişim ve UI İzolasyonu</strong></td>
         <td>
-          <code>Company</code> (Şirket), <code>As Of Date</code> (Tarih İtibarıyla), <code>Work Order</code> (İş Emri), <code>Work Order Status</code> (<code>In Process</code>, <code>Not Started</code>, <code>Completed</code>, <code>Stopped</code>, <code>Closed</code>, <code>Cancelled</code>), <code>Only Open WIP</code> (Yalnızca Açık WIP — varsayılan olarak işaretlidir), <code>Show Operation &amp; Material Breakdown</code> (Operasyon ve Malzeme Kırılımını Göster — varsayılan olarak işaretlidir).
+          <ul>
+            <li><strong>İzin Verilen Roller:</strong> <code>Manufacturing Manager</code>, <code>Accounts Manager</code>, <code>Accounts User</code>, <code>System Manager</code> (ve <code>Administrator</code>).</li>
+            <li><strong><code>Manufacturing User</code> Kısıtlaması:</strong> <code>Manufacturing User</code> rolü Shopfloor Hub'da <code>KTA WIP Valuation Report</code> raporunu görmez ve ilgili API/Excel dışa aktarım uç noktalarını çağıramaz (<code>PermissionError</code>).</li>
+            <li><strong>Muhasebe Rolleri İçin Doğrudan İzole Erişim:</strong> Üretim rolü bulunmayan <code>Accounts User</code> ve <code>Accounts Manager</code> kullanıcıları Shopfloor Hub'ı açtıklarında doğrudan <code>Raporlar</code> sekmesine yönlendirilir ve yalnızca <em>Maliyet ve Muhasebe &rarr; KTA WIP Valuation Report</em> raporunu görürler; üretim yürütme sekmeleri (<code>Work Orders</code>, <code>Operations</code>, <code>Teyitler</code>, <code>Work Cards</code>) ile satırlardaki <code>İş Emrine Git</code> (<code>Open Work Order</code>) bağlantıları gizlenir.</li>
+          </ul>
         </td>
       </tr>
       <tr>
-        <td><strong>3 Seviyeli Ağaç Kırılımı</strong></td>
+        <td><strong>Filtreler (8 Orijinal + Serbest Metin <code>Search</code>)</strong></td>
         <td>
-          Rapor <code>Work Order</code> (Seviye 0) &rarr; <code>Operation</code> (Seviye 1) &rarr; <code>Raw Material</code> (Seviye 2) biçiminde açılabilir ağaç (<code>initial_depth = 0</code>) yapısında sunulur. Seviye 0 satırları GL-exact iş emri toplamlarını korur; Seviye 1 operasyon bazında <code>Consumed Value</code> özetini, Seviye 2 ise <code>Material Consumption for Manufacture</code> ve <code>Stock Ledger Entry</code> kayıtlarından gelen <code>Consumed Qty</code>, <code>UOM</code>, ağırlıklı <code>Unit Rate</code> (<code>Consumed Value / Consumed Qty</code>) ve SLE-exact <code>Consumed Value</code> tutarını listeler. Operasyonu eşleşmeyen tüketimler <code>Unassigned Operation</code> altında toplanır.
+          <code>Company</code> (Şirket), <code>As Of Date</code> (Tarih İtibarıyla), <code>Work Order</code> (İş Emri), <code>Work Order Status</code> (<code>All</code>, <code>In Process</code>, <code>Not Started</code>, <code>Completed</code>, <code>Stopped</code>, <code>Closed</code>, <code>Cancelled</code>), <code>Only Open WIP</code> (Yalnızca Açık WIP — varsayılan olarak işaretlidir), <code>Show Operation &amp; Material Breakdown</code> (Operasyon ve Malzeme Kırılımını Göster — varsayılan olarak işaretlidir), <code>Include Classic Manufacture</code> (Klasik Üretimleri Dahil Et — varsayılan olarak işaretlidir), <code>View Mode</code> (Görünüm Modu: <code>Tree View</code> veya <code>Flat 2D (Pivot)</code>) ve yeni serbest metin <strong><code>Search</code></strong> filtresi (İş Emri, Mamul kodu/adı, Operasyon veya Hammadde kodu/adı üzerinde eşleşme yapar; ağaç hiyerarşisini koruyarak eşleşen iş emirlerinin alt satırlarını tutar ve hem <code>Total</code> satırını hem de 5 KPI kartını filtrelenmiş sonuca göre yeniden hesaplar).
         </td>
       </tr>
       <tr>
-        <td><strong>Tablo Sütunları</strong></td>
+        <td><strong>19 Sütunlu 3 Seviyeli Ağaç Kırılımı, Tüketilmemiş BOM &amp; Hibrit Klasik Üretim Desteği</strong></td>
         <td>
-          <code>Work Order / Operation / Material</code>, <code>Item / Material</code>, <code>Item Name</code>, <code>Work Order Status</code>, <code>Qty To Manufacture</code>, <code>Produced Qty</code>, <code>Consumed Qty</code>, <code>UOM</code>, <code>Unit Rate</code>, <code>Consumed Value</code>, <code>FG Transferred Value</code>, <code>WIP Return / Adjustment</code> (WIP İade / Düzeltme), <code>WIP Balance</code> (<code>Consumed Value - FG Transferred Value + WIP Return / Adjustment</code>), <code>WIP Account (151)</code>, <code>Adjustment Account (710.20)</code>, <code>Last Posting Date</code>.
+          <code>Tree View</code> modu <strong>19 sütunlu</strong> ve 3 seviyeli <code>Work Order</code> (Seviye 0) &rarr; <code>Operation</code> (Seviye 1) &rarr; <code>Raw Material</code> (Seviye 2) yapısında sunulur. Başlangıçta tüm iş emirleri derinlik 0'da daraltılmış (collapsed) olarak açılır; başlık ve satırlardaki <strong><code>Expand All</code> / <code>Collapse All</code></strong> (<code>Tümünü Genişlet</code> / <code>Tümünü Daralt</code>) düğmeleriyle dallar tek tıkla açılıp kapatılabilir. <code>Show Operation &amp; Material Breakdown</code> kapatıldığında tüm sütunlar istemci tarafında (<code>SortableTh.vue</code>) sıralanabilir. Seviye 0 iş emri satırları (ve yalnızca Seviye 0'ı toplayan alt <code>Total</code> satırı) muhasebedeki (<code>151</code> + <code>710.20</code>) gerçek GL WIP bakiyesini korur; Seviye 0 <strong><code>Produced / Confirmed Qty</code></strong> (ve <code>Flat 2D</code> görünümündeki <strong><code>FG Produced / Confirmed Qty</code></strong>) sütunu da canlı <code>Work Order.produced_qty</code> yerine <code>As Of Date</code> (<code>&le; as_of_date</code>) tarihine kadar mamul ambarına giren fiili miktarı (<code>Include Classic Manufacture</code> filtresine uyumlu olarak) esas alır. Seviye 1 (<code>indent = 1</code>) operasyon satırları operasyon bazında <code>Consumed Value</code> özetinin yanı sıra <strong><code>Produced / Confirmed Qty</code></strong> (Üretilen / Teyit Edilen Miktar) kolonunda o operasyona <code>As Of Date</code> tarihine kadar verilen onaylı teyit miktarını (<code>KTA Production Confirmation.yield_qty</code>), <strong><code>In-WIP Qty</code></strong> (Yarımamül Miktarı) kolonunda ise <code>(Operasyon Teyit Miktarı - Mamul Çıkış Miktarı)</code> hesabıyla o operasyondan çıkıp henüz nihai mamule dönüşmemiş adetleri ve tahmini operasyon <code>WIP Balance</code> kırılımını gösterir. Seviye 2 ise <code>Material Consumption for Manufacture</code> ve <code>Stock Ledger Entry</code> kayıtlarından gelen <code>Required Qty</code> (Reçete Gereken Miktar), <code>Consumed Qty</code>, <code>Remaining Qty</code> (<code>Required Qty - Consumed Qty</code>), <strong><code>In-WIP Qty</code></strong> (<code>Tüketilen - Mamule Emilen</code>; örneğin önceki operasyon tamamlanmış ama son montajda N adet kalmışsa o N adetlik hammaddenin yarımamülde bekleyen miktarı), <code>UOM</code>, ağırlıklı <code>Unit Rate</code> (<code>Consumed Value / Consumed Qty</code>), SLE-exact <code>Consumed Value</code> ve tahmini hammadde <code>WIP Balance</code> tutarını listeler. Henüz hiç tüketilmemiş reçete bileşenleri <code>0</code> tüketimli <code>BOM Only (Unconsumed)</code> satırları olarak ağaca ve 2B çıktısına dahil edilir; muadil/ikame hammadde kullanıldığında ise ikame kalem orijinal BOM kalemiyle eşleştirilerek <code>Required Qty</code> / <code>Remaining Qty</code> çift sayımı önlenir. Operasyonu eşleşmeyen tüketimler <code>Unassigned Operation</code> altında toplanır.<br /><br />
+          <strong><code>Include Classic Manufacture</code></strong> filtresi açıkken rapor yalnızca Shopfloor/WIP hareketi olan iş emirlerini listelemeye devam eder (saf eski klasik iş emirleri tabloyu şişirmez); ancak geçmişte klasik tek aşamalı <code>Manufacture</code> fişi de kesilmiş hibrit iş emirlerinde bu klasik fişlerin SLE hammadde çıkış değeri hem <code>Consumed Value</code> hem de <code>FG Transferred Value</code> kolonlarına eşit tutarda eklenir, klasik <code>fg_completed_qty</code> miktarı Seviye 1 operasyon <code>Produced / Confirmed Qty</code> değerine katılır ve klasik hammadde tüketimleri Seviye 2 altına yerleştirilir. Bu sayede <code>WIP Balance</code>, <code>WIP Account (151)</code> ve <code>Adjustment Account (710.20)</code> mizan mutabakatı değişmeden korunur.
         </td>
       </tr>
       <tr>
-        <td><strong>Özet KPI Kartları &amp; Çift Sayım Koruması</strong></td>
+        <td><strong>26 Sütunlu Düz 2B Pivot Görünümü, <code>Export 2D Excel</code> &amp; <code>Export CSV</code></strong></td>
         <td>
-          <code>report_summary</code> kartları (<strong>Total Open WIP</strong>, <strong>WIP Account (151)</strong>, <strong>Adjustment Account (710.20)</strong>, <strong>Stopped WOs With Open WIP</strong> ve <strong>Stopped WOs WIP Value</strong>) ile alt <code>Total</code> satırı hesaplamalarında yalnızca Seviye 0 iş emri satırları esas alınır; ağaç kırılımı açıkken çift sayım (double-counting) yapılmaz.
+          Üst görünüm seçicisinden <strong><code>Flat 2D (Pivot)</code></strong> seçildiğinde tüm sütunları sıralanabilir <strong>26 sütunlu</strong> denormalize, doğrudan Excel Pivot tablolarına hazır bir yapı sunulur (<code>Posting Date</code>, <code>Work Order</code>, <code>Work Order Status</code>, <code>FG Item Code</code>, <code>FG Item Name</code>, <code>Planned Qty</code>, <code>FG Produced / Confirmed Qty</code>, <code>WO Consumed Value</code>, <code>WO FG / Output Value</code>, <code>WO Classic FG / Output Value</code>, <code>WO Scrap Value</code>, <code>WO WIP Balance</code>, <code>Operation</code>, <code>Op Sequence</code>, <code>Op Confirmed Qty</code>, <code>Op WIP Qty</code>, <code>Raw Material Code</code>, <code>Raw Material Name</code>, <code>Required Qty</code>, <code>Consumed Qty</code>, <code>Remaining Qty</code>, <code>In-WIP Qty</code>, <code>UOM</code>, <code>Raw Material Value</code>, <code>Raw Material WIP Value</code> ve <code>Consumption Source</code> [<code>Shopfloor Confirmation</code> / <code>Classic Manufacture</code> / <code>Shopfloor + Classic</code> / <code>BOM Only (Unconsumed)</code>]). <code>Flat 2D (Pivot)</code> görünümü ve araç çubuğundaki tek tıkla <strong><code>Export 2D Excel</code></strong> (<code>export_wip_valuation_2d_excel</code> üzerinden <code>.xlsx</code> — <code>KTA WIP Valuation 2D</code>) çıktısı, Excel Pivot tablolarında toplamların mükerrer hesaplanmasını önlemek amacıyla alt toplam (<code>Total</code>) satırı içermez. Ayrıca araç çubuğundaki <strong><code>Export CSV</code></strong> (<code>CSV İndir</code>) düğmesi aktif görünümü (19 sütunlu ağaç veya 26 sütunlu 2B) UTF-8 BOM destekli CSV olarak indirir.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Tablo Sütunları (<code>Tree View</code> — 19 Sütun)</strong></td>
+        <td>
+          <code>Work Order / Operation / Material</code>, <code>Item / Material</code>, <code>Item Name</code>, <code>Work Order Status</code>, <code>Qty To Manufacture</code>, <code>Produced / Confirmed Qty</code> (Üretilen / Teyit Edilen Miktar), <code>Required Qty</code> (Gereken Miktar), <code>Consumed Qty</code>, <code>Remaining Qty</code> (Kalan Miktar), <code>In-WIP Qty</code> (Yarımamül Miktarı), <code>UOM</code>, <code>Unit Rate</code>, <code>Consumed Value</code>, <code>FG Transferred Value</code>, <code>WIP Return / Adjustment</code> (WIP İade / Düzeltme), <code>WIP Balance</code> (Seviye 0'da gerçek GL bakiye <code>Consumed Value - FG Transferred Value + WIP Return / Adjustment</code>; Seviye 1/2'de tahmini yarımamül kırılımı), <code>WIP Account (151)</code>, <code>Adjustment Account (710.20)</code>, <code>Last Posting Date</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>5 Özet KPI Kartı &amp; Çift Sayım Koruması</strong></td>
+        <td>
+          Üst şeritteki 5 KPI kartı (<strong>Total Open WIP</strong>, <strong>WIP Account (151)</strong>, <strong>Adjustment Account (710.20)</strong>, <strong>Stopped WOs With Open WIP</strong> ve <strong>Stopped WOs WIP Value</strong>) ile <code>Tree View</code> alt toplam (<code>Total</code>) satırı çift/üçlü sayım yapmayacak şekilde yalnızca <strong>Seviye-0 (İş Emri)</strong> satırlarını toplar (gerçek <code>151</code> + <code>710.20</code> muhasebe GL WIP bakiyesi korunur); birim (UOM) karışmasını ve yanlış toplanmayı önlemek için <code>Required Qty</code>, <code>Consumed Qty</code>, <code>Remaining Qty</code>, <code>In-WIP Qty</code> ve <code>Unit Rate</code> sütunları <code>Total</code> satırında boş bırakılır.
         </td>
       </tr>
       <tr>
         <td><strong>Açık WIP Uyarısı (<code>Stopped</code> / <code>Closed</code> / <code>Completed</code> / <code>Cancelled</code>)</strong></td>
         <td>
-          Durumu <code>Stopped</code>, <code>Closed</code>, <code>Completed</code> veya <code>Cancelled</code> olup üzerinde <code>0,01</code> TL üzeri açık WIP bakiyesi (<code>|WIP Balance| &gt; 0.01</code>) kalan iş emirleri raporda kırmızı durum rozeti, turuncu satır vurgusu ve kırmızı <code>WIP Balance</code> tutarıyla öne çıkarılır; böylece kapatılmadan durdurulmuş veya kapanış sonrası bakiye kalmış iş emirleri kolayca tespit edilir.
+          Durumu <code>Stopped</code>, <code>Closed</code>, <code>Completed</code> veya <code>Cancelled</code> olup üzerinde <code>0,01</code> TL üzeri açık WIP bakiyesi (<code>|WIP Balance| &gt; 0.01</code>) kalan iş emirleri hem <code>Tree View</code> hem de <code>Flat 2D (Pivot)</code> tablolarında kırmızı durum rozeti, kırmızı vurgulu satır arka planı ve kırmızı <code>WIP Balance</code> tutarıyla öne çıkarılır; böylece kapatılmadan durdurulmuş veya kapanış sonrası bakiye kalmış iş emirleri kolayca tespit edilir.
         </td>
       </tr>
       <tr>
@@ -1508,6 +1540,14 @@ flowchart TD
     <li>
       <strong><code>get_material_shortage_report</code> (Eksik Malzeme ile Açılan İş Emirleri Raporu):</strong>
       <code>Work Order</code> okuma yetkisini doğrular; <code>custom_released_with_shortage = 1</code> olan aktif iş emirlerinin (<code>docstatus = 1</code>, <code>status IN ('Not Started', 'In Process')</code>) canlı <code>Bin</code> ve aktif grup dışı <code>Warehouse</code> stoklarını &le; 4 toplu SQL sorgusuyla (N+1 olmadan) hesaplar; her iş emri satırında <code>YYYY-MM-DD HH:MM:SS</code> biçimli <code>wo_creation</code> (<code>Work Order.creation</code>) alanını döndürüp varsayılan olarak <code>wo_creation DESC, work_order DESC</code> sırasıyla sıralar. <code>shortage_filter</code> (<code>all</code>, <code>active_shortage</code>, <code>critical</code>, <code>transfer_required</code>, <code>resolved</code>), <code>warehouse</code>, <code>search</code> ve <code>company</code> parametrelerini kabul ederek iş emri/kalem kırılımını (<code>line_actual_qty</code>, <code>other_warehouses_qty</code>, <code>availability_status</code>, <code>shortage_status</code>), <code>summary</code>, <code>counts</code> ve <code>filter_options</code> alanlarını döner.
+    </li>
+    <li>
+      <strong><code>get_wip_valuation_report</code> (KTA WIP Değerleme Raporu Verisi):</strong>
+      <code>wip_valuation_service.get_wip_valuation_report_data</code> üzerinden yalnızca <code>System Manager</code>, <code>Manufacturing Manager</code>, <code>Accounts Manager</code>, <code>Accounts User</code> (ve <code>Administrator</code>) rollerinin erişimini doğrular (<code>Manufacturing User</code> için <code>PermissionError</code>). <code>company</code>, <code>as_of_date</code>, <code>work_order</code>, <code>wo_status</code>, <code>only_open_wip</code>, <code>show_consumption_details</code>, <code>include_classic_manufacture</code>, <code>view_mode</code> (<code>Tree View</code> / <code>Flat 2D (Pivot)</code>) ve <code>search</code> filtreleriyle GL-exact <code>columns</code>, <code>rows</code>, <code>total_row</code>, 5'li <code>summary</code> KPI kartlarını ve <code>filter_options</code> listesini döner.
+    </li>
+    <li>
+      <strong><code>export_wip_valuation_2d_excel</code> (2B Pivot Excel İndirme):</strong>
+      Aynı rol yetki doğrulamasıyla (<code>ensure_wip_valuation_permission</code>) seçili filtreler için <code>Total</code> satırı içermeyen 26 sütunlu pivot-hazır <code>Flat 2D (Pivot)</code> verisini <code>.xlsx</code> (<code>KTA WIP Valuation 2D</code>) dosyası olarak indirir.
     </li>
   </ul>
 </div>

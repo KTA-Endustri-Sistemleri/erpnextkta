@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick } from 'vue';
+import { ref, computed, nextTick } from 'vue';
 import ShopfloorNavbar from './components/ShopfloorNavbar.vue';
 import WorkOrderSidebar from './components/WorkOrderSidebar.vue';
 import WoStatsCard from './components/WoStatsCard.vue';
@@ -15,7 +15,7 @@ import ShopfloorAlerts from './components/ShopfloorAlerts.vue';
 import ReportsSidebar from './components/ReportsSidebar.vue';
 import ReportsWorkspace from './components/ReportsWorkspace.vue';
 import ConfirmationsManagementPanel from './components/ConfirmationsManagementPanel.vue';
-import { REPORT_CATALOG } from './reports/registry';
+import { getVisibleReports, canAccessManufacturingHub } from './reports/registry';
 import type {
   WorkOrderContext,
   OperationInfo,
@@ -29,8 +29,10 @@ import type {
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
-const activeView = ref<WorkOrderViewMode>('work_orders');
-const activeReportId = ref<string>(REPORT_CATALOG[0]?.id || 'operation_completion');
+const canAccessManufacturing = canAccessManufacturingHub();
+const visibleReports = computed(() => getVisibleReports());
+const activeView = ref<WorkOrderViewMode>(canAccessManufacturing ? 'work_orders' : 'reports');
+const activeReportId = ref<string>(visibleReports.value[0]?.id || 'operation_completion');
 const sidebarRef = ref<InstanceType<typeof WorkOrderSidebar> | null>(null);
 const showCreateModal = ref<boolean>(false);
 const showStagingModal = ref<boolean>(false);
@@ -294,12 +296,16 @@ async function handleConfirmStage(transfers: MaterialTransferItem[]) {
 
 <template>
   <div class="shopfloor-hub-root">
-    <ShopfloorNavbar :active-view="activeView" @change-view="handleViewChange" />
+    <ShopfloorNavbar
+      :active-view="activeView"
+      :can-access-manufacturing="canAccessManufacturing"
+      @change-view="handleViewChange"
+    />
 
     <div class="co11n-shell">
       <ReportsSidebar
         v-if="activeView === 'reports'"
-        :reports="REPORT_CATALOG"
+        :reports="visibleReports"
         :active-report-id="activeReportId"
         @select-report="activeReportId = $event"
       />
@@ -357,7 +363,7 @@ async function handleConfirmStage(transfers: MaterialTransferItem[]) {
 
         <template v-if="activeView === 'reports'">
           <ReportsWorkspace
-            :reports="REPORT_CATALOG"
+            :reports="visibleReports"
             :active-report-id="activeReportId"
             @select-work-order="handleOpenWorkOrderFromReport"
           />

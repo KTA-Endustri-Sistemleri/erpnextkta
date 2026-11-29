@@ -13,6 +13,12 @@
   },
   {
    "role": "Manufacturing Manager"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Accounts Manager"
   }
  ],
  "standard": "Yes",

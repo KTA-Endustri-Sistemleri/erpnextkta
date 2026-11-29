@@ -16,6 +16,10 @@ from erpnextkta.kta_shopfloor.services.report_service import (
     get_operation_completion_report as get_operation_completion_report_service,
 )
 from erpnextkta.kta_shopfloor.services.reversal_service import ReversalService
+from erpnextkta.kta_shopfloor.services.wip_valuation_service import (
+    export_flat_2d_excel,
+    get_wip_valuation_report_data,
+)
 from erpnextkta.kta_shopfloor.services.work_order_service import (
     check_work_order_material_availability,
     create_draft_work_order,
@@ -737,6 +741,18 @@ def get_material_shortage_report(
         search=search,
         company=company,
     )
+
+
+@frappe.whitelist()
+def get_wip_valuation_report(filters: dict | str | None = None, **kwargs) -> dict:
+    """Retrieve GL-exact KTA WIP Valuation Report data for Shopfloor Hub."""
+    return get_wip_valuation_report_data(filters=filters, **kwargs)
+
+
+@frappe.whitelist()
+def export_wip_valuation_2d_excel(filters: dict | str | None = None):
+    """Download pivot-ready Flat 2D (Pivot) XLSX export for Shopfloor Hub."""
+    return export_flat_2d_excel(filters=filters)
 
 
 _MANAGEMENT_STATUS_FILTERS = ("active", "cancelled", "all")

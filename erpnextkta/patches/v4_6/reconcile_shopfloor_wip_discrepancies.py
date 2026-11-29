@@ -3,7 +3,7 @@ from __future__ import annotations
 import frappe
 from frappe.utils import cint, flt, getdate, nowdate
 
-from erpnextkta.kta_shopfloor.report.kta_wip_valuation_report.kta_wip_valuation_report import (
+from erpnextkta.kta_shopfloor.services.wip_valuation_service import (
     _build_level_0_rows,
     _fetch_wip_gl_rows,
 )

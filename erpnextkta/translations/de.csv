@@ -1417,3 +1417,58 @@ Unit Rate,Einzelpreis
 Unassigned Operation,Nicht Zugewiesener Vorgang
 Show Operation & Material Breakdown,Vorgangs- und Materialaufschlüsselung Anzeigen
 WIP Return / Adjustment,WIP-Rückgabe / Korrektur
+Produced / Confirmed Qty,Produzierte / Bestätigte Menge
+Include Classic Manufacture,Klassische Fertigung Einbeziehen
+Required Qty,Bedarfsmenge
+Remaining Qty,Restmenge
+View Mode,Ansichtsmodus
+Tree View,Baumansicht
+Flat 2D (Pivot),Flache 2D-Ansicht (Pivot)
+Export 2D Excel,2D-Excel Exportieren
+Posting Date,Buchungsdatum
+FG Item Code,Fertigwaren-Artikelcode
+FG Item Name,Fertigwaren-Artikelname
+Planned Qty,Geplante Menge
+FG Produced / Confirmed Qty,Fertigwaren Produzierte / Bestätigte Menge
+WO Consumed Value,Auftrag-Verbrauchswert
+WO FG / Output Value,Auftrag-Fertigwaren- / Ausgabewert
+WO Classic FG / Output Value,Auftrag Klassischer Fertigwaren- / Ausgabewert
+WO Scrap Value,Auftrag-Ausschusswert
+WO WIP Balance,Auftrag-WIP-Saldo
+Op Sequence,Vorgangsfolge
+Op Confirmed Qty,Bestätigte Vorgangsmenge
+Raw Material Code,Rohstoffcode
+Raw Material Name,Rohstoffname
+Raw Material Value,Rohstoffwert
+Consumption Source,Verbrauchsquelle
+BOM Only (Unconsumed),Nur Stückliste (Unverbraucht)
+Shopfloor Confirmation,Shopfloor-Rückmeldung
+Classic Manufacture,Klassische Fertigung
+KTA WIP Valuation 2D,KTA WIP-Bewertung 2D
+Not permitted,Nicht Berechtigt
+Shopfloor + Classic,Shopfloor + Klassisch
+Total,Gesamt
+Operation,Vorgang
+In-WIP Qty,Menge In WIP
+Op WIP Qty,Vorgang WIP-Menge
+Raw Material WIP Value,Rohstoff-WIP-Wert
+You do not have permission to view KTA WIP Valuation Report.,"Sie sind nicht berechtigt, den KTA WIP-Bewertungsbericht anzuzeigen."
+"Work Order GL-exact WIP valuation, 151/710.20 account reconciliation, 3-level operation/material breakdown, and 2D Pivot Excel export.","Auftragsbezogene hauptbuchgenaue WIP-Bewertung, Kontoabstimmung 151/710.20, 3-stufige Vorgangs-/Materialaufschlüsselung und 2D-Pivot-Excel-Export."
+Maliyet ve Muhasebe,Kosten & Buchhaltung
+Failed To Load WIP Valuation Report.,WIP-Bewertungsbericht konnte nicht geladen werden.
+Refresh,Aktualisieren
+Export CSV,CSV Exportieren
+Retry,Erneut Versuchen
+Loading WIP Valuation Report...,WIP-Bewertungsbericht Wird Geladen...
+No Records Found,Keine Einträge Gefunden
+No Work Order WIP records match the selected filters.,Keine Fertigungsauftrag-WIP-Einträge entsprechen den ausgewählten Filtern.
+All,Alle
+Default Company,Standardunternehmen
+Select Work Order...,Fertigungsauftrag Auswählen...
+Clear Work Order,Fertigungsauftrag Leeren
+Search,Suchen
+"Work Order, Item, Operation Or Material...","Fertigungsauftrag, Artikel, Vorgang Oder Material..."
+Clear Filters,Filter Zurücksetzen
+Collapse All,Alle Einklappen
+Expand All,Alle Aufklappen
+Open Work Order,Fertigungsauftrag Öffnen
