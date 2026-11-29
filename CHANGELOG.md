@@ -3,6 +3,73 @@
 
 
 
+## 🚀 v4.8.0 (2026-11-29)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Chores
+
+    
+      
+      
+        
+- remove unused legacy frontend boilerplate
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **shopfloor**: move WIP valuation report into Shopfloor Hub SPA
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Testing
+
+    
+      
+      
+        
+- **shopfloor**: use assertGreaterEqual in WIP valuation report tests
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.7.0 (2026-11-28)
 
 
