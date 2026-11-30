@@ -257,7 +257,8 @@ flowchart TD
         --> Chk_JC_Sync_Modu{"Settings.job_card_time_log_sync_modu?"}
         
         Chk_JC_Sync_Modu -- "Kapalı" --> Skip_JC_Sync["Job Card Süre Senkronizasyonu Atlanır"]
-        Chk_JC_Sync_Modu -- "Esnek / Sıkı" --> Sync_JC_TimeLog["job_card_sync.py: sync_time_log_to_job_card<br/>Job Card'a Net Çalışma Süresi Time Log Satırı Ekle<br/>Job Card tamamlanan miktarını güncelle"]:::successNode
+        Chk_JC_Sync_Modu -- "Esnek / Sıkı" --> Sync_JC_TimeLog["job_card_sync.py: sync_time_log_to_job_card<br/>Job Card'a Net Çalışma Süresi Time Log Satırı Ekle"]:::successNode
+        Sync_JC_TimeLog --> Update_WO_Status["hooks.py: Job Card.on_update<br/>(update_work_order_status: Not Started WO → In Process)"]:::infoNode
     end
 
 %% ─────────────────────────────────────────────────────────────
@@ -402,6 +403,22 @@ Alt operasyon bazlı kalite (`alt_operasyon_bazli_kalite == 1`) seçili operasyo
 | **%100 Kalite Kontrolü** | `yuzde_yuz_kalite_kontrol == 1` | `Açıkta onay bekleyen alt işlem varken kart bitirilemez.` |
 | **Minimum Onay Şartı** | `yuzde_yuz_kalite_kontrol == 0` | `Kartın bitirilebilmesi için en az bir alt işlemin kalite onayı almış olması gerekir.` |
 | **Mükerrer Kalite Belgesi** | `mukerrer_kalite_kontrolu_yap == 1` | Belge başka bir aktif kartta kullanılmışsa işlem durdurulur (`frappe.throw`). |
+
+---
+
+## 6. Work Order ve Job Card Statü Yaşam Döngüsü (`skip_transfer = 1`)
+
+Hem canlı ortamın kullandığı ERPNext `v15.114.0` hem de `v15.120+` (`v15.125.0`) sürümlerinde `skip_transfer = 1` olan İş Emirleri ve bağlı `Job Card` belgeleri aşağıdaki statü kurallarıyla yönetilir:
+
+1. **Work Order Başlangıç, Override ve Geçiş Akışı:**
+   * `KTAWorkOrder` (`erpnextkta/overrides/work_order.py`, `hooks.py` içinde `override_doctype_class["Work Order"]` olarak kayıtlı), `WorkOrder.get_status()` metodunu override ederek ERPNext yükseltmesi gerektirmeden hem `v15.114.0` hem de `v15.120+` sürümlerinde `skip_transfer = 1` olan İş Emirlerinin Submit sonrasında doğrudan `In Process` yerine **`Not Started`** statüsünde başlamasını sağlar (`v15.114`'teki `has_transferred_material()` yokluğuna karşı `hasattr` korumalıdır).
+   * `update_status()` / *Stop → Re-open* işlemlerinde dahi yalnızca gerçek saha hareketi (malzeme transferi, üretim, `Material Consumption for Manufacture` tüketim fişi, `Job Card` zaman kaydı/ilerlemesi veya onaylı `KTA Production Confirmation`) varsa **`In Process`** statüsüne geçer veya korunur; aksi halde **`Not Started`** kalır.
+   * Bağlı herhangi bir `Job Card`'a `from_time` içeren bir `time_logs` satırı kaydedildiğinde (hem canlı ERPNext zamanlayıcısı `to_time` boşken hem de `Calisma Karti` senkronizasyonu `from_time + to_time` dolu yazdığında), `hooks.py` üzerindeki `Job Card.on_update -> erpnextkta.overrides.job_card_status.update_work_order_status` kancası yalnızca `docstatus == 1` ve `status == "Not Started"` durumundaki İş Emrini otomatik olarak **`In Process`** statüsüne geçirir (`Stopped`, `Closed`, `Completed`, `Cancelled` durumlarına dokunmaz).
+2. **`KTAJobCard.set_status` İyileştirmeleri (`erpnextkta/overrides/job_card.py`):**
+   * `skip_transfer = 1` olan ve gerçek bir `Material Transfer for Manufacture` Stock Entry fişi bulunmayan Job Card'lar, `set_status(update_status=True)` çağrılarında da veritabanında **`Open`** statüsünde tutulur (yalancı `Material Transferred` / `Partially Transferred` statüsü veritabanına yazılmaz).
+   * Shopfloor Hub üzerinden taslak (`docstatus = 0`) iken **`Completed`** statüsüne getirilen (`total_completed_qty >= for_quantity`) bir Job Card'a sonradan `Calisma Karti` üzerinden zaman kaydı (`time_logs`) senkronize edildiğinde `Completed` statüsü korunur.
+3. **Veri Temizliği Patch'i:**
+   * Eski ERPNext sürümü (`v15.114` vb.) nedeniyle yanlışlıkla `In Process` açılmış ancak hiçbir üretimi, transferi, teyidi veya Job Card zaman kaydı bulunmayan `skip_transfer = 1` İş Emirleri `erpnextkta.patches.v4_10.reset_unstarted_skip_transfer_work_orders` idempotent patch'i ile **`Not Started`** statüsüne geri çekilir.
 
 </main>
 

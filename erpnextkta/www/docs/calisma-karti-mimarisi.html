@@ -280,6 +280,33 @@
         <div id="target-tab-finish" class="mermaid-diagram-target"></div>
       </div>
     </div>
+
+    <div class="diagram-card">
+      <div class="diagram-card-header">
+        <h3 class="diagram-title"><span>🚦</span> Work Order &amp; Job Card Statü Yaşam Döngüsü (<code>skip_transfer = 1</code>)</h3>
+      </div>
+      <p class="diagram-desc">
+        Hem canlı ortamın kullandığı ERPNext <code>v15.114.0</code> hem de <code>v15.120+</code> (<code>v15.125.0</code>) sürümlerinde <code>skip_transfer = 1</code> olan İş Emirleri ve bağlı Job Card'lar şu statü kurallarıyla yönetilir:
+      </p>
+      <ul style="font-size: 13.5px; color: #334155; line-height: 1.7; margin: 0; padding-left: 20px;">
+        <li>
+          <strong><code>KTAWorkOrder</code> Override (<code>erpnextkta/overrides/work_order.py</code> &mdash; <code>hooks.py</code> <code>override_doctype_class["Work Order"]</code>):</strong> <code>WorkOrder.get_status()</code> metodunu override ederek ERPNext yükseltmesi gerektirmeden hem <code>v15.114.0</code> hem de <code>v15.120+</code> sürümlerinde <code>skip_transfer = 1</code> olan İş Emirlerinin Submit sonrasında <code>Not Started</code> statüsünde başlamasını sağlar (<code>v15.114</code>'teki <code>has_transferred_material()</code> yokluğuna karşı <code>hasattr</code> korumalıdır). Ayrıca <code>update_status()</code> ve <em>Stop &rarr; Re-open</em> işlemlerinde dahi yalnızca gerçek saha hareketi (malzeme transferi, üretim, tüketim fişi, <code>Job Card</code> zaman kaydı/ilerlemesi veya onaylı <code>KTA Production Confirmation</code>) varsa <code>In Process</code> statüsüne geçer veya korunur; aksi halde <code>Not Started</code> kalır.
+        </li>
+        <li>
+          <strong>Otomatik <code>In Process</code> Geçişi (<code>Job Card.on_update</code>):</strong> Bağlı herhangi bir <code>Job Card</code>'a <code>from_time</code> içeren bir <code>time_logs</code> satırı kaydedildiğinde (hem canlı ERPNext zamanlayıcısı <code>to_time</code> boşken hem de <code>Calisma Karti</code> senkronizasyonu <code>from_time + to_time</code> dolu yazdığında), <code>hooks.py</code> üzerindeki <code>Job Card.on_update &rarr; erpnextkta.overrides.job_card_status.update_work_order_status</code> kancası yalnızca <code>docstatus == 1</code> ve <code>status == "Not Started"</code> durumundaki İş Emrini otomatik olarak <code>In Process</code> statüsüne geçirir (<code>Stopped</code>, <code>Closed</code>, <code>Completed</code>, <code>Cancelled</code> durumlarına dokunmaz).
+        </li>
+        <li>
+          <strong><code>KTAJobCard.set_status</code> Korumaları (<code>erpnextkta/overrides/job_card.py</code>):</strong>
+          <ul>
+            <li><code>skip_transfer = 1</code> olan ve gerçek bir <code>Material Transfer for Manufacture</code> Stock Entry fişi bulunmayan Job Card'lar, <code>set_status(update_status=True)</code> çağrılarında da veritabanında <code>Open</code> statüsünde tutulur (yalancı <code>Material Transferred</code> / <code>Partially Transferred</code> statüsü DB'ye yazılmaz).</li>
+            <li>Shopfloor Hub üzerinden taslak (<code>docstatus = 0</code>) iken <code>Completed</code> statüsüne getirilen (<code>total_completed_qty &gt;= for_quantity</code>) bir Job Card'a sonradan <code>Calisma Karti</code> üzerinden zaman kaydı (<code>time_logs</code>) senkronize edildiğinde <code>Completed</code> statüsü korunur.</li>
+          </ul>
+        </li>
+        <li>
+          <strong>Veri Temizliği Patch'i:</strong> Eski ERPNext sürümü (<code>v15.114</code> vb.) nedeniyle yanlışlıkla <code>In Process</code> açılmış ancak hiçbir üretimi, transferi, teyidi veya Job Card zaman kaydı bulunmayan <code>skip_transfer = 1</code> İş Emirleri <code>erpnextkta.patches.v4_10.reset_unstarted_skip_transfer_work_orders</code> idempotent patch'i ile <code>Not Started</code> statüsüne geri çekilir.
+        </li>
+      </ul>
+    </div>
   </div>
 
   <!-- SEKME 6: UÇTAN UCA TAM AKIŞ (PAN & ZOOM DESTEKLİ) -->
@@ -335,7 +362,7 @@ flowchart TD
     Val_Req -- "Evet" --> Chk_WO_Status{"Is Emri Durumu Nedir?"}
     
     Chk_WO_Status -- "Gecersiz" --> Err_WO_Status["Hata: Is Emri Gecersiz"]
-    Chk_WO_Status -- "Devam Ediyor" --> Val_WO_Tolerance{"Fazla Uretim Toleransi Uygun mu?"}
+    Chk_WO_Status -- "In Process / Not Started" --> Val_WO_Tolerance{"Fazla Uretim Toleransi Uygun mu?"}
     Chk_WO_Status -- "Tamamlandi" --> Chk_Completed_Tol{"Settings tolerans_saat Asildi mi?"}
     
     Chk_Completed_Tol -- "Tolerans Asildi" --> Err_WO_Tol["Hata: Tolerans Suresi Doldu"]
@@ -494,7 +521,8 @@ flowchart TD
     Hook_Submit --> Chk_JC_Sync_Modu{"job_card_time_log_sync_modu?"}
     
     Chk_JC_Sync_Modu -- "Kapali" --> Skip_JC_Sync["Süre Senkronizasyonu Atlandi"]
-    Chk_JC_Sync_Modu -- "Esnek veya Siki" --> Sync_JC_TimeLog["Job Card Time Log Satiri Ekle ve Miktari Guncelle"]
+    Chk_JC_Sync_Modu -- "Esnek veya Siki" --> Sync_JC_TimeLog["Job Card Time Log Satiri Ekle"]
+    Sync_JC_TimeLog --> Update_WO_Status["Job Card.on_update: Not Started WO -> In Process"]
 </script>
 
 <script type="text/mermaid" id="src-tab-full">
@@ -567,6 +595,7 @@ flowchart TD
         Rule_Sample --> Auto_Submit_All_QIs
         Auto_Submit_All_QIs --> Submit_CK["Karti Submit Et: Bitmis (Kismi Kabul)"]
         Submit_CK --> Sync_JC["Job Card Time Log Senkronizasyonu"]
+        Sync_JC --> Update_WO_Status_Full["Job Card.on_update: Not Started WO -> In Process"]
     end
 </script>
 

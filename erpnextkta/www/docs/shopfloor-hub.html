@@ -567,6 +567,28 @@ flowchart TD
     </p>
   </div>
 
+  <div class="callout-box">
+    <div class="callout-title">🚦 Work Order ve Job Card Statü Yaşam Döngüsü (<code>skip_transfer = 1</code>, ERPNext <code>v15.114.0</code> &amp; <code>v15.120+</code>)</div>
+    <ul>
+      <li>
+        <strong><code>KTAWorkOrder</code> Override ve <code>Not Started</code> Başlangıç Statüsü (<code>erpnextkta/overrides/work_order.py</code>):</strong> <code>hooks.py</code> içinde <code>override_doctype_class["Work Order"]</code> olarak kayıtlı <code>KTAWorkOrder</code> sınıfı, <code>WorkOrder.get_status()</code> metodunu override ederek ERPNext yükseltmesi gerektirmeden hem canlı ortamın kullandığı ERPNext <code>v15.114.0</code> hem de <code>v15.120+</code> (<code>v15.125.0</code>) sürümlerinde <code>skip_transfer = 1</code> olan İş Emirlerinin Submit sonrasında doğrudan <code>In Process</code> yerine <code>Not Started</code> statüsünde başlamasını sağlar (<code>v15.114</code>'teki <code>has_transferred_material()</code> yokluğuna karşı <code>hasattr</code> korumalıdır; <code>Operations</code> sekmesindeki <em>Başlanmamış</em> listesinde yer alır). Ayrıca <code>update_status()</code> / <em>Stop &rarr; Re-open</em> işlemlerinde dahi yalnızca gerçek saha hareketi (malzeme transferi, üretim, tüketim fişi, <code>Job Card</code> zaman kaydı/ilerlemesi veya onaylı <code>KTA Production Confirmation</code>) varsa <code>In Process</code> statüsüne geçer veya korunur; aksi halde <code>Not Started</code> kalır.
+      </li>
+      <li>
+        <strong>Otomatik <code>In Process</code> Geçişi (<code>Job Card.on_update</code>):</strong> Bağlı herhangi bir <code>Job Card</code>'a <code>from_time</code> içeren bir <code>time_logs</code> satırı kaydedildiğinde (hem canlı ERPNext zamanlayıcısı <code>to_time</code> boşken hem de <code>Calisma Karti</code> senkronizasyonu <code>from_time + to_time</code> dolu yazdığında), <code>hooks.py</code> üzerindeki <code>Job Card.on_update &rarr; erpnextkta.overrides.job_card_status.update_work_order_status</code> kancası yalnızca <code>docstatus == 1</code> ve <code>status == "Not Started"</code> durumundaki İş Emrini otomatik olarak <code>In Process</code> statüsüne geçirir (<code>Stopped</code>, <code>Closed</code>, <code>Completed</code>, <code>Cancelled</code> durumlarına dokunmaz).
+      </li>
+      <li>
+        <strong><code>KTAJobCard.set_status</code> İyileştirmeleri (<code>erpnextkta/overrides/job_card.py</code>):</strong>
+        <ul>
+          <li><code>skip_transfer = 1</code> olan ve gerçek bir <code>Material Transfer for Manufacture</code> Stock Entry fişi bulunmayan Job Card'lar, <code>set_status(update_status=True)</code> çağrılarında da veritabanında <code>Open</code> statüsünde tutulur (yalancı <code>Material Transferred</code> / <code>Partially Transferred</code> statüsü DB'ye yazılmaz).</li>
+          <li>Shopfloor Hub üzerinden taslak (<code>docstatus = 0</code>) iken <code>Completed</code> statüsüne getirilen (<code>total_completed_qty &gt;= for_quantity</code>) bir Job Card'a sonradan <code>Calisma Karti</code> üzerinden zaman kaydı (<code>time_logs</code>) senkronize edildiğinde <code>Completed</code> statüsü korunur.</li>
+        </ul>
+      </li>
+      <li>
+        <strong>Veri Temizliği Patch'i:</strong> Eski ERPNext sürümü (<code>v15.114</code> vb.) nedeniyle yanlışlıkla <code>In Process</code> açılmış ancak hiçbir üretimi, transferi, teyidi veya Job Card zaman kaydı bulunmayan <code>skip_transfer = 1</code> İş Emirleri <code>erpnextkta.patches.v4_10.reset_unstarted_skip_transfer_work_orders</code> idempotent patch'i ile <code>Not Started</code> statüsüne geri çekilir.
+      </li>
+    </ul>
+  </div>
+
   <h3>B. Operations Görünümü: Operasyon Teyit Kokpiti</h3>
   <div class="step-container">
     <div class="step-item">

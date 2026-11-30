@@ -155,6 +155,7 @@ override_doctype_class = {
     "Delivery Note": "erpnextkta.overrides.delivery_note.KTADeliveryNote",
     "Sales Invoice": "erpnextkta.overrides.sales_invoice.KTASalesInvoice",
     "Job Card": "erpnextkta.overrides.job_card.KTAJobCard",
+    "Work Order": "erpnextkta.overrides.work_order.KTAWorkOrder",
     "Item Price": "erpnextkta.overrides.stock.item_price.KTAItemPrice",
     "Item": "erpnextkta.overrides.item.KTAItem",
 }
@@ -163,7 +164,7 @@ doc_events = {
         "on_submit": "erpnextkta.erpnextkta.doctype.calisma_karti.calisma_karti.qc_on_submit"
     },
     "Job Card": {
-        # "on_update": "erpnextkta.overrides.job_card_status.update_work_order_status",
+        "on_update": "erpnextkta.overrides.job_card_status.update_work_order_status",
         "validate": "erpnextkta.kta_calisma_karti.api_impl.job_card_sync.distribute_completed_qty",
         "before_update_after_submit": "erpnextkta.kta_calisma_karti.api_impl.job_card_sync.distribute_completed_qty",
     },
