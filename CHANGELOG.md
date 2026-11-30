@@ -3,6 +3,42 @@
 
 
 
+## 🚀 v4.10.0 (2026-11-30)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **core**: override Item autoname for dynamic group coding
+      
+      
+    
+      
+      
+        
+- **quality**: add KTA Crimp Press Log doctype
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.9.0 (2026-11-29)
 
 
