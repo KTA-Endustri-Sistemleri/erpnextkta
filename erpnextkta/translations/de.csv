@@ -1607,3 +1607,17 @@ Sayımı Onayla ve Tamamla,Inventur Abschließen & Bestätigen
 Taslak sayımı onaylamadan sadece seçili satırları kaydeder ve etiket basar.,"Speichert ausgewählte Zeilen und druckt Etiketten, ohne den Entwurf zu bestätigen."
 İş Emri Etiketi,Fertigungsauftragsetikett
 Depo Giriş Etiketi,Wareneingangsetikett
+KTA Crimp Press Log,KTA Crimppressen-Protokoll
+General Information,Allgemeine Informationen
+Product No,Produkt-Nr.
+Mold No,Werkzeug-Nr.
+Press No,Pressen-Nr.
+Machine Code,Maschinencode
+Production Counts,Produktionszahlen
+Defect Qty,Fehleranzahl
+Press Count,Anzahl Pressungen
+Defect Qty cannot be negative.,Die Fehleranzahl darf nicht negativ sein.
+Press Count must be greater than zero.,Die Anzahl der Pressungen muss größer als null sein.
+Terminal No must belong to the {0} item group.,Die Kontakt-Nr. muss zur Artikelgruppe {0} gehören.
+Product No must belong to the {0} item group.,Die Produkt-Nr. muss zur Artikelgruppe {0} gehören.
+Press No {0} does not match any Asset machine code.,Die Pressen-Nr. {0} stimmt mit keinem Anlagen-Maschinencode überein.

@@ -111,7 +111,91 @@
 <li><strong>Transfer Kısıtı (Sıfır Tolerans):</strong> Kalite teknisyeni bu belgeyi inceleyip <strong>"Accepted (Kabul)"</strong> durumuna çekene kadar, bu partilerin hiçbir şekilde depodan çıkışına (Stock Entry, Delivery Note vb.) izin verilmez. Sistem <code>frappe.throw</code> ile kesin bir güvenlik duvarı oluşturur.</li>
 </ul>
 
+<hr />
 
+<h2>🔩 7. KTA Kontak Basma Makine Takip Formu (KTA Crimp Press Log)</h2>
+
+<p>Kontak basma (pres) makinelerinde gerçekleştirilen üretim baskı sayılarının, oluşan hata adetlerinin ve ilgili ürün, kalıp, makine ve kontak bilgilerinin düzenli olarak kayıt altına alınması amacıyla kullanılan izlenebilirlik formudur.</p>
+
+<h3>⚡ Düz Kayıt Yapısı (Quick Entry &amp; Data Import)</h3>
+
+<ul>
+  <li><strong>Düz Kayıt (Flat Record) Mimarisi:</strong> Alt tablo içermeyen yalın DocType yapısı sayesinde sahada ve ofiste hızlı veri girişi sağlar.</li>
+  <li><strong>Quick Entry (Hızlı Giriş):</strong> Operatörler veya kalite sorumluları ana form sayfasına girmeden doğrudan hızlı giriş penceresi üzerinden yeni takip kaydı oluşturabilir.</li>
+  <li><strong>Excel Veri İçe Aktarma (Data Import):</strong> Düz tablo yapısı sayesinde geçmiş dönem veya vardiya sonu Excel listeleri Frappe <code>Data Import</code> aracı ile doğrudan toplu olarak sisteme aktarılabilir.</li>
+</ul>
+
+<h3>🏷️ Belge Numaralandırma (<code>CPL-YYYY-AA-GG-VARDİYA-###</code>)</h3>
+
+<p>Kayıtlar, üretim tarihi ve vardiya bilgisine göre otomatik olarak <code>CPL-YYYY-AA-GG-VARDİYA-###</code> formatında numaralandırılır:</p>
+
+<ul>
+  <li><code>1</code>: <code>08:00–16:00</code> vardiyası</li>
+  <li><code>2</code>: <code>16:00–00:00</code> vardiyası</li>
+  <li><code>3</code>: <code>00:00–08:00</code> gece vardiyası (değişen takvim gününde otomatik olarak bir önceki üretim gününe bağlanır; örn. <code>CPL-2026-11-30-3-001</code>)</li>
+  <li><strong>Geri Tarihli Kayıtlar:</strong> Geçmiş veya seçili tarihli kayıtlarda belge numarası oluşturulurken seçilen <code>Date / Tarih</code> alanı esas alınır.</li>
+</ul>
+
+<h3>📋 Form Alanları</h3>
+
+<div class="kta-doc-table-wrap">
+  <table class="kta-doc-table">
+    <thead>
+      <tr>
+        <th>Alan (EN / TR)</th>
+        <th>Açıklama</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>Date</code> / <strong>Tarih</strong></td>
+        <td>Kontak basma işleminin gerçekleştirildiği kayıt tarihi.</td>
+      </tr>
+      <tr>
+        <td><code>Product No</code> / <strong>Ürün No</strong></td>
+        <td>Üretimi veya işlemi yapılan ürün referansı. Seçim listesi ve sunucu tarafı doğrulaması <code>ÜRÜNLER</code> ürün grubu hiyerarşisine (tüm alt gruplar dahil; <code>HAMMADDELER</code> hariç) kısıtlanmıştır.</td>
+      </tr>
+      <tr>
+        <td><code>Mold No</code> / <strong>Kalıp No</strong></td>
+        <td>Baskı operasyonunda kullanılan kalıp numarası.</td>
+      </tr>
+      <tr>
+        <td><code>Press No</code> / <strong>Pres No</strong></td>
+        <td><code>Asset</code> kayıtlarındaki makine kodunu (<code>custom_makine_no</code>) seçtiren ve saklayan makine kodu alanı.</td>
+      </tr>
+      <tr>
+        <td><code>Asset</code> / <strong>Varlık</strong></td>
+        <td>Seçilen <code>Press No</code> değerine karşılık gelen <code>Asset</code> kaydını sistem tarafından otomatik olarak eşleştiren salt-okunur bağlantı alanı.</td>
+      </tr>
+      <tr>
+        <td><code>Terminal No</code> / <strong>Kontak No</strong></td>
+        <td>Kullanılan kontak/terminal kalemi. Seçim listesi <code>HAMMADDELER</code> altındaki <code>150-Terminals</code> ürün grubuna filtrelenmiştir.</td>
+      </tr>
+      <tr>
+        <td><code>Defect Qty</code> / <strong>Hata Adeti</strong></td>
+        <td>Operasyon sırasında tespit edilen hatalı/fire kontak sayısı.</td>
+      </tr>
+      <tr>
+        <td><code>Press Count</code> / <strong>Basılan Baskı Sayısı</strong></td>
+        <td>İlgili kayıt kapsamında gerçekleştirilen toplam baskı adedi.</td>
+      </tr>
+      <tr>
+        <td><code>Notes</code> / <strong>Notlar</strong></td>
+        <td>Operasyon, duruş veya kalite gözlemleri için ek açıklama alanı.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>🛡️ Doğrulama Kuralları</h3>
+
+<ul>
+  <li><strong>Ürün Grubu Doğrulaması (<code>ÜRÜNLER</code>):</strong> <code>Product No / Ürün No</code> alanında seçilen veya Excel ile aktarılan kalemin <code>ÜRÜNLER</code> ürün grubu hiyerarşisine (alt gruplar dahil; <code>HAMMADDELER</code> hariç) ait olduğu sunucu tarafında doğrulanır.</li>
+  <li><strong>Makine Kodu ve Varlık Eşleşme Doğrulaması:</strong> <code>Press No / Pres No</code> alanında girilen değerin sistemdeki bir <code>Asset</code> kaydının makine kodu (<code>custom_makine_no</code>) ile eşleşmesi zorunludur; eşleşen <code>Asset / Varlık</code> kaydı otomatik olarak atanır.</li>
+  <li><strong>Negatif Hata Adeti Engeli:</strong> <code>Defect Qty / Hata Adeti</code> alanı sıfırdan küçük (negatif) olamaz; negatif değer girilmesi durumunda kayıt engellenir.</li>
+  <li><strong>Baskı Sayısı Kontrolü:</strong> <code>Press Count / Basılan Baskı Sayısı</code> değeri mutlaka sıfırdan büyük (<code>&gt; 0</code>) olmalıdır; 0 veya negatif değerlere izin verilmez.</li>
+  <li><strong>Ürün Grubu Doğrulaması (<code>150-Terminals</code>):</strong> <code>Terminal No / Kontak No</code> alanında seçilen veya Excel ile aktarılan kalemin <code>HAMMADDELER</code> üst grubu altındaki <code>150-Terminals</code> ürün grubuna ait olduğu sunucu tarafında da doğrulanır.</li>
+</ul>
 
 </div>
 {% endblock %}

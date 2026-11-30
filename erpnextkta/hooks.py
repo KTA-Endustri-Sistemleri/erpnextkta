@@ -33,6 +33,7 @@ app_include_js = [
     "/assets/erpnextkta/js/material_transfer_patch.js",
     "/assets/erpnextkta/js/kta_report_utils.js",
     "/assets/erpnextkta/js/kta_report_overrides.js",
+    "/assets/erpnextkta/js/kta_crimp_press_log_quick_entry.js",
 ]
 
 # include js, css files in header of web template
