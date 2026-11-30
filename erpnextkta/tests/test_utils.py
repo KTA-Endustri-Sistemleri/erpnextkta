@@ -978,6 +978,7 @@ def ensure_test_idc_fixtures():
 			doc.is_stock_item = 1
 			doc.stock_uom = "Nos"
 			doc.custom_ara_malzeme_grubu = ara_grup
+			doc.flags.kta_skip_auto_naming = True
 			doc.insert(ignore_permissions=True)
 		else:
 			frappe.db.set_value(

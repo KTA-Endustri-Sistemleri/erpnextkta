@@ -156,6 +156,7 @@ override_doctype_class = {
     "Sales Invoice": "erpnextkta.overrides.sales_invoice.KTASalesInvoice",
     "Job Card": "erpnextkta.overrides.job_card.KTAJobCard",
     "Item Price": "erpnextkta.overrides.stock.item_price.KTAItemPrice",
+    "Item": "erpnextkta.overrides.item.KTAItem",
 }
 doc_events = {
     "Kalite Kontrol": {
@@ -427,7 +428,6 @@ fixtures = [
             ]
         ],
     },
-    {"doctype": "Document Naming Rule", "filters": [["document_type", "=", "Item"]]},
 ]
 doctype_js = {
     "Calisma Karti": "erpnextkta/kta_calisma_karti/doctype/calisma_karti/calisma_karti.js",

@@ -181,6 +181,7 @@ class TestKTACrimpPressLog(KTABaseTestCase):
             doc = frappe.get_doc(payload)
             doc.flags.ignore_permissions = True
             doc.flags.ignore_mandatory = True
+            doc.flags.kta_skip_auto_naming = True
             doc.insert()
         else:
             frappe.db.set_value("Item", item_code, "item_group", item_group)
