@@ -3,6 +3,35 @@
 
 
 
+## 🚀 v4.10.1 (2026-11-30)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **manufacturing**: fix skip_transfer work order and job card status
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.10.0 (2026-11-30)
 
 
