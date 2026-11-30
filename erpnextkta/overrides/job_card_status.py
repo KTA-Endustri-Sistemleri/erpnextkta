@@ -1,27 +1,23 @@
 import frappe
 
-def update_work_order_status(doc, method):
-    """Job Card started olduğunda Work Order durumunu otomatik In Process yapar."""
 
-    # Work Order yoksa çık
-    if not doc.work_order:
+def update_work_order_status(doc, method=None):
+    """Set the linked Work Order status to In Process when a Job Card has started."""
+    if not doc.get("work_order") or doc.get("docstatus") == 2:
         return
 
-    # Eğer zaman kaydı varsa, bu Job Card çalışmaya başlamış demektir
-    has_started = False
-    if doc.time_logs:
-        for row in doc.time_logs:
-            if row.from_time and not row.to_time:
-                has_started = True
-                break
-
+    has_started = any(row.get("from_time") for row in (doc.get("time_logs") or []))
     if not has_started:
         return
 
-    # Work Order'ı getir
-    wo = frappe.get_doc("Work Order", doc.work_order)
+    wo = frappe.db.get_value(
+        "Work Order",
+        doc.work_order,
+        ["docstatus", "status"],
+        as_dict=True,
+    )
+    if not wo:
+        return
 
-    # Eğer zaten Completed / Cancelled değilse, In Process yap
-    if wo.status not in ["Completed", "Cancelled"]:
-        wo.db_set("status", "In Process")
-        frappe.db.commit()
+    if wo.docstatus == 1 and wo.status == "Not Started":
+        frappe.db.set_value("Work Order", doc.work_order, "status", "In Process")
