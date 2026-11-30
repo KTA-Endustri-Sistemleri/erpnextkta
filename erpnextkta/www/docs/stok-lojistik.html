@@ -236,6 +236,56 @@
   <li><strong>Sıfır Bakiyeli Partilerin Pasife Alınması veya Silinmesi:</strong> Sayım esnasında üretilmiş olup defter bakiyesi sıfıra düşen (<code>Stock Ledger Entry</code> net bakiyesi <code>0</code> olan) bölünmüş partiler, belge silindiğinde (<code>on_trash</code>) sistemden tamamen silinir; belge iptal edildiğinde (<code>on_cancel</code>) ise stok defteri tutarlılığı ve denetim izlenebilirliği korunarak pasife alınır ve miktarları sıfırlanır (<code>disabled = 1, batch_qty = 0</code>). Yetim etiket kayıtları ise <code>LabelPrinter.clear_empty_labels()</code> ile temizlenir.</li>
 </ul>
 
+<hr />
+
+<h2>🔢 10. Dinamik Ürün Kodu Üretimi (<code>KTAItem</code> Otomatik İsimlendirme)</h2>
+
+<p>Yeni stok kartı (<code>Item</code>) oluşturulurken ürün grubu hiyerarşisine göre otomatik ve çakışmasız ürün kodu (<code>Item Code</code>) üreten <code>KTAItem</code> isimlendirme motorudur.</p>
+
+<div class="kta-doc-table-wrap">
+  <table class="kta-doc-table">
+    <thead>
+      <tr>
+        <th>Ürün Grubu Kapsamı</th>
+        <th>Kod Formatı</th>
+        <th>Sayaç Anahtarı</th>
+        <th>Davranış</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>HAMMADDELER</code> ve altındaki tüm yaprak gruplar (<code>is_group = 0</code>; örn. <code>150-Terminals</code>, <code>110-Connector</code>, <code>100-Wires &amp; Cables</code> ve iç içe alt yapraklar)</td>
+        <td>Önek <code>100</code> + 5 hane (<code>100xxxxx</code>)</td>
+        <td>Ortak sayaç: <code>KTA-ITEM-100</code></td>
+        <td><span class="kta-doc-badge green">Otomatik Üretim</span></td>
+      </tr>
+      <tr>
+        <td><code>DİĞER MALZEMELER</code> &rarr; <code>930-Tools</code> altındaki sayısal önekli tüm yaprak gruplar (<code>^(\d+)-</code>; örn. <code>931-Hand Crimping Tools</code>, <code>932-Insertion &amp; Extraction Tools</code> ve ileride eklenecek <code>933-...</code>)</td>
+        <td>Grup başındaki sayı + 5 hane (<code>93100001</code>, <code>93200001</code>, <code>93300001</code>...)</td>
+        <td>Gruba özel: <code>KTA-ITEM-{önek}</code></td>
+        <td><span class="kta-doc-badge blue">Dinamik Grup Sayacı</span></td>
+      </tr>
+      <tr>
+        <td><code>ÜRÜNLER</code>, <code>930-Tools</code> üst grubu (<code>is_group = 1</code>), sayısal öneksiz yapraklar ve diğer ürün grupları</td>
+        <td>Kullanıcı girişi</td>
+        <td><em>Yok</em></td>
+        <td><span class="kta-doc-badge gray">Standart Manuel Item Code</span></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>Temel İşleyiş ve Güvenlik Kuralları</h3>
+<ul>
+  <li><strong>Açıklama Koruma:</strong> Kullanıcı yeni kart açarken <code>Item Code</code> alanına ürün açıklaması veya rastgele bir metin yazıp kaydettiğinde, <code>Item Name</code> alanı boşsa bu metin otomatik olarak <code>Item Name</code> alanına kopyalanır; <code>Item Code</code> ve belge adı üretilen yeni koda dönüşür.</li>
+  <li><strong>Toplu Veri İçe Aktarma (<code>Data Import</code>):</strong> Geçerli <code>^{önek}[0-9]{5}$</code> formatındaki mevcut kodlar içe aktarma sırasında korunur ve ilgili sayaç otomatik olarak yukarı senkronize edilir.</li>
+  <li><strong>Sayaç Güvenliği (<code>bench migrate</code> Koruması):</strong> Eski statik <code>Document Naming Rule</code> fixture yapısı kaldırılmıştır (eski kurallar <code>v4_7</code> yamasıyla pasife alınmıştır). <code>KTAItem.autoname()</code> metodu <code>tabSeries</code> satır kilidi (<code>FOR UPDATE</code>) ve <code>tabItem</code> tablosundaki mevcut en yüksek numarayla mutabakat yaparak çalışır; böylece <code>bench migrate</code> sayacı asla geri almaz; ayrıca henüz işlem görmemiş <strong>en son açılan kart silindiğinde</strong> (<code>after_delete</code>), numarasının boşa gitmemesi için sayaç kalan en yüksek koda geri çekilir (aradaki eski bir kart silinirse boşluk doldurulmaz, en yüksek mevcut numaradan devam eder).</li>
+</ul>
+
+<div class="kta-doc-info">
+  <strong>Dinamik Genişletilebilirlik:</strong> <code>930-Tools</code> altına yeni bir sayısal önekli yaprak ürün grubu (ör. <code>933-...</code>) eklendiğinde, ek bir kod veya kural tanımlamasına gerek kalmadan <code>KTA-ITEM-933</code> sayacı otomatik olarak devreye girer.
+</div>
+
 </div>
 {% endblock %}
 

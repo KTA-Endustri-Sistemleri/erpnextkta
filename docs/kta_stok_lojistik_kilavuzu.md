@@ -147,11 +147,32 @@ Fiziksel kutu izlenebilirliğinin mal kabul, sayım ve üretim iade döngüleri 
 
 ---
 
-## 🧱 10. Teknik Mimari, Servis Katmanı ve Dosya Yapısı
+## 🔢 10. Dinamik Ürün Kodu Üretimi (`KTAItem` Otomatik İsimlendirme)
+
+Yeni stok kartı (`Item`) oluşturulurken ürün grubu hiyerarşisine göre otomatik ve çakışmasız ürün kodu (`Item Code`) üreten `KTAItem` isimlendirme motorudur:
+
+### Kapsam Tablosu
+
+| Ürün Grubu Kapsamı | Kod Formatı | Sayaç Anahtarı | Davranış |
+|---|---|---|---|
+| `HAMMADDELER` ve altındaki tüm yaprak gruplar (`is_group = 0`; örn. `150-Terminals`, `110-Connector`, `100-Wires & Cables` ve iç içe alt yapraklar) | Önek `100` + 5 hane (`100xxxxx`) | Ortak sayaç: `KTA-ITEM-100` | Otomatik Üretim |
+| `DİĞER MALZEMELER` → `930-Tools` altındaki sayısal önekli tüm yaprak gruplar (`^(\d+)-`; örn. `931-Hand Crimping Tools`, `932-Insertion & Extraction Tools` ve ileride eklenecek `933-...`) | Grup başındaki sayı + 5 hane (`93100001`, `93200001`, `93300001`...) | Gruba özel: `KTA-ITEM-{önek}` | Dinamik Grup Sayacı |
+| `ÜRÜNLER`, `930-Tools` üst grubu (`is_group = 1`), sayısal öneksiz yapraklar ve diğer ürün grupları | Kullanıcı girişi | *Yok* | Standart Manuel `Item Code` |
+
+### Temel İşleyiş ve Güvenlik Kuralları
+- **Açıklama Koruma:** Kullanıcı yeni kart açarken `Item Code` alanına ürün açıklaması veya rastgele bir metin yazıp kaydettiğinde, `Item Name` alanı boşsa bu metin otomatik olarak `Item Name` alanına kopyalanır; `Item Code` ve belge adı üretilen yeni koda dönüşür.
+- **Toplu Veri İçe Aktarma (`Data Import`):** Geçerli `^{önek}[0-9]{5}$` formatındaki mevcut kodlar içe aktarma sırasında korunur ve ilgili sayaç otomatik olarak yukarı senkronize edilir.
+- **Sayaç Güvenliği (`bench migrate` Koruması):** Eski statik `Document Naming Rule` fixture yapısı kaldırılmıştır (eski kurallar `v4_7` yamasıyla pasife alınmıştır). `KTAItem.autoname()` metodu `tabSeries` satır kilidi (`FOR UPDATE`) ve `tabItem` tablosundaki mevcut en yüksek numarayla mutabakat yaparak çalışır; böylece `bench migrate` sayacı asla geri almaz; ayrıca henüz işlem görmemiş **en son açılan kart silindiğinde** (`after_delete`), numarasının boşa gitmemesi için sayaç kalan en yüksek koda geri çekilir (aradaki eski bir kart silinirse boşluk doldurulmaz, en yüksek mevcut numaradan devam eder).
+
+---
+
+## 🧱 11. Teknik Mimari, Servis Katmanı ve Dosya Yapısı
 
 Eski `erpnextkta/rest-api/` klasörü kaldırılarak tüm stok ve sayım servisleri modül içi `erpnextkta/kta_stock/services/` altında birleştirilmiştir:
 
-- **Backend Servisleri (`erpnextkta/kta_stock/`):**
+- **Backend Servisleri (`erpnextkta/kta_stock/` ve `overrides/`):**
+  - `erpnextkta/overrides/item.py`: `KTAItem` DocType sınıf geçersiz kılması (override); `autoname()` ve `after_delete()` ile dinamik ürün kodu üretimi, açıklama koruma ve `tabSeries` `FOR UPDATE` sayaç mutabakatı/geri çekme mantığı.
+  - `erpnextkta/patches/v4_7/disable_legacy_item_naming_rules.py`: Eski statik `Document Naming Rule` kayıtlarını pasife alan migrasyon yaması.
   - `erpnextkta/overrides/stock_reconciliation.py`: `StockReconciliation` DocType sınıf geçersiz kılması (override); `remove_items_with_no_change` ile sıfır fark satır koruması, `on_cancel` ve `on_trash` kancalarıyla `_cleanup_associated_labels_and_batches` ve `delete_labels_with_print_logs` rollback otomasyonu.
   - `erpnextkta/kta_stock/setup.py`: `after_migrate` hook'u ile özel `Stock Entry Type` kayıtlarını güvenceye alır.
   - `erpnextkta/kta_stock/services/relabeling_service.py`: `is_standard_kta_box_batch`, `extract_base_lot`, `generate_new_base_lot`, `allocate_next_box_batches`, `resolve_item_default_label_type`, `resolve_batch_label_metadata`, `get_batch_ledger_balances`, `delete_labels_with_print_logs`, `upsert_box_label`, `sync_batch_label_to_ledger_balance`, `create_package_split_repack`.
@@ -162,6 +183,7 @@ Eski `erpnextkta/rest-api/` klasörü kaldırılarak tüm stok ve sayım servisl
 - **Frontend SPA (`erpnextkta/public/stock-reco-dashboard/`):**
   - `App.vue`, `types.ts`, `utils/analyticsHelpers.ts`, `components/BulkCreateRecoModal.vue`, `components/RecoDocumentsList.vue`, `components/RecoLabelingWorkspace.vue`, `components/RecoAnalyticsTab.vue`, `components/RecoItemDrawer.vue` (`erpnextkta/kta_stock/page/stock_reco_dashboard/`).
 - **Otomatik Testler:**
+  - `erpnextkta/tests/test_item_auto_naming.py`
   - `erpnextkta/kta_stock/tests/test_relabeling_service.py`
   - `erpnextkta/kta_stock/tests/test_label_manager.py`
   - `erpnextkta/kta_stock/tests/test_stock_reconciliation_relabeling.py`
