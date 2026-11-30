@@ -1618,3 +1618,17 @@ Sayımı Onayla ve Tamamla,Submit & Complete Reconciliation
 Taslak sayımı onaylamadan sadece seçili satırları kaydeder ve etiket basar.,Saves selected rows and prints labels without submitting draft reconciliation.
 İş Emri Etiketi,Work Order Label
 Depo Giriş Etiketi,Warehouse Entry Label
+KTA Crimp Press Log,KTA Crimp Press Log
+General Information,General Information
+Product No,Product No
+Mold No,Mold No
+Press No,Press No
+Machine Code,Machine Code
+Production Counts,Production Counts
+Defect Qty,Defect Qty
+Press Count,Press Count
+Defect Qty cannot be negative.,Defect Qty cannot be negative.
+Press Count must be greater than zero.,Press Count must be greater than zero.
+Terminal No must belong to the {0} item group.,Terminal No must belong to the {0} item group.
+Product No must belong to the {0} item group.,Product No must belong to the {0} item group.
+Press No {0} does not match any Asset machine code.,Press No {0} does not match any Asset machine code.

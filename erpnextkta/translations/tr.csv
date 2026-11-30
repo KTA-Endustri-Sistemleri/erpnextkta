@@ -794,3 +794,18 @@ Sayımı Onayla ve Tamamla,Sayımı Onayla ve Tamamla
 Taslak sayımı onaylamadan sadece seçili satırları kaydeder ve etiket basar.,Taslak sayımı onaylamadan sadece seçili satırları kaydeder ve etiket basar.
 İş Emri Etiketi,İş Emri Etiketi
 Depo Giriş Etiketi,Depo Giriş Etiketi
+KTA Crimp Press Log,KTA Kontak Basma Makine Takip Formu
+General Information,Genel Bilgiler
+Product No,Ürün No
+Mold No,Kalıp No
+Press No,Pres No
+Machine Code,Makine Kodu
+Terminal No,Kontak No
+Production Counts,Üretim Sayıları
+Defect Qty,Hata Adeti
+Press Count,Basılan Baskı Sayısı
+Defect Qty cannot be negative.,Hata Adeti negatif olamaz.
+Press Count must be greater than zero.,Basılan Baskı Sayısı sıfırdan büyük olmalıdır.
+Terminal No must belong to the {0} item group.,"Kontak No, {0} ürün grubuna ait olmalıdır."
+Product No must belong to the {0} item group.,"Ürün No, {0} ürün grubuna ait olmalıdır."
+Press No {0} does not match any Asset machine code.,Pres No {0} herhangi bir Varlık makine kodu ile eşleşmiyor.

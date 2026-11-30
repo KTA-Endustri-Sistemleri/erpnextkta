@@ -88,4 +88,47 @@ Dışarıdan (tedarikçilerden) gelen hammaddelerin kalite onayı almadan üreti
 - **Otomatik GKK Belgesi:** Etiketlenen ürünler için sistem arka planda otomatik olarak "Taslak" statüsünde bir Kalite Kontrol belgesi (Quality Inspection) oluşturur.
 - **Transfer Kısıtı (Sıfır Tolerans):** Kalite teknisyeni bu belgeyi inceleyip **"Accepted (Kabul)"** durumuna çekene kadar, bu partilerin hiçbir şekilde depodan çıkışına (Stock Entry, Delivery Note vb.) izin verilmez. Sistem `frappe.throw` ile kesin bir güvenlik duvarı oluşturur.
 
+---
+
+## 🔩 7. KTA Kontak Basma Makine Takip Formu (KTA Crimp Press Log)
+
+Kontak basma (pres) makinelerinde gerçekleştirilen üretim baskı sayılarının, oluşan hata adetlerinin ve ilgili ürün, kalıp, makine ve kontak bilgilerinin düzenli olarak kayıt altına alınması amacıyla kullanılan izlenebilirlik formudur.
+
+### ⚡ Düz Kayıt Yapısı (Quick Entry & Data Import)
+
+- **Düz Kayıt (Flat Record) Mimarisi:** Alt tablo içermeyen yalın DocType yapısı sayesinde sahada ve ofiste hızlı veri girişi sağlar.
+- **Quick Entry (Hızlı Giriş):** Operatörler veya kalite sorumluları ana form sayfasına girmeden doğrudan hızlı giriş penceresi üzerinden yeni takip kaydı oluşturabilir.
+- **Excel Veri İçe Aktarma (Data Import):** Düz tablo yapısı sayesinde geçmiş dönem veya vardiya sonu Excel listeleri Frappe `Data Import` aracı ile doğrudan toplu olarak sisteme aktarılabilir.
+
+### 🏷️ Belge Numaralandırma (`CPL-YYYY-AA-GG-VARDİYA-###`)
+
+Kayıtlar, üretim tarihi ve vardiya bilgisine göre otomatik olarak `CPL-YYYY-AA-GG-VARDİYA-###` formatında numaralandırılır:
+
+- `1`: `08:00–16:00` vardiyası
+- `2`: `16:00–00:00` vardiyası
+- `3`: `00:00–08:00` gece vardiyası (değişen takvim gününde otomatik olarak bir önceki üretim gününe bağlanır; örn. `CPL-2026-11-30-3-001`)
+- **Geri Tarihli Kayıtlar:** Geçmiş veya seçili tarihli kayıtlarda belge numarası oluşturulurken seçilen `Date / Tarih` alanı esas alınır.
+
+### 📋 Form Alanları
+
+| Alan (EN / TR) | Açıklama |
+|---|---|
+| `Date` / **Tarih** | Kontak basma işleminin gerçekleştirildiği kayıt tarihi. |
+| `Product No` / **Ürün No** | Üretimi veya işlemi yapılan ürün referansı. Seçim listesi ve sunucu tarafı doğrulaması `ÜRÜNLER` ürün grubu hiyerarşisine (tüm alt gruplar dahil; `HAMMADDELER` hariç) kısıtlanmıştır. |
+| `Mold No` / **Kalıp No** | Baskı operasyonunda kullanılan kalıp numarası. |
+| `Press No` / **Pres No** | `Asset` kayıtlarındaki makine kodunu (`custom_makine_no`) seçtiren ve saklayan makine kodu alanı. |
+| `Asset` / **Varlık** | Seçilen `Press No` değerine karşılık gelen `Asset` kaydını sistem tarafından otomatik olarak eşleştiren salt-okunur bağlantı alanı. |
+| `Terminal No` / **Kontak No** | Kullanılan kontak/terminal kalemi. Seçim listesi `HAMMADDELER` altındaki `150-Terminals` ürün grubuna filtrelenmiştir. |
+| `Defect Qty` / **Hata Adeti** | Operasyon sırasında tespit edilen hatalı/fire kontak sayısı. |
+| `Press Count` / **Basılan Baskı Sayısı** | İlgili kayıt kapsamında gerçekleştirilen toplam baskı adedi. |
+| `Notes` / **Notlar** | Operasyon, duruş veya kalite gözlemleri için ek açıklama alanı. |
+
+### 🛡️ Doğrulama Kuralları
+
+- **Ürün Grubu Doğrulaması (`ÜRÜNLER`):** `Product No / Ürün No` alanında seçilen veya Excel ile aktarılan kalemin `ÜRÜNLER` ürün grubu hiyerarşisine (alt gruplar dahil; `HAMMADDELER` hariç) ait olduğu sunucu tarafında doğrulanır.
+- **Makine Kodu ve Varlık Eşleşme Doğrulaması:** `Press No / Pres No` alanında girilen değerin sistemdeki bir `Asset` kaydının makine kodu (`custom_makine_no`) ile eşleşmesi zorunludur; eşleşen `Asset / Varlık` kaydı otomatik olarak atanır.
+- **Negatif Hata Adeti Engeli:** `Defect Qty / Hata Adeti` alanı sıfırdan küçük (negatif) olamaz; negatif değer girilmesi durumunda kayıt engellenir.
+- **Baskı Sayısı Kontrolü:** `Press Count / Basılan Baskı Sayısı` değeri mutlaka sıfırdan büyük (`> 0`) olmalıdır; 0 veya negatif değerlere izin verilmez.
+- **Ürün Grubu Doğrulaması (`150-Terminals`):** `Terminal No / Kontak No` alanında seçilen veya Excel ile aktarılan kalemin `HAMMADDELER` üst grubu altındaki `150-Terminals` ürün grubuna ait olduğu sunucu tarafında da doğrulanır.
+
 </main>
