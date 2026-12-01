@@ -85,7 +85,7 @@ SAP CO11N yaklaşımıyla tasarlanmış bağımsız üretim teyit ve stok tüket
 **Öne çıkan özellikler:**
 
 - [Shopfloor Hub (CO11N) Üretim Teyit Kılavuzu](kta_shopfloor_hub_kilavuzu.html) ⚡
-- **Hızlı Teyit Kokpiti (Vue 3 SPA):** Barkod okutarak anında operasyon yükleme, sağlam miktar bildirimi ve tek tıkla teyit.
+- **Çoklu Görünüm Üretim Kokpiti (Vue 3 SPA):** `Work Orders` (iş emri açma/uygunluk matrisi/serbest bırakma), `Operations` (hızlı barkodlu teyit), `Work Cards` (alt operasyon analitiği) ve `Line Transfers` (hatlar arası `150x ↔ 150x` LIFO stok aktarımı).
 - **Orantısal Hammadde Sarfiyatı (261 Backflush):** Ara operasyonlarda yalnızca operasyona bağlı hammaddelerin BOM oranına göre sarf edilmesi.
 - **Mamul Girişi (101 GR) & WIP Rollup:** Son operasyonda ara operasyon maliyetlerini mamule yansıtarak mamul ambarına devir alma.
 - **Son Teyit (Kalanı Kapat):** Fire veya eksik üretimde kalan reçete bakiyesini küsurat yuvarlamasız kapatma ve Job Card / Work Order tamamlama.
@@ -94,14 +94,16 @@ SAP CO11N yaklaşımıyla tasarlanmış bağımsız üretim teyit ve stok tüket
 **Dosya yapısı (örnek):**
 
 - `kta_shopfloor/`
-  - `doctype/kta_uretim_teyidi/` (Submittable Teyit Dokümanı)
+  - `doctype/kta_production_confirmation/` (Submittable Teyit Dokümanı)
   - `services/`
     - `confirmation_service.py` (Teyit Koordinatörü)
     - `backflush_service.py` (Reçete Sarfiyat & Mamul Girişi)
     - `reversal_service.py` (CORS İptal ve Ters Kayıt)
-  - `page/kta_co11n/` (Desk Sayfası)
+    - `line_transfer_service.py` (Hatlar Arası LIFO Transfer & Rezerve Koruması)
+    - `work_order_service.py` (İş Emri & Stok Uygunluk Servisi)
+  - `page/shopfloor_hub/` (Desk Sayfası)
   - `api.py` (Whitelisted API Facade)
-- `public/kta-co11n/` (Vue 3 SPA Arayüzü)
+- `public/shopfloor-hub/` (Vue 3 SPA Arayüzü)
 
 </section>
 
