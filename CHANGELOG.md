@@ -3,6 +3,61 @@
 
 
 
+## 🚀 v4.10.2 (2026-12-01)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **calisma-karti**: sync job card time logs with confirmed qty
+      
+      
+    
+      
+      
+        
+- **shopfloor**: prevent finalized op catchup and align short-close backflush
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Testing
+
+    
+      
+      
+        
+- **shopfloor**: fix CI custom fields, precision, and locale assertions
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.10.1 (2026-11-30)
 
 

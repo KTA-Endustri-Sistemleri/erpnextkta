@@ -1,4 +1,4 @@
-__version__ = "4.10.1"
+__version__ = "4.10.2"
 
 try:
     from erpnextkta.overrides import apply as apply_overrides
