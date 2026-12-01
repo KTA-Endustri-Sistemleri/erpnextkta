@@ -2003,3 +2003,46 @@ class TestCO11NAPI(KTATestCase):
         self.assertEqual(res_cancelled["summary"]["active_confirmations"], 0)
         self.assertEqual(flt(res_cancelled["summary"]["total_yield_qty"]), 20.0)
         self.assertEqual([r["name"] for r in res_cancelled["rows"]], [conf1])
+
+    def test_shopfloor_hub_context_and_check_materials_short_close_and_finalized_preceding_validation(
+        self,
+    ):
+        """Short-closed op reports has_final_confirmation=True, status='Completed', pending_qty=0,
+        and check_confirmation_materials raises ValidationError when a preceding op was finalized lower.
+        """
+        with patch(
+            "erpnextkta.kta_shopfloor.services.confirmation_service.BackflushService.create_consumption_entry",
+            return_value=None,
+        ):
+            res_op1 = submit_production_confirmation(
+                {
+                    "work_order": self.wo_name,
+                    "operation": self.op1,
+                    "job_card": self.jc1,
+                    "yield_qty": 10.0,
+                    "is_final_confirmation": 1,
+                }
+            )
+            self.assertTrue(res_op1.get("success"))
+
+        ctx = get_shopfloor_hub_context(self.wo_name)
+        op1_ctx = next(d for d in ctx["operations"] if d["operation"] == self.op1)
+        self.assertEqual(flt(op1_ctx["completed_qty"]), 10.0)
+        self.assertEqual(flt(op1_ctx["pending_qty"]), 0.0)
+        self.assertEqual(op1_ctx["status"], "Completed")
+        self.assertTrue(op1_ctx["has_final_confirmation"])
+
+        op2_ctx = next(d for d in ctx["operations"] if d["operation"] == self.op2)
+        self.assertFalse(op2_ctx["has_final_confirmation"])
+
+        with self.assertRaises(frappe.ValidationError) as exc_ctx:
+            check_confirmation_materials(
+                work_order=self.wo_name,
+                operation=self.op2,
+                yield_qty=15.0,
+                is_final_confirmation=1,
+            )
+        err_msg = str(exc_ctx.exception)
+        self.assertIn(self.op1, err_msg)
+        self.assertIn("10", err_msg)
+        self.assertIn("15", err_msg)

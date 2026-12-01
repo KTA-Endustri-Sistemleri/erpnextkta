@@ -937,20 +937,31 @@ flowchart TD
 
   <h3>B. Son Teyit (Kalanı Kapat - Final Confirmation)</h3>
   <p>
-    Üretim süreçlerinde hurda, kesim firesi veya parti eksilmesi nedeniyle iş emri hedef adedine birebir ulaşılamayabilir (Örneğin: 1.000 adetlik hedefte 985 adet sağlam üretilmiş, 15 adet hurda ayrılmış olabilir).
+    Üretim süreçlerinde hurda, kesim firesi veya parti eksilmesi nedeniyle iş emri hedef adedine birebir ulaşılamayabilir (Örneğin: <code>1.000</code> adetlik hedefte <code>800</code> veya <code>985</code> adet sağlam üretilmiş olabilir ya da <code>30</code> adetlik iş emri <code>15</code> adetle kapatılabilir).
   </p>
 
   <div class="callout-box warning">
     <div class="callout-title">⚠️ "Son Teyit (Kalanı Kapat)" İşaretlendiğinde Ne Olur?</div>
     <ol>
       <li>
-        <strong>Bakiye Farkı Otomatik Kapatılır:</strong> Kalan hammadde sarfiyatı küsurat yuvarlamalarına takılmadan doğrudan reçete bakiye farkından hesaplanır:
-        <div class="formula-box">
-          Son Teyit Sarfiyatı = Reçete Toplam İhtiyaç - Önceki Teyitlerde Tüketilmiş Miktar
-        </div>
+        <strong>Tam Kapanış vs. Kısa Kapanış Sarfiyat Kuralı (<code>BackflushService</code>):</strong>
+        <ul>
+          <li>
+            <strong>Tam Kapanış (<code>Kümülatif Teyit &ge; İş Emri Miktarı</code>):</strong> Küsurat ve yuvarlama farklarını kapatmak için reçetedeki kalan bakiye tamamen tüketilir:
+            <div class="formula-box">
+              Son Teyit Sarfiyatı (Tam Kapanış) = Reçete Toplam İhtiyaç - Önceki Teyitlerde Tüketilmiş Miktar
+            </div>
+          </li>
+          <li>
+            <strong>Kısa Kapanış (<code>is_final_confirmation = 1</code> ve <code>Kümülatif Teyit &lt; İş Emri Miktarı</code>):</strong> Örneğin <code>30</code> adetlik iş emrinde <code>15</code> adetle veya <code>1.000</code> adetlik iş emrinde <code>800</code> adetle kısa kapanış yapıldığında, üretilmeyen kalan miktarın hammaddeleri stoktan düşülmez; yalnızca fiili kümülatif teyit oranında orantısal tüketim yapılır. Bu sayede hayali hammadde çıkışı önlenir ve gerçekçi <code>1&times;</code> birim maliyet korunur:
+            <div class="formula-box">
+              Son Teyit Sarfiyatı (Kısa Kapanış) = ( (Kümülatif Teyit / İş Emri Miktarı) &times; Reçete Toplam İhtiyaç ) - Önceki Teyitlerde Tüketilmiş Miktar
+            </div>
+          </li>
+        </ul>
       </li>
       <li>
-        <strong>Job Card Tamamlanır:</strong> İlgili operasyonun Job Card'ı açık bakiye sıfırlanarak <code>Completed</code> durumuna getirilir.
+        <strong>Operasyon Statüsü ve Job Card Tamamlanır:</strong> İlgili operasyon için en az bir onaylı <code>is_final_confirmation = 1</code> kaydı bulunduğunda (<code>has_final_confirmation = True</code>) operasyon kısa kapanışta dahi <code>status = "Completed"</code> ve <code>pending_qty = 0.0</code> olarak işaretlenir; teyit sonrası <code>get_shopfloor_hub_context</code> self-healing senkronizasyonu tarafından tekrar <code>Work In Progress</code> durumuna geri çekilmez ve ilgili Job Card açık bakiye sıfırlanarak <code>Completed</code> durumuna getirilir.
       </li>
       <li>
         <strong>Son Operasyonda İş Emri Kapanır:</strong> Eğer son operasyon teyit ediliyorsa veya tüm operasyonlar bittiyse Work Order durumu <code>Completed</code> yapılarak kapatılır.
@@ -973,7 +984,7 @@ flowchart TD
         <h4 class="flow-card-title">1. Otomatik Kümülatif Seviyeleme</h4>
       </div>
       <p class="flow-card-desc">
-        Sistem, son operasyon teyit edildiği anda geriye dönük tüm ara operasyonları inceler. Tamamlanan miktarı (<code>completed_qty</code>) son operasyonun hedef seviyesinin (8 adet) altında kalmış tüm önceki operasyonları ve bunlara bağlı <code>Job Card</code> ilerlemelerini otomatik olarak 8 adede eşitler.
+        Milestone hedef miktarı her zaman fiili kümülatif miktar (<code>min(wo.qty, mevcut_completed_qty + yield_qty)</code>) olarak hesaplanır ve <code>is_final_confirmation = 1</code> verildiğinde dahi <code>wo.qty</code> değerine zıplamaz (örneğin <code>30</code> adetlik iş emrinde <code>OP30</code>'a <code>15</code> adet son teyit verildiğinde hedef <code>15</code> olur). Sistem, geriye dönük henüz final edilmemiş ve <code>completed_qty &lt; hedef</code> olan ara operasyonları bu kümülatif hedefe eşitler.
       </p>
     </div>
 
@@ -1006,6 +1017,21 @@ flowchart TD
         ERPNext çekirdeğinin ara operasyonlar tamamlanmadığında fırlattığı katı <em>"Operation not sufficiently confirmed"</em> hatası ve üretim hattı duruşları tamamen ortadan kaldırılır. Mamul girişi pürüzsüz gerçekleşir.
       </p>
     </div>
+  </div>
+
+  <div class="callout-box warning">
+    <div class="callout-title">🔒 Final Edilmiş Önceki Operasyon Koruması</div>
+    <p>
+      Önceki bir ara operasyon zaten <strong>Son Teyit (Final)</strong> (<code>is_final_confirmation = 1</code>) ile kapatılmışsa, o operasyona hiçbir koşulda otomatik telafi teyidi (<code>auto-catchup</code>) oluşturulmaz:
+    </p>
+    <ul>
+      <li>
+        <strong>Yeterli Miktar ile Kapatılmışsa (<code>prev_completed &ge; target_qty</code>):</strong> Örneğin <code>OP10</code> operasyonu <code>15</code> adetle son teyit ile kapatılmış ve <code>OP30</code> operasyonuna <code>15</code> adet son teyit veriliyorsa önceki operasyona hiç dokunulmaz ve işlem normal şekilde tamamlanır.
+      </li>
+      <li>
+        <strong>Daha Düşük Miktarla Kapatılmışsa (<code>prev_completed &lt; target_qty</code>):</strong> Örneğin <code>OP10</code> operasyonu <code>10</code> adetle son teyit olarak kapatılmışken <code>OP30</code> için <code>15</code> adet teyit verilmek istenirse, sistem hem teyit öncesi stok kontrolünde (<code>check_confirmation_materials</code>) hem de teyit onayında (<code>confirm_operation</code>) işlemi durdurarak <code>ValidationError</code> fırlatır. Kullanıcıya önceki operasyonun kaç adetle Son Teyit (Final) olarak kapatıldığını ve devam edebilmek için önce önceki operasyonun son teyidinin iptal edilip en az yeni kümülatif hedef kadar yeniden teyit verilmesi gerektiğini açıklayan net bir uyarı gösterilir.
+      </li>
+    </ul>
   </div>
 
   <div class="callout-box info" style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534;">
@@ -1220,9 +1246,9 @@ flowchart TD
       </tr>
       <tr>
         <td><span class="co11n-badge green">Final / Kısa Kapanış</span></td>
-        <td><code>se.flags.kta_is_final_confirmation</code>, <code>is_final_confirmation = 1</code> veya <code>produced_qty + parti_miktarı &gt;= wo.qty</code></td>
+        <td><code>se.flags.kta_is_final_confirmation</code>, <code>is_final_confirmation = 1</code> veya <code>produced_qty + parti_miktarı &ge; wo.qty</code></td>
         <td>
-          <strong>Kalan Dağıtılmamış Havuz</strong> tutarının tamamı son <code>Manufacture</code> partisine aktarılır. Kısa kapanışta (örneğin <code>1.000</code> adetlik iş emrinde <code>300 + 500 = 800</code> adetle final teyit) dahi envanter düzeltme / WIP hesabı kuruşu kuruşuna sıfırlanır (<code>0.00</code>).
+          Kısa kapanışta (örneğin <code>1.000</code> adetlik iş emrinde <code>300 + 500 = 800 &lt; 1.000</code> adetle final teyit) <code>BackflushService</code> üretilmeyen <code>200</code> adetlik hammaddeyi stoktan düşmez; yalnızca <code>800</code> adetlik fiili kümülatif teyit oranında orantısal tüketim yapar ve gerçekçi <code>1&times;</code> birim maliyeti korur. Ardından <code>KTAStockEntry</code> <strong>Kalan Dağıtılmamış Havuz</strong> tutarının tamamını son <code>Manufacture</code> partisine aktararak envanter düzeltme / WIP hesabını kuruşu kuruşuna sıfırlar (<code>0.00</code>).
         </td>
       </tr>
       <tr>
@@ -1529,7 +1555,7 @@ flowchart TD
   <ul>
     <li>
       <strong><code>get_shopfloor_hub_context</code> (İş Emri Kokpit Bağlamı):</strong>
-      Barkod, İş Emri ID veya Job Card ID üzerinden iş emri başlık bilgilerini, operasyon listesini, kalan miktarları ve kullanıcının iptal yetkisini belirten <code>can_cancel_confirmations</code> (<code>System Manager</code> / <code>Manufacturing Manager</code> için <code>true</code>, <code>Manufacturing User</code> için <code>false</code>) alanını döner.
+      Barkod, İş Emri ID veya Job Card ID üzerinden iş emri başlık bilgilerini, operasyon listesini (her operasyonda <code>completed_qty</code>, <code>pending_qty</code>, <code>status</code> ve en az bir onaylı <code>is_final_confirmation = 1</code> kaydı bulunup bulunmadığını gösteren <code>has_final_confirmation</code> alanı dahil; kısa kapanışta dahi <code>status = "Completed"</code> ve <code>pending_qty = 0.0</code> korunur) ve kullanıcının iptal yetkisini belirten <code>can_cancel_confirmations</code> (<code>System Manager</code> / <code>Manufacturing Manager</code> için <code>true</code>, <code>Manufacturing User</code> için <code>false</code>) alanını döner.
     </li>
     <li>
       <strong><code>get_active_work_orders</code> (Aktif İş Emirleri):</strong>
@@ -1537,7 +1563,7 @@ flowchart TD
     </li>
     <li>
       <strong><code>check_confirmation_materials</code> (Pre-Flight Hat Stok Kontrolü):</strong>
-      Teyit öncesinde operasyon bazında tüketilecek reçete hammaddelerinin hat deposundaki (<code>wip_warehouse</code>) net serbest stoklarını kontrol eder. Eksik hammadde varsa diğer üretim (WIP) depolarındaki serbest stokları ve kaynak alternatiflerini döner.
+      Milestone operasyonlarda öncelikle önceki operasyonlarda yeni kümülatif hedefin altında kalmış bir <em>Son Teyit (Final)</em> kaydı olup olmadığını denetler (varsa <code>ValidationError</code> ile durdurur); ardından teyit öncesinde operasyon bazında tüketilecek reçete hammaddelerinin hat deposundaki (<code>wip_warehouse</code>) net serbest stoklarını kontrol eder. Eksik hammadde varsa diğer üretim (WIP) depolarındaki serbest stokları ve kaynak alternatiflerini döner.
     </li>
     <li>
       <strong><code>stage_confirmation_materials</code> (Kullanıcı Onaylı Hat İkmali):</strong>
