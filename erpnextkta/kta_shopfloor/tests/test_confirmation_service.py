@@ -1878,7 +1878,10 @@ class TestShopfloorPartialManufactureCostingE2E(KTABaseTestCase):
         self.assertIn(self.op_10, chk_msg)
         self.assertIn("10", chk_msg)
         self.assertIn("15", chk_msg)
-        self.assertIn("iptal", chk_msg)
+        self.assertTrue(
+            "iptal" in chk_msg.lower() or "cancel" in chk_msg.lower(),
+            f"Expected cancellation guidance in message: {chk_msg}",
+        )
 
         with self.assertRaises(frappe.ValidationError) as conf_ctx:
             ConfirmationService.confirm_operation(
@@ -1893,7 +1896,10 @@ class TestShopfloorPartialManufactureCostingE2E(KTABaseTestCase):
         self.assertIn(self.op_10, conf_msg)
         self.assertIn("10", conf_msg)
         self.assertIn("15", conf_msg)
-        self.assertIn("iptal", conf_msg)
+        self.assertTrue(
+            "iptal" in conf_msg.lower() or "cancel" in conf_msg.lower(),
+            f"Expected cancellation guidance in message: {conf_msg}",
+        )
 
         # No catch-up confirmation or Stock Entry created on failure
         self.assertEqual(

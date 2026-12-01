@@ -7,7 +7,44 @@ from erpnextkta.tests.test_utils import KTATestCase
 class TestJobCardSync(KTATestCase):
     @classmethod
     def setUpClass(cls):
-        pass
+        from frappe.custom.doctype.custom_field.custom_field import create_custom_field
+
+        added = False
+        fields = [
+            {
+                "fieldname": "custom_calisma_karti",
+                "label": "Çalışma Kartı",
+                "fieldtype": "Link",
+                "options": "Calisma Karti",
+                "insert_after": "operation",
+                "no_copy": 1,
+                "read_only": 1,
+            },
+            {
+                "fieldname": "custom_operasyon",
+                "label": "KTA Operasyon",
+                "fieldtype": "Data",
+                "insert_after": "custom_calisma_karti",
+                "no_copy": 1,
+                "read_only": 1,
+            },
+            {
+                "fieldname": "custom_alt_operasyon",
+                "label": "KTA Alt Operasyon",
+                "fieldtype": "Data",
+                "insert_after": "custom_operasyon",
+                "no_copy": 1,
+                "read_only": 1,
+            },
+        ]
+        for df in fields:
+            if not frappe.db.has_column("Job Card Time Log", df["fieldname"]):
+                create_custom_field("Job Card Time Log", df)
+                added = True
+
+        if added:
+            frappe.clear_cache(doctype="Job Card Time Log")
+            frappe.clear_cache(doctype="Job Card")
 
     def setUp(self):
         super().setUp()
@@ -755,7 +792,9 @@ class TestJobCardSync(KTATestCase):
             remove_time_log_from_job_card(ck_old_for_sub)
             jc_sub.reload()
             self.assertEqual(len(jc_sub.time_logs), 1)
-            self.assertEqual(jc_sub.time_logs[0].custom_calisma_karti, old_ck_name)
+            self.assertEqual(
+                jc_sub.time_logs[0].get("custom_calisma_karti"), old_ck_name
+            )
 
             # Draft JC must be synced
             sync_time_log_to_job_card(ck_draft)
