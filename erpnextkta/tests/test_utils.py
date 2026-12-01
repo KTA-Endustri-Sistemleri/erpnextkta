@@ -396,6 +396,43 @@ def before_tests():
 				insert_after="custom_calisma_karti",
 			),
 		)
+	if not frappe.db.has_column("Job Card Time Log", "custom_calisma_karti"):
+		create_custom_field(
+			"Job Card Time Log",
+			{
+				"fieldname": "custom_calisma_karti",
+				"label": "Çalışma Kartı",
+				"fieldtype": "Link",
+				"options": "Calisma Karti",
+				"insert_after": "operation",
+				"no_copy": 1,
+				"read_only": 1,
+			},
+		)
+	if not frappe.db.has_column("Job Card Time Log", "custom_operasyon"):
+		create_custom_field(
+			"Job Card Time Log",
+			{
+				"fieldname": "custom_operasyon",
+				"label": "KTA Operasyon",
+				"fieldtype": "Data",
+				"insert_after": "custom_calisma_karti",
+				"no_copy": 1,
+				"read_only": 1,
+			},
+		)
+	if not frappe.db.has_column("Job Card Time Log", "custom_alt_operasyon"):
+		create_custom_field(
+			"Job Card Time Log",
+			{
+				"fieldname": "custom_alt_operasyon",
+				"label": "KTA Alt Operasyon",
+				"fieldtype": "Data",
+				"insert_after": "custom_operasyon",
+				"no_copy": 1,
+				"read_only": 1,
+			},
+		)
 
 	# Seed baseline injection molds if needed
 	try:

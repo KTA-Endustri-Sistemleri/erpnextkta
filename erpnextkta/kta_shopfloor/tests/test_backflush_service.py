@@ -530,12 +530,16 @@ class TestBackflushService(KTATestCase):
             }
         )
 
+        precision = frappe.get_precision("Stock Entry Detail", "qty") or 4
+        expected_qty1 = flt((7.0 / 30.0) * 10.0, precision)
+        expected_qty2 = flt(5.0 - expected_qty1, max(precision, 4))
+
         step1 = calculate_operation_raw_materials(
             wo, "OP10", yield_qty=7.0, is_final=False, target_op_qty=7.0
         )
         self.assertEqual(len(step1), 1)
         qty1 = flt(step1[0]["qty"])
-        self.assertAlmostEqual(qty1, 2.3333, places=4)
+        self.assertAlmostEqual(qty1, expected_qty1, places=4)
 
         wo.operations[0].completed_qty = 7.0
         wo.required_items[0].consumed_qty = qty1
@@ -545,7 +549,7 @@ class TestBackflushService(KTATestCase):
         )
         self.assertEqual(len(step2), 1)
         qty2 = flt(step2[0]["qty"])
-        self.assertAlmostEqual(qty2, 2.6667, places=4)
+        self.assertAlmostEqual(qty2, expected_qty2, places=4)
         self.assertAlmostEqual(qty1 + qty2, 5.0, places=4)
 
     @patch(
