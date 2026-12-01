@@ -27,6 +27,10 @@ from erpnextkta.kta_shopfloor.services.report_service import (
     get_material_shortage_report,
     get_operation_completion_report,
 )
+from erpnextkta.kta_shopfloor.services.reservation_deficit_service import (
+    get_central_warehouse,
+    get_line_reservation_deficits,
+)
 
 __all__ = [
     "BackflushService",
@@ -37,7 +41,9 @@ __all__ = [
     "create_finished_goods_entry",
     "execute_line_transfer",
     "execute_production_supply_return",
+    "get_central_warehouse",
     "get_line_idle_stock",
+    "get_line_reservation_deficits",
     "get_line_transfer_deficits",
     "get_material_shortage_report",
     "get_operation_completion_report",
