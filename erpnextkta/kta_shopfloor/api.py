@@ -139,6 +139,7 @@ def get_shopfloor_hub_context(barcode: str | None = None) -> dict:
                 "completed_qty": completed,
                 "pending_qty": pending,
                 "status": status,
+                "has_final_confirmation": bool(op_qtys.get("has_final_confirmation")),
                 "is_last_op": is_last,
                 "job_card": jc_name,
             }
@@ -159,6 +160,7 @@ def get_shopfloor_hub_context(barcode: str | None = None) -> dict:
                 "completed_qty": completed,
                 "pending_qty": pending,
                 "status": status,
+                "has_final_confirmation": bool(op_qtys.get("has_final_confirmation")),
                 "is_last_op": True,
                 "job_card": None,
             }

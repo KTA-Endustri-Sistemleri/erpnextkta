@@ -357,8 +357,8 @@ class TestBackflushService(KTATestCase):
 
     def test_milestone_partial_confirmation_computes_target_cumulative_qty(self):
         """When target_op_qty is omitted on a partially completed milestone, target_cumulative_qty
-        adds yield_qty on top of completed_qty even when yield_qty <= completed_qty (and closes
-        remaining balance when is_final=True).
+        adds yield_qty on top of completed_qty even when yield_qty <= completed_qty; short-close
+        with is_final=True consumes proportionally, while full completion closes remaining balance.
         """
         wo = frappe._dict(
             {
@@ -423,13 +423,130 @@ class TestBackflushService(KTATestCase):
         self.assertEqual(items_810[0]["item_code"], "_TEST_RM_OP10")
         self.assertEqual(flt(items_810[0]["qty"]), 810.0)
 
-        # Case 3: yield_qty=100.0 with is_final=True, target_op_qty=None -> remaining 810.0
-        items_final = calculate_operation_raw_materials(
+        # Case 3: Short-close yield_qty=100.0 with is_final=True (990 + 100 = 1090 < 1800) -> proportional 100.0
+        items_short_final = calculate_operation_raw_materials(
             wo, "OP30", yield_qty=100.0, is_final=True, target_op_qty=None
         )
-        self.assertEqual(len(items_final), 1)
-        self.assertEqual(items_final[0]["item_code"], "_TEST_RM_OP10")
-        self.assertEqual(flt(items_final[0]["qty"]), 810.0)
+        self.assertEqual(len(items_short_final), 1)
+        self.assertEqual(items_short_final[0]["item_code"], "_TEST_RM_OP10")
+        self.assertEqual(flt(items_short_final[0]["qty"]), 100.0)
+
+        # Case 4: Full completion yield_qty=810.0 with is_final=True (990 + 810 = 1800 >= 1800) -> 810.0
+        items_full_final = calculate_operation_raw_materials(
+            wo, "OP30", yield_qty=810.0, is_final=True, target_op_qty=None
+        )
+        self.assertEqual(len(items_full_final), 1)
+        self.assertEqual(items_full_final[0]["item_code"], "_TEST_RM_OP10")
+        self.assertEqual(flt(items_full_final[0]["qty"]), 810.0)
+
+    def test_intermediate_operation_short_close_consumes_proportionally(self):
+        """Intermediate short-close (15/30 with is_final=True) consumes only 50% of its materials."""
+        wo = frappe._dict(
+            {
+                "name": "TEST-WO-INT-SHORT",
+                "qty": 30.0,
+                "wip_warehouse": self.wip_warehouse,
+                "skip_transfer": 1,
+                "operations": [
+                    frappe._dict(
+                        {
+                            "operation": "OP10",
+                            "sequence_id": 1,
+                            "idx": 1,
+                            "completed_qty": 0.0,
+                        }
+                    ),
+                    frappe._dict(
+                        {
+                            "operation": "OP30",
+                            "sequence_id": 2,
+                            "idx": 2,
+                            "completed_qty": 0.0,
+                        }
+                    ),
+                ],
+                "required_items": [
+                    frappe._dict(
+                        {
+                            "item_code": "_TEST_RM_OP10",
+                            "operation": "OP10",
+                            "required_qty": 30.0,
+                            "consumed_qty": 0.0,
+                            "stock_uom": "Nos",
+                            "source_warehouse": self.wip_warehouse,
+                        }
+                    ),
+                    frappe._dict(
+                        {
+                            "item_code": "_TEST_RM_OP30",
+                            "operation": "OP30",
+                            "required_qty": 60.0,
+                            "consumed_qty": 0.0,
+                            "stock_uom": "Nos",
+                            "source_warehouse": self.wip_warehouse,
+                        }
+                    ),
+                ],
+            }
+        )
+
+        items = calculate_operation_raw_materials(
+            wo, "OP10", yield_qty=15.0, is_final=True, target_op_qty=15.0
+        )
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["item_code"], "_TEST_RM_OP10")
+        self.assertAlmostEqual(flt(items[0]["qty"]), 15.0, places=4)
+
+    def test_multi_step_short_close_eliminates_rounding_drift(self):
+        """Partial 7 + final short-close 8 on qty=30, required_qty=10.0 consumes exact 5.0 total."""
+        wo = frappe._dict(
+            {
+                "name": "TEST-WO-MULTI-SHORT",
+                "qty": 30.0,
+                "wip_warehouse": self.wip_warehouse,
+                "skip_transfer": 1,
+                "operations": [
+                    frappe._dict(
+                        {
+                            "operation": "OP10",
+                            "sequence_id": 1,
+                            "idx": 1,
+                            "completed_qty": 0.0,
+                        }
+                    ),
+                ],
+                "required_items": [
+                    frappe._dict(
+                        {
+                            "item_code": "_TEST_RM_DRIFT",
+                            "operation": "OP10",
+                            "required_qty": 10.0,
+                            "consumed_qty": 0.0,
+                            "stock_uom": "Mtr",
+                            "source_warehouse": self.wip_warehouse,
+                        }
+                    ),
+                ],
+            }
+        )
+
+        step1 = calculate_operation_raw_materials(
+            wo, "OP10", yield_qty=7.0, is_final=False, target_op_qty=7.0
+        )
+        self.assertEqual(len(step1), 1)
+        qty1 = flt(step1[0]["qty"])
+        self.assertAlmostEqual(qty1, 2.3333, places=4)
+
+        wo.operations[0].completed_qty = 7.0
+        wo.required_items[0].consumed_qty = qty1
+
+        step2 = calculate_operation_raw_materials(
+            wo, "OP10", yield_qty=8.0, is_final=True, target_op_qty=15.0
+        )
+        self.assertEqual(len(step2), 1)
+        qty2 = flt(step2[0]["qty"])
+        self.assertAlmostEqual(qty2, 2.6667, places=4)
+        self.assertAlmostEqual(qty1 + qty2, 5.0, places=4)
 
     @patch(
         "erpnextkta.kta_shopfloor.services.backflush_service.get_validated_wip_consumption_account"

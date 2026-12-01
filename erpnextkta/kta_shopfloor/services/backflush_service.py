@@ -40,6 +40,69 @@ def _apply_wip_account_to_fg_only_items(se, wip_account: str | None) -> None:
             _row_set(d, "expense_account", wip_account)
 
 
+def _compute_item_consumption_qty(
+    item_op: str | None,
+    operation: str,
+    is_milestone: bool,
+    preceding_op_names: set[str],
+    wo_qty: float,
+    yield_qty: float,
+    required_qty: float,
+    consumed_qty: float,
+    is_final: bool,
+    precision: int,
+    target_op_qty: float | None,
+    target_cumulative_qty: float,
+    op_completed: float,
+) -> float | None:
+    """Compute raw material consumption quantity for a Work Order item.
+
+    On short-close (is_final=True with cumulative qty < wo_qty), consumption is
+    scaled proportionally to the cumulative target rather than draining the entire
+    remaining Work Order balance. Full balance reconciliation (closing rounding drift)
+    only occurs on full completion (cumulative qty >= wo_qty).
+    """
+    calc_precision = max(precision, 4) if is_final else precision
+
+    if item_op == operation or (not item_op and is_milestone):
+        if not is_final:
+            return flt((flt(yield_qty) / wo_qty) * required_qty, precision)
+
+        if target_op_qty is not None or op_completed > 0:
+            eff_cumulative = target_cumulative_qty
+        elif consumed_qty > 0 and required_qty > 0:
+            inferred_completed = (consumed_qty / required_qty) * wo_qty
+            eff_cumulative = min(wo_qty, inferred_completed + flt(yield_qty))
+        else:
+            eff_cumulative = min(wo_qty, flt(yield_qty))
+
+        if wo_qty > 0 and flt(eff_cumulative, 3) >= flt(wo_qty, 3):
+            item_qty = max(0.0, required_qty - consumed_qty)
+        else:
+            target_consumed = flt(
+                (eff_cumulative / wo_qty) * required_qty, calc_precision
+            )
+            item_qty = max(0.0, target_consumed - consumed_qty)
+
+        return flt(item_qty, calc_precision)
+
+    if is_milestone and item_op in preceding_op_names:
+        is_full_completion = bool(
+            is_final and wo_qty > 0 and flt(target_cumulative_qty, 3) >= flt(wo_qty, 3)
+        )
+        if is_full_completion:
+            item_qty = max(0.0, required_qty - consumed_qty)
+        else:
+            target_consumed = flt(
+                (target_cumulative_qty / wo_qty) * required_qty, calc_precision
+            )
+            item_qty = max(0.0, target_consumed - consumed_qty)
+
+        return flt(item_qty, calc_precision)
+
+    return None
+
+
 class BackflushService:
     """Service handling proportional BOM raw material backflushing, FIFO allocation
 
@@ -58,12 +121,13 @@ class BackflushService:
 
         Rules:
         1. Proportional formula: (yield_qty / wo.qty) * required_qty for raw materials assigned to operation.
-        2. If is_final is True or this is the final milestone operation, also include BOM items
-           where operation is null/empty (unassigned general consumables).
+        2. If this is the final milestone operation (or Work Order has no operations), also include BOM
+           items where operation is null/empty (unassigned general consumables).
         3. If is_milestone is True, also auto-catchup raw materials of preceding intermediate operations
            where consumed_qty < target_consumed.
-        4. If is_final is True, calculate remaining unconsumed balance so rounding differences
-           are closed: remaining = flt(d.required_qty) - flt(d.consumed_qty).
+        4. On short-close (is_final=True with cumulative qty < wo.qty), consume proportionally up to
+           cumulative target so unproduced balance is not drained. Only when cumulative qty >= wo.qty
+           with is_final=True is remaining unconsumed balance closed: required_qty - consumed_qty.
         """
         if isinstance(work_order, str):
             wo = frappe.get_doc("Work Order", work_order)
@@ -118,26 +182,26 @@ class BackflushService:
             else wo.get("wip_warehouse")
         )
 
+        op_completed = (
+            flt(
+                (
+                    current_op.get("completed_qty")
+                    if isinstance(current_op, dict)
+                    else getattr(current_op, "completed_qty", 0)
+                )
+                or 0
+            )
+            if current_op
+            else 0.0
+        )
         if target_op_qty is not None:
             target_cumulative_qty = flt(target_op_qty)
-        elif is_final:
-            target_cumulative_qty = wo_qty
         else:
-            op_completed = (
-                flt(
-                    (
-                        current_op.get("completed_qty")
-                        if isinstance(current_op, dict)
-                        else getattr(current_op, "completed_qty", 0)
-                    )
-                    or 0
-                )
-                if current_op
-                else 0.0
-            )
             target_cumulative_qty = op_completed + flt(yield_qty)
 
-        target_cumulative_qty = min(wo_qty, target_cumulative_qty)
+        target_cumulative_qty = (
+            min(wo_qty, target_cumulative_qty) if wo_qty > 0 else target_cumulative_qty
+        )
 
         result: list[dict] = []
         for d in wo.get("required_items") or []:
@@ -145,32 +209,22 @@ class BackflushService:
             required_qty = flt(d.get("required_qty"))
             consumed_qty = flt(d.get("consumed_qty"))
 
-            if item_op == operation or (not item_op and is_milestone):
-                if is_final:
-                    item_qty = required_qty - consumed_qty
-                else:
-                    item_qty = flt(
-                        (flt(yield_qty) / wo_qty) * required_qty,
-                        precision,
-                    )
-            elif is_milestone and item_op in preceding_op_names:
-                already_consumed = consumed_qty
-                if is_final:
-                    item_qty = max(0.0, required_qty - already_consumed)
-                else:
-                    target_consumed = flt(
-                        (target_cumulative_qty / wo_qty) * required_qty,
-                        precision,
-                    )
-                    item_qty = max(0.0, target_consumed - already_consumed)
-            else:
-                continue
-
-            if is_final:
-                item_qty = flt(item_qty, max(precision, 4))
-            else:
-                item_qty = flt(item_qty, precision)
-            if item_qty <= 0:
+            item_qty = _compute_item_consumption_qty(
+                item_op=item_op,
+                operation=operation,
+                is_milestone=is_milestone,
+                preceding_op_names=preceding_op_names,
+                wo_qty=wo_qty,
+                yield_qty=yield_qty,
+                required_qty=required_qty,
+                consumed_qty=consumed_qty,
+                is_final=is_final,
+                precision=precision,
+                target_op_qty=target_op_qty,
+                target_cumulative_qty=target_cumulative_qty,
+                op_completed=op_completed,
+            )
+            if item_qty is None or item_qty <= 0:
                 continue
 
             src_wh = d.get("source_warehouse") or fallback_wh

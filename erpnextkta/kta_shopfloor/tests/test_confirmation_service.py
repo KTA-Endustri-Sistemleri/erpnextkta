@@ -1617,16 +1617,17 @@ class TestShopfloorPartialManufactureCostingE2E(KTABaseTestCase):
         mfg2 = frappe.get_doc("Stock Entry", res2["stock_entry"])
         mfg2_fg = next(d for d in mfg2.items if d.is_finished_item)
 
-        # All remaining 700 recipe units (35,000.0) consumed and absorbed into 500 FG (70.0/unit)
-        self.assertAlmostEqual(flt(cons2.total_outgoing_value), 35000.0, places=2)
-        self.assertAlmostEqual(flt(mfg2_fg.basic_rate), 70.0, places=2)
-        self.assertAlmostEqual(flt(mfg2_fg.basic_amount), 35000.0, places=2)
+        # Short-close consumes proportionally (500 units = 25,000.0) into 500 FG (50.0/unit)
+        self.assertAlmostEqual(flt(cons2.total_outgoing_value), 25000.0, places=2)
+        self.assertAlmostEqual(flt(mfg2_fg.basic_rate), 50.0, places=2)
+        self.assertAlmostEqual(flt(mfg2_fg.basic_amount), 25000.0, places=2)
 
         sum_mfg_before_cancel = flt(mfg1_fg.basic_amount) + flt(mfg2_fg.basic_amount)
         sum_cons_before_cancel = flt(cons1.total_outgoing_value) + flt(
             cons2.total_outgoing_value
         )
         self.assertAlmostEqual(sum_mfg_before_cancel, sum_cons_before_cancel, places=2)
+        self.assertAlmostEqual(sum_mfg_before_cancel, 40000.0, places=2)
 
         wo.reload()
         self.assertEqual(flt(wo.produced_qty), 800.0)
@@ -1665,8 +1666,9 @@ class TestShopfloorPartialManufactureCostingE2E(KTABaseTestCase):
 
         self.assertEqual(cons3.docstatus, 1)
         self.assertEqual(mfg3.docstatus, 1)
-        self.assertAlmostEqual(flt(cons3.total_outgoing_value), 35000.0, places=2)
-        self.assertAlmostEqual(flt(mfg3_fg.basic_amount), 35000.0, places=2)
+        self.assertAlmostEqual(flt(cons3.total_outgoing_value), 30000.0, places=2)
+        self.assertAlmostEqual(flt(mfg3_fg.basic_rate), 50.0, places=2)
+        self.assertAlmostEqual(flt(mfg3_fg.basic_amount), 30000.0, places=2)
 
         active_mfg_docs = self._get_wo_stock_entries(
             wo.name, "Manufacture", docstatus=1
@@ -1685,8 +1687,336 @@ class TestShopfloorPartialManufactureCostingE2E(KTABaseTestCase):
         )
         total_active_cons = sum(flt(se.total_outgoing_value) for se in active_cons_docs)
         self.assertAlmostEqual(total_active_mfg, total_active_cons, places=2)
-        self.assertAlmostEqual(total_active_mfg, 50000.0, places=2)
+        self.assertAlmostEqual(total_active_mfg, 45000.0, places=2)
 
         wo.reload()
         self.assertEqual(flt(wo.produced_qty), 900.0)
+        self.assertEqual(wo.status, "Completed")
+
+    def test_e2e_short_close_two_op_no_catchup_and_wip_zero(self):
+        """Full unmocked MFG-WO-2026-05756 scenario: wo.qty=30, OP10 + OP30.
+
+        1. OP10 short-closed at 15 (is_final=1) -> consumes 50% OP10 RM, status=Completed, pending=0.
+        2. OP30 short-closed at 15 (is_final=1) -> no catchup on OP10, OP10 & JC stay at 15,
+           OP30 consumes only 50% OP30 RM, FG receives 15 at 1x unit cost, WIP=0.00, WO Completed.
+        """
+        fg_item = self._make_stock_item("FG-05756")
+        rm_op10 = self._make_stock_item("RM10-05756")
+        rm_op30 = self._make_stock_item("RM30-05756")
+
+        self._receive_stock(rm_op10, 100.0, 12.0)
+        self._receive_stock(rm_op30, 100.0, 8.0)
+
+        bom = self._create_bom(
+            fg_item,
+            [
+                {
+                    "item_code": rm_op10,
+                    "qty": 2.0,
+                    "rate": 12.0,
+                    "operation": self.op_10,
+                },
+                {
+                    "item_code": rm_op30,
+                    "qty": 1.0,
+                    "rate": 8.0,
+                    "operation": self.op_30,
+                },
+            ],
+            [self.op_10, self.op_30],
+        )
+        wo = self._create_work_order(fg_item, bom.name, qty=30.0)
+
+        # Unit cost = 2*12 + 1*8 = 32.0
+        # 1. Confirm OP10: yield_qty=15, is_final_confirmation=1
+        res_op10 = ConfirmationService.confirm_operation(
+            {
+                "work_order": wo.name,
+                "operation": self.op_10,
+                "yield_qty": 15.0,
+                "is_final_confirmation": 1,
+            }
+        )
+        self.assertTrue(res_op10.get("success"))
+        cons_op10 = frappe.get_doc("Stock Entry", res_op10["consumption_stock_entry"])
+        cons10_items = {d.item_code: flt(d.qty) for d in cons_op10.items}
+        # 50% of (30*2 = 60) -> 30.0
+        self.assertEqual(cons10_items, {rm_op10: 30.0})
+        self.assertAlmostEqual(flt(cons_op10.total_outgoing_value), 360.0, places=2)
+
+        op10_qtys = ConfirmationService.get_operation_quantities(wo.name, self.op_10)
+        self.assertEqual(flt(op10_qtys["completed_qty"]), 15.0)
+        self.assertEqual(flt(op10_qtys["pending_qty"]), 0.0)
+        self.assertEqual(op10_qtys["status"], "Completed")
+        self.assertTrue(op10_qtys["has_final_confirmation"])
+
+        ctx1 = get_shopfloor_hub_context(wo.name)
+        ctx1_op10 = next(d for d in ctx1["operations"] if d["operation"] == self.op_10)
+        self.assertEqual(flt(ctx1_op10["completed_qty"]), 15.0)
+        self.assertEqual(flt(ctx1_op10["pending_qty"]), 0.0)
+        self.assertEqual(ctx1_op10["status"], "Completed")
+        self.assertTrue(ctx1_op10["has_final_confirmation"])
+
+        # 2. Confirm OP30 (milestone): yield_qty=15, is_final_confirmation=1
+        res_op30 = ConfirmationService.confirm_operation(
+            {
+                "work_order": wo.name,
+                "operation": self.op_30,
+                "yield_qty": 15.0,
+                "is_final_confirmation": 1,
+            }
+        )
+        self.assertTrue(res_op30.get("success"))
+        self.assertEqual(res_op30.get("catchup_confirmations"), [])
+
+        # OP10 completed_qty and Job Card total_completed_qty remain 15.0
+        op10_qtys_after = ConfirmationService.get_operation_quantities(
+            wo.name, self.op_10
+        )
+        self.assertEqual(flt(op10_qtys_after["completed_qty"]), 15.0)
+        jc_op10 = frappe.db.get_value(
+            "Job Card",
+            {"work_order": wo.name, "operation": self.op_10},
+            ["total_completed_qty", "docstatus", "status"],
+            as_dict=True,
+        )
+        self.assertEqual(flt(jc_op10.total_completed_qty), 15.0)
+        self.assertEqual(jc_op10.docstatus, 0)
+        self.assertEqual(jc_op10.status, "Completed")
+
+        # OP30 consumption entry consumes ONLY 50% of OP30 raw material (rm_op10 = 0)
+        cons_op30 = frappe.get_doc("Stock Entry", res_op30["consumption_stock_entry"])
+        cons30_items = {d.item_code: flt(d.qty) for d in cons_op30.items}
+        self.assertEqual(cons30_items, {rm_op30: 15.0})
+        self.assertNotIn(rm_op10, cons30_items)
+        self.assertAlmostEqual(flt(cons_op30.total_outgoing_value), 120.0, places=2)
+
+        # Manufacture produces 15 FG at 1x actual unit cost (32.0), WIP = 0.00
+        mfg_se = frappe.get_doc("Stock Entry", res_op30["stock_entry"])
+        mfg_fg = next(d for d in mfg_se.items if d.is_finished_item)
+        self.assertEqual(flt(mfg_fg.qty), 15.0)
+        self.assertAlmostEqual(flt(mfg_fg.basic_rate), 32.0, places=2)
+        self.assertAlmostEqual(flt(mfg_fg.basic_amount), 480.0, places=2)
+
+        total_cons = flt(cons_op10.total_outgoing_value) + flt(
+            cons_op30.total_outgoing_value
+        )
+        self.assertAlmostEqual(flt(mfg_fg.basic_amount), total_cons, places=2)
+        self.assertAlmostEqual(total_cons - flt(mfg_fg.basic_amount), 0.0, places=2)
+
+        # Context shows both operations Completed and pending_qty=0
+        ctx2 = get_shopfloor_hub_context(wo.name)
+        for op_row in ctx2["operations"]:
+            self.assertEqual(op_row["status"], "Completed")
+            self.assertEqual(flt(op_row["pending_qty"]), 0.0)
+            self.assertEqual(flt(op_row["completed_qty"]), 15.0)
+            self.assertTrue(op_row["has_final_confirmation"])
+
+        wo.reload()
+        self.assertEqual(wo.status, "Completed")
+        self.assertEqual(flt(wo.produced_qty), 15.0)
+
+    def test_e2e_preceding_finalized_operation_insufficient_validation_and_recovery(
+        self,
+    ):
+        """If OP10 is finalized at 10, OP30=15 is blocked by ValidationError (no SE/catchup created),
+        OP30=10 succeeds with no catchup, and after CORS cancelling OP10 and re-confirming 15,
+        OP30=15 succeeds.
+        """
+        fg_item = self._make_stock_item("FG-PREV-FINAL")
+        rm_op10 = self._make_stock_item("RM10-PREV-FINAL")
+        rm_op30 = self._make_stock_item("RM30-PREV-FINAL")
+
+        self._receive_stock(rm_op10, 100.0, 10.0)
+        self._receive_stock(rm_op30, 100.0, 20.0)
+
+        bom = self._create_bom(
+            fg_item,
+            [
+                {
+                    "item_code": rm_op10,
+                    "qty": 1.0,
+                    "rate": 10.0,
+                    "operation": self.op_10,
+                },
+                {
+                    "item_code": rm_op30,
+                    "qty": 1.0,
+                    "rate": 20.0,
+                    "operation": self.op_30,
+                },
+            ],
+            [self.op_10, self.op_30],
+        )
+        wo = self._create_work_order(fg_item, bom.name, qty=30.0)
+
+        # 1. Finalize OP10 at 10 units
+        res_op10 = ConfirmationService.confirm_operation(
+            {
+                "work_order": wo.name,
+                "operation": self.op_10,
+                "yield_qty": 10.0,
+                "is_final_confirmation": 1,
+            }
+        )
+        conf_op10_10 = res_op10["confirmation"]
+
+        confs_before = frappe.db.count(
+            "KTA Production Confirmation", {"work_order": wo.name}
+        )
+        se_before = frappe.db.count("Stock Entry", {"work_order": wo.name})
+
+        # 2. check_confirmation_materials and confirm_operation for OP30=15 both raise ValidationError
+        with self.assertRaises(frappe.ValidationError) as chk_ctx:
+            ConfirmationService.check_confirmation_materials(
+                work_order=wo.name,
+                operation=self.op_30,
+                yield_qty=15.0,
+                is_final_confirmation=1,
+            )
+        chk_msg = str(chk_ctx.exception)
+        self.assertIn(self.op_10, chk_msg)
+        self.assertIn("10", chk_msg)
+        self.assertIn("15", chk_msg)
+        self.assertIn("iptal", chk_msg)
+
+        with self.assertRaises(frappe.ValidationError) as conf_ctx:
+            ConfirmationService.confirm_operation(
+                {
+                    "work_order": wo.name,
+                    "operation": self.op_30,
+                    "yield_qty": 15.0,
+                    "is_final_confirmation": 1,
+                }
+            )
+        conf_msg = str(conf_ctx.exception)
+        self.assertIn(self.op_10, conf_msg)
+        self.assertIn("10", conf_msg)
+        self.assertIn("15", conf_msg)
+        self.assertIn("iptal", conf_msg)
+
+        # No catch-up confirmation or Stock Entry created on failure
+        self.assertEqual(
+            frappe.db.count("KTA Production Confirmation", {"work_order": wo.name}),
+            confs_before,
+        )
+        self.assertEqual(
+            frappe.db.count("Stock Entry", {"work_order": wo.name}),
+            se_before,
+        )
+
+        # 3. OP30=10 succeeds with no catchup
+        res_op30_10 = ConfirmationService.confirm_operation(
+            {
+                "work_order": wo.name,
+                "operation": self.op_30,
+                "yield_qty": 10.0,
+                "is_final_confirmation": 0,
+            }
+        )
+        self.assertTrue(res_op30_10.get("success"))
+        self.assertEqual(res_op30_10.get("catchup_confirmations"), [])
+
+        # 4. Cancel OP30=10 and OP10=10 via CORS, re-confirm OP10=15 final, then OP30=15 final succeeds
+        ReversalService.cancel_confirmation(
+            res_op30_10["confirmation"], user="Administrator"
+        )
+        ReversalService.cancel_confirmation(conf_op10_10, user="Administrator")
+
+        res_op10_15 = ConfirmationService.confirm_operation(
+            {
+                "work_order": wo.name,
+                "operation": self.op_10,
+                "yield_qty": 15.0,
+                "is_final_confirmation": 1,
+            }
+        )
+        self.assertTrue(res_op10_15.get("success"))
+
+        res_op30_15 = ConfirmationService.confirm_operation(
+            {
+                "work_order": wo.name,
+                "operation": self.op_30,
+                "yield_qty": 15.0,
+                "is_final_confirmation": 1,
+            }
+        )
+        self.assertTrue(res_op30_15.get("success"))
+        self.assertEqual(res_op30_15.get("catchup_confirmations"), [])
+
+        wo.reload()
+        self.assertEqual(flt(wo.produced_qty), 15.0)
+        self.assertEqual(wo.status, "Completed")
+
+    def test_e2e_three_op_mixed_finalized_and_unconfirmed_catchup(self):
+        """3-operation mixed scenario: OP10=15 final, OP20=0, OP30=15 final on wo.qty=30.
+
+        OP10 gets no catchup (stays 15), OP20 gets 15 catchup (NOT 30!), OP30 completes cleanly.
+        """
+        fg_item = self._make_stock_item("FG-3OP-MIX")
+        rm1 = self._make_stock_item("RM1-3OP-MIX")
+        rm2 = self._make_stock_item("RM2-3OP-MIX")
+        rm3 = self._make_stock_item("RM3-3OP-MIX")
+
+        self._receive_stock(rm1, 100.0, 10.0)
+        self._receive_stock(rm2, 100.0, 15.0)
+        self._receive_stock(rm3, 100.0, 25.0)
+
+        bom = self._create_bom(
+            fg_item,
+            [
+                {"item_code": rm1, "qty": 1.0, "rate": 10.0, "operation": self.op_10},
+                {"item_code": rm2, "qty": 1.0, "rate": 15.0, "operation": self.op_20},
+                {"item_code": rm3, "qty": 1.0, "rate": 25.0, "operation": self.op_30},
+            ],
+            [self.op_10, self.op_20, self.op_30],
+        )
+        wo = self._create_work_order(fg_item, bom.name, qty=30.0)
+
+        res_op10 = ConfirmationService.confirm_operation(
+            {
+                "work_order": wo.name,
+                "operation": self.op_10,
+                "yield_qty": 15.0,
+                "is_final_confirmation": 1,
+            }
+        )
+        self.assertTrue(res_op10.get("success"))
+
+        res_op30 = ConfirmationService.confirm_operation(
+            {
+                "work_order": wo.name,
+                "operation": self.op_30,
+                "yield_qty": 15.0,
+                "is_final_confirmation": 1,
+            }
+        )
+        self.assertTrue(res_op30.get("success"))
+
+        catchups = res_op30.get("catchup_confirmations") or []
+        self.assertEqual(len(catchups), 1)
+        catchup_doc = frappe.get_doc("KTA Production Confirmation", catchups[0])
+        self.assertEqual(catchup_doc.operation, self.op_20)
+        self.assertEqual(flt(catchup_doc.yield_qty), 15.0)
+
+        for op in (self.op_10, self.op_20, self.op_30):
+            qtys = ConfirmationService.get_operation_quantities(wo.name, op)
+            self.assertEqual(flt(qtys["completed_qty"]), 15.0)
+            self.assertEqual(flt(qtys["pending_qty"]), 0.0)
+            self.assertEqual(qtys["status"], "Completed")
+            self.assertTrue(qtys["has_final_confirmation"])
+
+        # Consumption on OP30 includes only OP20 (15) + OP30 (15), not OP10
+        cons30 = frappe.get_doc("Stock Entry", res_op30["consumption_stock_entry"])
+        cons30_items = {d.item_code: flt(d.qty) for d in cons30.items}
+        self.assertEqual(cons30_items, {rm2: 15.0, rm3: 15.0})
+
+        mfg30 = frappe.get_doc("Stock Entry", res_op30["stock_entry"])
+        mfg_fg = next(d for d in mfg30.items if d.is_finished_item)
+        self.assertEqual(flt(mfg_fg.qty), 15.0)
+        self.assertAlmostEqual(flt(mfg_fg.basic_rate), 50.0, places=2)
+        self.assertAlmostEqual(flt(mfg_fg.basic_amount), 750.0, places=2)
+
+        wo.reload()
+        self.assertEqual(flt(wo.produced_qty), 15.0)
         self.assertEqual(wo.status, "Completed")

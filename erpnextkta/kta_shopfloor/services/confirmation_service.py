@@ -21,7 +21,7 @@ class ConfirmationService:
         """Calculate normalized operation quantities using single source of truth.
 
         completed_qty = min(wo_qty, legacy_manufacture_qty + co11n_qty)
-        pending_qty = max(0.0, wo_qty - completed_qty)
+        pending_qty = 0.0 if has_final_confirmation else max(0.0, wo_qty - completed_qty)
         """
         if isinstance(wo_or_name, str):
             wo_name = wo_or_name
@@ -39,7 +39,9 @@ class ConfirmationService:
         # 1. Confirmed CO11N confirmations for this WO and operation
         co11n_res = frappe.db.sql(
             """
-            SELECT COALESCE(SUM(yield_qty), 0)
+            SELECT
+                COALESCE(SUM(yield_qty), 0),
+                COALESCE(MAX(COALESCE(is_final_confirmation, 0)), 0)
             FROM `tabKTA Production Confirmation`
             WHERE work_order = %s
               AND operation = %s
@@ -48,6 +50,7 @@ class ConfirmationService:
             (wo_name, operation),
         )
         co11n_qty = flt(co11n_res[0][0]) if co11n_res else 0.0
+        has_final_confirmation = bool(cint(co11n_res[0][1])) if co11n_res else False
 
         # 2. Confirmed standard Manufacture Stock Entries not generated via
         # KTA Production Confirmation
@@ -73,9 +76,13 @@ class ConfirmationService:
 
         total_completed = legacy_manufacture_qty + co11n_qty
         completed_qty = min(wo_qty, total_completed) if wo_qty > 0 else total_completed
-        pending_qty = max(0.0, wo_qty - completed_qty)
+        pending_qty = (
+            0.0 if has_final_confirmation else max(0.0, wo_qty - completed_qty)
+        )
 
-        if wo_qty > 0:
+        if has_final_confirmation:
+            status = "Completed"
+        elif wo_qty > 0:
             if pending_qty <= 0:
                 status = "Completed"
             elif completed_qty > 0:
@@ -91,6 +98,7 @@ class ConfirmationService:
             "status": status,
             "co11n_qty": co11n_qty,
             "legacy_manufacture_qty": legacy_manufacture_qty,
+            "has_final_confirmation": has_final_confirmation,
         }
 
     @staticmethod
@@ -122,7 +130,6 @@ class ConfirmationService:
         try:
             frappe.db.savepoint(savepoint_name)
 
-            target_op_qty = None
             catchup_confs = []
             if is_milestone:
                 target_op_qty, catchup_confs = _auto_catchup_preceding_operations(
@@ -134,6 +141,10 @@ class ConfirmationService:
                     posting_date=posting_date,
                     posting_time=posting_time,
                     confirmed_by=confirmed_by,
+                )
+            else:
+                target_op_qty = _compute_milestone_target_qty(
+                    wo, operation, yield_qty, is_final
                 )
 
             conf_doc = _create_confirmation_doc(
@@ -228,11 +239,13 @@ class ConfirmationService:
 
         sorted_ops = _sort_work_order_operations(wo)
         is_milestone = _is_milestone_operation(sorted_ops, operation)
-        target_op_qty = (
-            _compute_milestone_target_qty(wo, operation, yield_val, is_final)
-            if is_milestone
-            else None
+        target_op_qty = _compute_milestone_target_qty(
+            wo, operation, yield_val, is_final
         )
+        if is_milestone:
+            _validate_preceding_finalized_operations(
+                wo, sorted_ops, operation, yield_val, target_op_qty
+            )
 
         raw_materials = BackflushService.calculate_operation_raw_materials(
             wo,
@@ -641,18 +654,100 @@ def _is_milestone_operation(sorted_ops: list, operation: str) -> bool:
     return last_op_name == operation
 
 
+def _format_qty_for_message(qty: float) -> str:
+    val = flt(qty, 4)
+    return str(int(val)) if val.is_integer() else f"{val:g}"
+
+
+def _get_preceding_operations(
+    sorted_ops: list, current_op_name: str
+) -> tuple[object | None, list]:
+    """Return (current_op, preceding_ops) ordered before current_op_name."""
+    current_op = None
+    for op in sorted_ops:
+        op_name = getattr(op, "operation", None) or (
+            op.get("operation") if isinstance(op, dict) else None
+        )
+        if op_name == current_op_name:
+            current_op = op
+            break
+
+    if not current_op:
+        return None, []
+
+    curr_idx = (
+        getattr(current_op, "idx", None)
+        or (current_op.get("idx") if isinstance(current_op, dict) else None)
+        or 0
+    )
+    curr_pos = sorted_ops.index(current_op) if current_op in sorted_ops else 0
+
+    preceding_ops = []
+    for idx_pos, prev_op in enumerate(sorted_ops):
+        prev_idx = (
+            getattr(prev_op, "idx", None)
+            or (prev_op.get("idx") if isinstance(prev_op, dict) else None)
+            or 0
+        )
+        if idx_pos >= curr_pos and prev_idx >= curr_idx:
+            continue
+        preceding_ops.append(prev_op)
+
+    return current_op, preceding_ops
+
+
+def _validate_preceding_finalized_operations(
+    wo,
+    sorted_ops: list,
+    current_op_name: str,
+    yield_qty: float,
+    target_qty: float,
+) -> None:
+    """Block milestone confirmation when any preceding operation was finalized below target_qty."""
+    current_op, preceding_ops = _get_preceding_operations(sorted_ops, current_op_name)
+    if not current_op:
+        return
+
+    for prev_op in preceding_ops:
+        prev_op_name = getattr(prev_op, "operation", None) or (
+            prev_op.get("operation") if isinstance(prev_op, dict) else None
+        )
+        if not prev_op_name:
+            continue
+
+        op_qtys = ConfirmationService.get_operation_quantities(wo, prev_op_name)
+        prev_completed = flt(op_qtys["completed_qty"])
+        prev_is_final = bool(op_qtys.get("has_final_confirmation"))
+
+        if prev_is_final and prev_completed < target_qty:
+            frappe.throw(
+                _(
+                    "'{0}' operasyonu için {1} adet teyit verilemez (kümülatif hedef: {2} adet). "
+                    "Önceki '{3}' operasyonu {4} adet ile Son Teyit (Final) olarak kapatılmıştır; "
+                    "bu nedenle otomatik telafi teyidi oluşturulamaz. "
+                    "Devam edebilmek için önce '{3}' operasyonunun son teyidini iptal edip "
+                    "en az {2} adet olacak şekilde yeniden teyit vermeniz gerekmektedir."
+                ).format(
+                    current_op_name,
+                    _format_qty_for_message(yield_qty),
+                    _format_qty_for_message(target_qty),
+                    prev_op_name,
+                    _format_qty_for_message(prev_completed),
+                ),
+                frappe.ValidationError,
+            )
+
+
 def _compute_milestone_target_qty(
-    wo, operation: str, yield_qty: float, is_final: bool
+    wo, operation: str, yield_qty: float, is_final: bool = False
 ) -> float:
-    """Compute target cumulative quantity for a milestone operation using single-source-of-truth completed_qty."""
+    """Compute target cumulative quantity for an operation using single-source-of-truth completed_qty."""
     wo_qty = flt(
         getattr(wo, "qty", 0) or (wo.get("qty") if isinstance(wo, dict) else 0) or 0
     )
     current_completed = flt(
         ConfirmationService.get_operation_quantities(wo, operation)["completed_qty"]
     )
-    if is_final:
-        return wo_qty if wo_qty > 0 else (current_completed + flt(yield_qty))
     new_completed = current_completed + flt(yield_qty)
     return min(wo_qty, new_completed) if wo_qty > 0 else new_completed
 
@@ -673,11 +768,7 @@ def _auto_catchup_preceding_operations(
     whose completed_qty is less than the new milestone target_qty by creating and submitting
     KTA Production Confirmation confirmations. Returns (target_qty, catchup_confs).
     """
-    current_op = None
-    for op in sorted_ops:
-        if (getattr(op, "operation", None) or op.get("operation")) == current_op_name:
-            current_op = op
-            break
+    current_op, preceding_ops = _get_preceding_operations(sorted_ops, current_op_name)
 
     wo_qty = flt(
         getattr(wo, "qty", 0) or (wo.get("qty") if isinstance(wo, dict) else 0) or 0
@@ -687,19 +778,17 @@ def _auto_catchup_preceding_operations(
     if not current_op:
         return target_qty, []
 
-    curr_idx = getattr(current_op, "idx", None) or current_op.get("idx") or 0
-    curr_pos = sorted_ops.index(current_op) if current_op in sorted_ops else 0
+    _validate_preceding_finalized_operations(
+        wo, sorted_ops, current_op_name, yield_qty, target_qty
+    )
+
     catchup_confs = []
 
     wo_name = getattr(wo, "name", None) or (
         wo.get("name") if isinstance(wo, dict) else str(wo)
     )
 
-    for idx_pos, prev_op in enumerate(sorted_ops):
-        prev_idx = getattr(prev_op, "idx", None) or prev_op.get("idx") or 0
-        if idx_pos >= curr_pos and prev_idx >= curr_idx:
-            continue
-
+    for prev_op in preceding_ops:
         prev_op_name = getattr(prev_op, "operation", None) or (
             prev_op.get("operation") if isinstance(prev_op, dict) else None
         )
@@ -708,6 +797,10 @@ def _auto_catchup_preceding_operations(
 
         op_qtys = ConfirmationService.get_operation_quantities(wo, prev_op_name)
         prev_completed = flt(op_qtys["completed_qty"])
+        prev_is_final = bool(op_qtys.get("has_final_confirmation"))
+
+        if prev_is_final:
+            continue
 
         if prev_completed < target_qty:
             catchup_delta = target_qty - prev_completed
@@ -738,7 +831,11 @@ def _auto_catchup_preceding_operations(
                 _update_job_card_progress(prev_jc, catchup_delta, is_final)
 
             # 4. In-memory op sync
-            prev_status = "Completed" if target_qty >= wo_qty else "Work In Progress"
+            prev_status = (
+                "Completed"
+                if (is_final or target_qty >= wo_qty)
+                else "Work In Progress"
+            )
             if hasattr(prev_op, "completed_qty"):
                 prev_op.completed_qty = target_qty
                 prev_op.status = prev_status
