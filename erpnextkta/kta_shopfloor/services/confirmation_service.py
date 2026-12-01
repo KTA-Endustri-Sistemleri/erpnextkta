@@ -162,7 +162,9 @@ class ConfirmationService:
             conf_doc.submit()
 
             _update_operation_progress(wo, operation, yield_qty, is_final)
-            _update_job_card_progress(job_card, yield_qty, is_final)
+            _update_job_card_progress(
+                job_card, yield_qty, is_final, wo=wo, operation=operation
+            )
 
             if catchup_confs and frappe.db.has_column(
                 "KTA Production Confirmation", "milestone_confirmation"
@@ -828,7 +830,9 @@ def _auto_catchup_preceding_operations(
 
             # 3. Update Job Card progress
             if prev_jc:
-                _update_job_card_progress(prev_jc, catchup_delta, is_final)
+                _update_job_card_progress(
+                    prev_jc, catchup_delta, is_final, wo=wo, operation=prev_op_name
+                )
 
             # 4. In-memory op sync
             prev_status = (
@@ -920,7 +924,11 @@ def _update_operation_progress(
 
 
 def _update_job_card_progress(
-    job_card: str | None, yield_qty: float, is_final: bool
+    job_card: str | None,
+    yield_qty: float,
+    is_final: bool,
+    wo=None,
+    operation: str | None = None,
 ) -> None:
     if not job_card or not frappe.db.exists("Job Card", job_card):
         return
@@ -929,20 +937,36 @@ def _update_job_card_progress(
     if jc_docstatus != 0:
         return
 
-    current_qty = flt(frappe.db.get_value("Job Card", job_card, "total_completed_qty"))
-    for_qty = flt(frappe.db.get_value("Job Card", job_card, "for_quantity"))
-    current_status = frappe.db.get_value("Job Card", job_card, "status")
+    wo_name = (
+        (getattr(wo, "name", None) or (wo.get("name") if isinstance(wo, dict) else wo))
+        if wo
+        else None
+    )
+    op_name = operation
 
-    new_qty = current_qty + yield_qty
-    vals = {"total_completed_qty": new_qty}
+    if not wo_name or not op_name:
+        jc_meta = frappe.db.get_value(
+            "Job Card", job_card, ["work_order", "operation"], as_dict=True
+        )
+        wo_name = wo_name or (jc_meta.work_order if jc_meta else None)
+        op_name = op_name or (jc_meta.operation if jc_meta else None)
 
-    if is_final or (for_qty and new_qty >= for_qty):
-        vals["status"] = "Completed"
-    elif current_status in ("Open", "Pending"):
-        vals["status"] = "Work In Progress"
+    if wo_name and op_name:
+        op_qtys = ConfirmationService.get_operation_quantities(wo_name, op_name)
+        target_qty = flt(op_qtys["completed_qty"])
+        effective_final = bool(is_final or op_qtys.get("has_final_confirmation"))
+    else:
+        current_qty = flt(
+            frappe.db.get_value("Job Card", job_card, "total_completed_qty")
+        )
+        target_qty = current_qty + flt(yield_qty)
+        effective_final = bool(is_final)
 
-    # IMPORTANT: Keep docstatus = 0 (Draft container), DO NOT submit Job Card
-    frappe.db.set_value("Job Card", job_card, vals)
+    from erpnextkta.kta_calisma_karti.api_impl.job_card_sync import (
+        redistribute_job_card_time_logs,
+    )
+
+    redistribute_job_card_time_logs(job_card, target_qty, is_final=effective_final)
 
 
 def _update_work_order_progress(

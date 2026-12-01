@@ -35,7 +35,10 @@ Sistemin kalbindeki ana kuralları belirler. ERPNext arama çubuğuna **KTA Cali
 ### 📧 Kalite, Yetki ve Raporlama
 - **Mükerrer Kalite Kontrolü Yap:** Aynı Kalite Muayene (QI) belgesinin birden fazla çalışma kartına bağlanmasını (kilit mekanizmasıyla) engeller.
 - **Günlük Hata Raporu Aktif:** Dün 5 saatin altında çalışan (verimsiz) operatörleri her sabah ilgili e-postalara ileten arka plan görevini (cron) açıp kapatır.
-- **Job Card Süre Senkronizasyon Modu:** Çalışma Kartındaki sürelerin standart ERPNext Job Card'lara aktarılırken hangi katılıkta olacağını (Submit edilmişlere yazılsın/yazılmasın) belirler.
+- **Job Card Süre Senkronizasyon Modu (`job_card_time_log_sync_modu`):** Çalışma Kartındaki net çalışma sürelerinin ERPNext `Job Card.time_logs` tablosuna aktarılırken hangi modda çalışacağını belirler:
+  - **Kapalı:** Çalışma Kartı süreleri ERPNext `Job Card.time_logs` tablosuna aktarılmaz ve miktar dağıtımı yapılmaz.
+  - **Sıkı (Hard):** Kurallara sıkı bağlı mod — yalnızca taslak/açık (`docstatus = 0`) Job Card'lara süre aktarır; submit edilmiş (`docstatus = 1`) belgelere dokunmaz.
+  - **Esnek (Soft):** Esnek mod — submit edilmiş (`docstatus = 1`) Job Card'lar dahil tüm aktif belgelere süre aktarır ve yeniden dağıtım yapar (`docstatus = 2` iptal edilmiş belgelere dokunmaz).
 - **Kalite Kontrol Rolleri (QC Allowed Roles):** Modüler (alt operasyon bazlı) kalite onaylarında, "Onaylandı" durumuna gelmiş ve kalite belgesi (Quality Inspection) kesilmiş bir satır operatörler tarafından silinemez veya düzenlenemez. Sadece bu tabloya (KTA Calisma Karti QC Rolleri) eklenen rollere sahip kullanıcılar (Örn: *Quality Manager*, *KTA Kalite Kullanıcısı*) bu kilidi aşarak (bypass) düzenleme ve silme işlemi yapabilir.
 - **Admin Kontrol Rolleri (`admin_roles`):** Virgülle ayrılarak girilen roller (Örn: *System Manager, Quality Manager, Manufacturing Manager*); "Bitmiş" statüsüne geçerek normal operatörlere kilitlenen çalışma kartlarına dışarıdan girip içindeki verileri (alt işlem ekleme, hurda silme vb.) bypass ederek değiştirebilme yetkisine sahip olur. (Not: İptal edilmiş kartlara kimse müdahale edemez).
 

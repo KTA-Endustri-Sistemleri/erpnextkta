@@ -51,7 +51,12 @@
 <ul>
 <li><strong>Mükerrer Kalite Kontrolü Yap:</strong> Aynı Kalite Muayene (QI) belgesinin birden fazla çalışma kartına bağlanmasını (kilit mekanizmasıyla) engeller.</li>
 <li><strong>Günlük Hata Raporu Aktif:</strong> Dün 5 saatin altında çalışan (verimsiz) operatörleri her sabah ilgili e-postalara ileten arka plan görevini (cron) açıp kapatır.</li>
-<li><strong>Job Card Süre Senkronizasyon Modu:</strong> Çalışma Kartındaki sürelerin standart ERPNext Job Card'lara aktarılırken hangi katılıkta olacağını (Submit edilmişlere yazılsın/yazılmasın) belirler.</li>
+<li><strong>Job Card Süre Senkronizasyon Modu (<code>job_card_time_log_sync_modu</code>):</strong> Çalışma Kartındaki net çalışma sürelerinin ERPNext <code>Job Card.time_logs</code> tablosuna aktarılırken hangi modda çalışacağını belirler:
+<ul>
+<li><strong>Kapalı:</strong> Çalışma Kartı süreleri ERPNext <code>Job Card.time_logs</code> tablosuna aktarılmaz ve miktar dağıtımı yapılmaz.</li>
+<li><strong>Sıkı (Hard):</strong> Kurallara sıkı bağlı mod &mdash; yalnızca taslak/açık (<code>docstatus = 0</code>) Job Card'lara süre aktarır; submit edilmiş (<code>docstatus = 1</code>) belgelere dokunmaz.</li>
+<li><strong>Esnek (Soft):</strong> Esnek mod &mdash; submit edilmiş (<code>docstatus = 1</code>) Job Card'lar dahil tüm aktif belgelere süre aktarır ve yeniden dağıtım yapar (<code>docstatus = 2</code> iptal edilmiş belgelere dokunmaz).</li>
+</ul></li>
 <li><strong>Kalite Kontrol Rolleri (QC Allowed Roles):</strong> Modüler (alt operasyon bazlı) kalite onaylarında, "Onaylandı" durumuna gelmiş ve kalite belgesi (Quality Inspection) kesilmiş bir satır operatörler tarafından silinemez veya düzenlenemez. Sadece bu tabloya (KTA Calisma Karti QC Rolleri) eklenen rollere sahip kullanıcılar (Örn: <em>Quality Manager</em>, <em>KTA Kalite Kullanıcısı</em>) bu kilidi aşarak (bypass) düzenleme ve silme işlemi yapabilir.</li>
 <li><strong>Admin Kontrol Rolleri (<code>admin_roles</code>):</strong> Virgülle ayrılarak girilen roller (Örn: <em>System Manager, Quality Manager, Manufacturing Manager</em>); "Bitmiş" statüsüne geçerek normal operatörlere kilitlenen çalışma kartlarına dışarıdan girip içindeki verileri (alt işlem ekleme, hurda silme vb.) bypass ederek değiştirebilme yetkisine sahip olur. (Not: İptal edilmiş kartlara kimse müdahale edemez).</li>
 </ul>
