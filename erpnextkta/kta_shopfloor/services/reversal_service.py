@@ -442,21 +442,22 @@ def _rollback_job_card(
     if jc_docstatus != 0:
         return
 
-    current_qty = flt(
-        frappe.db.get_value("Job Card", job_card_name, "total_completed_qty")
+    if wo_name and operation:
+        op_qtys = ConfirmationService.get_operation_quantities(wo_name, operation)
+        target_qty = flt(op_qtys["completed_qty"])
+        effective_final = bool(op_qtys.get("has_final_confirmation"))
+    else:
+        current_qty = flt(
+            frappe.db.get_value("Job Card", job_card_name, "total_completed_qty")
+        )
+        target_qty = max(0.0, current_qty - flt(yield_qty))
+        effective_final = False
+
+    from erpnextkta.kta_calisma_karti.api_impl.job_card_sync import (
+        redistribute_job_card_time_logs,
     )
-    for_qty = flt(frappe.db.get_value("Job Card", job_card_name, "for_quantity"))
-    current_status = frappe.db.get_value("Job Card", job_card_name, "status")
 
-    new_qty = max(0.0, current_qty - yield_qty)
-    vals = {"total_completed_qty": new_qty}
-
-    if current_status == "Completed" and (not for_qty or new_qty < for_qty):
-        vals["status"] = "Work In Progress" if new_qty > 0 else "Open"
-    elif new_qty == 0.0 and current_status == "Work In Progress":
-        vals["status"] = "Open"
-
-    frappe.db.set_value("Job Card", job_card_name, vals)
+    redistribute_job_card_time_logs(job_card_name, target_qty, is_final=effective_final)
 
 
 def _rollback_work_order_progress(

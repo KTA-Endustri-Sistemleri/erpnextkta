@@ -12,7 +12,10 @@ class KTAJobCard(JobCard):
         return super().get_overlap_for(args, open_job_cards)
 
     def validate_sequence_id(self):
-        if not self.flags.get("kta_sync_mode"):
+        if not (
+            self.flags.get("kta_sync_mode")
+            or self.flags.get("kta_skip_sequence_validation")
+        ):
             super().validate_sequence_id()
 
     def set_status(self, update_status=False):
@@ -28,7 +31,7 @@ class KTAJobCard(JobCard):
         self._reset_skip_transfer_status(update_status)
 
     def _should_preserve_draft_completed_status(self, prev_status):
-        """Preserve Shopfloor Hub draft Completed status when time logs sync resets in-memory qty."""
+        """Preserve Shopfloor Hub draft Completed status across time_logs sync and short-close."""
         if (
             self.docstatus == 0
             and prev_status == "Completed"
@@ -38,9 +41,23 @@ class KTAJobCard(JobCard):
             db_completed_qty = flt(
                 frappe.db.get_value("Job Card", self.name, "total_completed_qty")
             )
-            return flt(self.for_quantity) > 0 and db_completed_qty >= flt(
+            effective_completed = max(flt(self.total_completed_qty), db_completed_qty)
+            if flt(self.for_quantity) > 0 and effective_completed >= flt(
                 self.for_quantity
-            )
+            ):
+                return True
+            if self.get("work_order") and self.get("operation"):
+                return bool(
+                    frappe.db.exists(
+                        "KTA Production Confirmation",
+                        {
+                            "work_order": self.work_order,
+                            "operation": self.operation,
+                            "docstatus": 1,
+                            "is_final_confirmation": 1,
+                        },
+                    )
+                )
         return False
 
     def _reset_skip_transfer_status(self, update_status=False):

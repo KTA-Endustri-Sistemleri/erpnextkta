@@ -299,7 +299,16 @@
           <strong><code>KTAJobCard.set_status</code> Korumaları (<code>erpnextkta/overrides/job_card.py</code>):</strong>
           <ul>
             <li><code>skip_transfer = 1</code> olan ve gerçek bir <code>Material Transfer for Manufacture</code> Stock Entry fişi bulunmayan Job Card'lar, <code>set_status(update_status=True)</code> çağrılarında da veritabanında <code>Open</code> statüsünde tutulur (yalancı <code>Material Transferred</code> / <code>Partially Transferred</code> statüsü DB'ye yazılmaz).</li>
-            <li>Shopfloor Hub üzerinden taslak (<code>docstatus = 0</code>) iken <code>Completed</code> statüsüne getirilen (<code>total_completed_qty &gt;= for_quantity</code>) bir Job Card'a sonradan <code>Calisma Karti</code> üzerinden zaman kaydı (<code>time_logs</code>) senkronize edildiğinde <code>Completed</code> statüsü korunur.</li>
+            <li>Shopfloor Hub üzerinden taslak (<code>docstatus = 0</code>) iken tam kapanışla ya da kısa kapanışla (<code>is_final_confirmation = 1</code>, örn. <code>122/200</code>) <code>Completed</code> statüsüne getirilen bir Job Card'a sonradan <code>Calisma Karti</code> üzerinden zaman kaydı (<code>time_logs</code>) senkronize edildiğinde <code>KTAJobCard._should_preserve_draft_completed_status</code> koruması sayesinde <code>Completed</code> statüsü korunur.</li>
+          </ul>
+        </li>
+        <li>
+          <strong><code>job_card_time_log_sync_modu</code> ve Dinamik Miktar Dağıtımı (<code>job_card_sync.py</code>):</strong>
+          <ul>
+            <li><strong>Kapalı:</strong> Çalışma Kartı süreleri ERPNext <code>Job Card.time_logs</code> tablosuna aktarılmaz ve miktar dağıtımı yapılmaz.</li>
+            <li><strong>Sıkı (Hard):</strong> Kurallara sıkı bağlı mod &mdash; yalnızca taslak/açık (<code>docstatus = 0</code>) Job Card'lara süre aktarır; submit edilmiş (<code>docstatus = 1</code>) belgelere dokunmaz.</li>
+            <li><strong>Esnek (Soft):</strong> Esnek mod &mdash; submit edilmiş (<code>docstatus = 1</code>) Job Card'lar dahil tüm aktif belgelere süre aktarır ve yeniden dağıtım yapar (<code>docstatus = 2</code> iptal edilmiş belgelere dokunmaz).</li>
+            <li>Aktif modlarda (<code>Sıkı (Hard)</code> veya <code>Esnek (Soft)</code>) <code>time_logs</code> satırlarına körü körüne <code>for_quantity</code> yerine <code>ConfirmationService.get_operation_quantities()</code> üzerinden alınan fiili onaylı teyit miktarı net çalışma süresi ağırlığıyla (<code>time_in_mins / total_time_in_mins</code>) dinamik dağıtılır; yalnızca hiç Shopfloor teyidi olmayan klasik <code>docstatus = 1</code> Job Card'larda (<code>Esnek (Soft)</code>) geriye dönük uyumluluk için <code>for_quantity</code> kullanılır.</li>
           </ul>
         </li>
         <li>
@@ -520,8 +529,8 @@ flowchart TD
     Submit_CK_Doc --> Hook_Submit["calisma_karti.py: on_submit"]
     Hook_Submit --> Chk_JC_Sync_Modu{"job_card_time_log_sync_modu?"}
     
-    Chk_JC_Sync_Modu -- "Kapali" --> Skip_JC_Sync["Süre Senkronizasyonu Atlandi"]
-    Chk_JC_Sync_Modu -- "Esnek veya Siki" --> Sync_JC_TimeLog["Job Card Time Log Satiri Ekle"]
+    Chk_JC_Sync_Modu -- "Kapali" --> Skip_JC_Sync["Sure Aktarimi ve Dagitim Yapilmaz"]
+    Chk_JC_Sync_Modu -- "Siki Hard: Yalnizca docstatus=0<br/>Esnek Soft: docstatus=0 ve 1" --> Sync_JC_TimeLog["Job Card Time Log Senkronu ve Fiili Teyit Miktari Dagitimi"]
     Sync_JC_TimeLog --> Update_WO_Status["Job Card.on_update: Not Started WO -> In Process"]
 </script>
 

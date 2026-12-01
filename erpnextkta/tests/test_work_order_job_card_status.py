@@ -297,6 +297,68 @@ class TestWorkOrderJobCardStatus(KTATestCase):
             frappe.db.get_value("Job Card", jc.name, "status"), "Completed"
         )
 
+    def test_draft_short_close_completed_job_card_preserves_status_on_time_log_sync(
+        self,
+    ):
+        """Short-close (is_final_confirmation=1, yield < qty) sonrası time_logs sync edildiğinde Completed korunmalı."""
+        wo = self._create_skip_transfer_work_order(
+            "S6_SC", with_bom=False, skip_transfer=1, qty=100
+        )
+        jc = self._get_work_order_job_card(wo.name)
+
+        conf = frappe.get_doc(
+            {
+                "doctype": "KTA Production Confirmation",
+                "work_order": wo.name,
+                "operation": self.op_name,
+                "job_card": jc.name,
+                "yield_qty": 60.0,
+                "is_final_confirmation": 1,
+            }
+        )
+        conf.flags.ignore_permissions = True
+        conf.flags.ignore_links = True
+        conf.insert(ignore_permissions=True)
+        conf.submit()
+
+        frappe.db.set_value(
+            "Job Card",
+            jc.name,
+            {
+                "status": "Completed",
+                "total_completed_qty": 60.0,
+            },
+        )
+
+        jc.reload()
+        self.assertEqual(jc.docstatus, 0)
+        self.assertEqual(jc.status, "Completed")
+
+        jc.append(
+            "time_logs",
+            {
+                "from_time": "2026-06-04 10:00:00",
+                "to_time": "2026-06-04 11:00:00",
+                "completed_qty": 0,
+                "employee": self.emp_email,
+            },
+        )
+        jc.flags.kta_skip_sequence_validation = True
+        jc.flags.ignore_mandatory = True
+        jc.save(ignore_permissions=True)
+
+        jc.reload()
+        self.assertEqual(jc.status, "Completed")
+        self.assertEqual(
+            frappe.db.get_value("Job Card", jc.name, "status"), "Completed"
+        )
+
+        jc.set_status(update_status=True)
+        self.assertEqual(jc.status, "Completed")
+        self.assertEqual(
+            frappe.db.get_value("Job Card", jc.name, "status"), "Completed"
+        )
+
     def test_reset_unstarted_skip_transfer_work_orders_patch_is_selective_and_idempotent(
         self,
     ):

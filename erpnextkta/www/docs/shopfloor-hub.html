@@ -580,7 +580,21 @@ flowchart TD
         <strong><code>KTAJobCard.set_status</code> İyileştirmeleri (<code>erpnextkta/overrides/job_card.py</code>):</strong>
         <ul>
           <li><code>skip_transfer = 1</code> olan ve gerçek bir <code>Material Transfer for Manufacture</code> Stock Entry fişi bulunmayan Job Card'lar, <code>set_status(update_status=True)</code> çağrılarında da veritabanında <code>Open</code> statüsünde tutulur (yalancı <code>Material Transferred</code> / <code>Partially Transferred</code> statüsü DB'ye yazılmaz).</li>
-          <li>Shopfloor Hub üzerinden taslak (<code>docstatus = 0</code>) iken <code>Completed</code> statüsüne getirilen (<code>total_completed_qty &gt;= for_quantity</code>) bir Job Card'a sonradan <code>Calisma Karti</code> üzerinden zaman kaydı (<code>time_logs</code>) senkronize edildiğinde <code>Completed</code> statüsü korunur.</li>
+          <li><strong>Kısa Kapanış Statü Koruması (<code>KTAJobCard._should_preserve_draft_completed_status</code>):</strong> Shopfloor Hub üzerinden taslak (<code>docstatus = 0</code>) iken tam kapanışla ya da kısa kapanışla (<code>is_final_confirmation = 1</code>, örn. <code>122/200</code>) <code>Completed</code> statüsüne getirilen bir Job Card'a sonradan <code>Calisma Karti</code> üzerinden zaman kaydı (<code>time_logs</code>) senkronize edildiğinde <code>Completed</code> statüsü korunur.</li>
+        </ul>
+      </li>
+      <li>
+        <strong>Çift Yönlü Dinamik <code>Job Card Time Log</code> Miktar Dağıtımı (<code>job_card_sync.py</code>, <code>ConfirmationService</code>, <code>ReversalService</code>):</strong>
+        <ul>
+          <li><strong>Senkronizasyon Modları (<code>KTA Calisma Karti Settings.job_card_time_log_sync_modu</code>):</strong>
+            <ul>
+              <li><strong>Kapalı:</strong> Çalışma Kartı süreleri ERPNext <code>Job Card.time_logs</code> tablosuna aktarılmaz ve miktar dağıtımı yapılmaz.</li>
+              <li><strong>Sıkı (Hard):</strong> Kurallara sıkı bağlı mod &mdash; yalnızca taslak/açık (<code>docstatus = 0</code>) Job Card'lara süre aktarır; submit edilmiş (<code>docstatus = 1</code>) belgelere dokunmaz.</li>
+              <li><strong>Esnek (Soft):</strong> Esnek mod &mdash; submit edilmiş (<code>docstatus = 1</code>) Job Card'lar dahil tüm aktif belgelere süre aktarır ve yeniden dağıtım yapar (<code>docstatus = 2</code> iptal edilmiş belgelere dokunmaz).</li>
+            </ul>
+          </li>
+          <li><strong>Fiili Teyit Miktarının Dinamik Dağıtımı:</strong> <code>job_card_time_log_sync_modu</code> aktifken (<code>Sıkı (Hard)</code> veya <code>Esnek (Soft)</code>) <code>Job Card.time_logs</code> satırlarına körü körüne <code>for_quantity</code> yerine <code>ConfirmationService.get_operation_quantities()</code> üzerinden alınan <strong>fiili onaylı teyit miktarı</strong> (<code>0 &rarr; kısmi &rarr; final</code>) net çalışma süresi ağırlığıyla (<code>time_in_mins / total_time_in_mins</code>) dinamik olarak dağıtılır. Yalnızca hiç Shopfloor teyidi bulunmayan klasik <code>docstatus = 1</code> Job Card'larda (<code>Esnek (Soft)</code> modunda) geriye dönük uyumluluk için <code>for_quantity</code> kullanılır.</li>
+          <li><strong>Çift Yönlü Senkron (<code>redistribute_job_card_time_logs</code>):</strong> Hem Çalışma Kartı kapandığında/iptal edildiğinde (<code>sync_time_log_to_job_card</code> / <code>remove_time_log_from_job_card</code>) hem de Shopfloor Hub'dan yeni teyit girildiğinde (<code>ConfirmationService</code>) veya SAP CORS ile iptal yapıldığında (<code>ReversalService</code>) tüm <code>time_logs</code> satırları ve <code>Job Card.total_completed_qty</code> yeniden dengelenir; böylece Çalışma Kartı sonradan kapansa dahi <code>total_completed_qty</code> sıfırlanmaz.</li>
         </ul>
       </li>
       <li>
@@ -961,7 +975,7 @@ flowchart TD
         </ul>
       </li>
       <li>
-        <strong>Operasyon Statüsü ve Job Card Tamamlanır:</strong> İlgili operasyon için en az bir onaylı <code>is_final_confirmation = 1</code> kaydı bulunduğunda (<code>has_final_confirmation = True</code>) operasyon kısa kapanışta dahi <code>status = "Completed"</code> ve <code>pending_qty = 0.0</code> olarak işaretlenir; teyit sonrası <code>get_shopfloor_hub_context</code> self-healing senkronizasyonu tarafından tekrar <code>Work In Progress</code> durumuna geri çekilmez ve ilgili Job Card açık bakiye sıfırlanarak <code>Completed</code> durumuna getirilir.
+        <strong>Operasyon Statüsü, Job Card Miktar Dengeleme ve Kısa Kapanış Koruması:</strong> İlgili operasyon için en az bir onaylı <code>is_final_confirmation = 1</code> kaydı bulunduğunda (<code>has_final_confirmation = True</code>) operasyon kısa kapanışta dahi <code>status = "Completed"</code> ve <code>pending_qty = 0.0</code> olarak işaretlenir; teyit sonrası <code>get_shopfloor_hub_context</code> self-healing senkronizasyonu tarafından tekrar <code>Work In Progress</code> durumuna geri çekilmez ve ilgili Job Card <code>Completed</code> durumuna getirilir. <code>ConfirmationService</code>, <code>redistribute_job_card_time_logs</code> ile <code>Job Card.time_logs</code> satırlarını ve <code>total_completed_qty</code> değerini fiili onaylı teyit miktarına göre yeniden dengeler; kısa kapanış (örn. <code>122/200</code>) yapılmış taslak Job Card'lara sonradan Çalışma Kartı süre senkronu gelse dahi <code>KTAJobCard._should_preserve_draft_completed_status</code> ile <code>Completed</code> statüsü korunur.
       </li>
       <li>
         <strong>Son Operasyonda İş Emri Kapanır:</strong> Eğer son operasyon teyit ediliyorsa veya tüm operasyonlar bittiyse Work Order durumu <code>Completed</code> yapılarak kapatılır.
@@ -1465,7 +1479,7 @@ flowchart TD
         <h4 class="flow-card-title">3. İlerleme Geri Çekme</h4>
       </div>
       <p class="flow-card-desc">
-        İş Emri ve Job Card üzerindeki tamamlanan miktarlar düşülür. Eğer iş emri tamamlandı durumuna geçmişse tekrar <code>In Process</code> statüsüne çevrilir.
+        İş Emri ve Job Card üzerindeki tamamlanan miktarlar düşülür; <code>ReversalService</code>, <code>redistribute_job_card_time_logs</code> aracılığıyla tüm <code>Job Card.time_logs</code> satırlarını ve <code>total_completed_qty</code> alanını güncel onaylı teyit miktarına göre yeniden dengeler. Eğer iş emri tamamlandı durumuna geçmişse tekrar <code>In Process</code> statüsüne çevrilir.
       </p>
     </div>
   </div>

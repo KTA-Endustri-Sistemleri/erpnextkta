@@ -256,8 +256,8 @@ flowchart TD
         Submit_CK_Doc --> Hook_Submit["calisma_karti.py: on_submit()"]
         --> Chk_JC_Sync_Modu{"Settings.job_card_time_log_sync_modu?"}
         
-        Chk_JC_Sync_Modu -- "Kapalı" --> Skip_JC_Sync["Job Card Süre Senkronizasyonu Atlanır"]
-        Chk_JC_Sync_Modu -- "Esnek / Sıkı" --> Sync_JC_TimeLog["job_card_sync.py: sync_time_log_to_job_card<br/>Job Card'a Net Çalışma Süresi Time Log Satırı Ekle"]:::successNode
+        Chk_JC_Sync_Modu -- "Kapalı" --> Skip_JC_Sync["Job Card Süre Aktarımı ve Miktar Dağıtımı Atlanır"]
+        Chk_JC_Sync_Modu -- "Sıkı (Hard): Yalnızca docstatus=0<br/>Esnek (Soft): docstatus=0 ve 1" --> Sync_JC_TimeLog["job_card_sync.py: sync_time_log_to_job_card<br/>Net Çalışma Süresi Ekle & Fiili Teyit Miktarını Dağıt"]:::successNode
         Sync_JC_TimeLog --> Update_WO_Status["hooks.py: Job Card.on_update<br/>(update_work_order_status: Not Started WO → In Process)"]:::infoNode
     end
 
@@ -416,8 +416,14 @@ Hem canlı ortamın kullandığı ERPNext `v15.114.0` hem de `v15.120+` (`v15.12
    * Bağlı herhangi bir `Job Card`'a `from_time` içeren bir `time_logs` satırı kaydedildiğinde (hem canlı ERPNext zamanlayıcısı `to_time` boşken hem de `Calisma Karti` senkronizasyonu `from_time + to_time` dolu yazdığında), `hooks.py` üzerindeki `Job Card.on_update -> erpnextkta.overrides.job_card_status.update_work_order_status` kancası yalnızca `docstatus == 1` ve `status == "Not Started"` durumundaki İş Emrini otomatik olarak **`In Process`** statüsüne geçirir (`Stopped`, `Closed`, `Completed`, `Cancelled` durumlarına dokunmaz).
 2. **`KTAJobCard.set_status` İyileştirmeleri (`erpnextkta/overrides/job_card.py`):**
    * `skip_transfer = 1` olan ve gerçek bir `Material Transfer for Manufacture` Stock Entry fişi bulunmayan Job Card'lar, `set_status(update_status=True)` çağrılarında da veritabanında **`Open`** statüsünde tutulur (yalancı `Material Transferred` / `Partially Transferred` statüsü veritabanına yazılmaz).
-   * Shopfloor Hub üzerinden taslak (`docstatus = 0`) iken **`Completed`** statüsüne getirilen (`total_completed_qty >= for_quantity`) bir Job Card'a sonradan `Calisma Karti` üzerinden zaman kaydı (`time_logs`) senkronize edildiğinde `Completed` statüsü korunur.
-3. **Veri Temizliği Patch'i:**
+   * Shopfloor Hub üzerinden taslak (`docstatus = 0`) iken tam kapanışla veya kısa kapanışla (`is_final_confirmation = 1`, örn. `122/200`) **`Completed`** statüsüne getirilen bir Job Card'a sonradan `Calisma Karti` üzerinden zaman kaydı (`time_logs`) senkronize edildiğinde `KTAJobCard._should_preserve_draft_completed_status` korumasıyla `Completed` statüsü korunur.
+3. **`job_card_time_log_sync_modu` ve Çift Yönlü Dinamik Miktar Dağıtımı (`job_card_sync.py`):**
+   * **Kapalı:** Çalışma Kartı süreleri ERPNext `Job Card.time_logs` tablosuna aktarılmaz ve miktar dağıtımı yapılmaz.
+   * **Sıkı (Hard):** Kurallara sıkı bağlı mod — yalnızca taslak/açık (`docstatus = 0`) Job Card'lara süre aktarır; submit edilmiş (`docstatus = 1`) belgelere dokunmaz.
+   * **Esnek (Soft):** Esnek mod — submit edilmiş (`docstatus = 1`) Job Card'lar dahil tüm aktif belgelere süre aktarır ve yeniden dağıtım yapar (`docstatus = 2` iptal edilmiş belgelere dokunmaz).
+   * Aktif modlarda (`Sıkı (Hard)` veya `Esnek (Soft)`) `time_logs` satırlarına `for_quantity` yerine `ConfirmationService.get_operation_quantities()` üzerinden alınan fiili onaylı teyit miktarı (`0 → kısmi → final`) net çalışma süresi ağırlığıyla (`time_in_mins / total_time_in_mins`) dinamik dağıtılır; yalnızca hiç Shopfloor teyidi olmayan klasik `docstatus = 1` Job Card'larda (`Esnek (Soft)`) geriye dönük uyumluluk için `for_quantity` kullanılır.
+   * Hem Çalışma Kartı kapandığında/iptal edildiğinde (`sync_time_log_to_job_card` / `remove_time_log_from_job_card`) hem de Shopfloor Hub teyit/CORS iptal işlemlerinde (`redistribute_job_card_time_logs`) tüm `time_logs` satırları ve `Job Card.total_completed_qty` yeniden dengelenir; böylece Çalışma Kartı sonradan kapansa dahi `total_completed_qty` sıfırlanmaz.
+4. **Veri Temizliği Patch'i:**
    * Eski ERPNext sürümü (`v15.114` vb.) nedeniyle yanlışlıkla `In Process` açılmış ancak hiçbir üretimi, transferi, teyidi veya Job Card zaman kaydı bulunmayan `skip_transfer = 1` İş Emirleri `erpnextkta.patches.v4_10.reset_unstarted_skip_transfer_work_orders` idempotent patch'i ile **`Not Started`** statüsüne geri çekilir.
 
 </main>

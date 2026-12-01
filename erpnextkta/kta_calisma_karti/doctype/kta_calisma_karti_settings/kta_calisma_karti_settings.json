@@ -163,7 +163,7 @@
         },
         {
             "default": "Kapal\u0131",
-            "description": "Esnek: Yaln\u0131zca draft/open Job Card'lara yazar. S\u0131k\u0131: Submit edilmi\u015f Job Card'lar dahil t\u00fcm belgelere yazar.",
+            "description": "S\u0131k\u0131: Yaln\u0131zca taslak/a\u00e7\u0131k (docstatus=0) Job Card'lara yazar; submit edilmi\u015f belgelere dokunmaz. Esnek: Submit edilmi\u015f Job Card'lar dahil t\u00fcm belgelere yazar.",
             "fieldname": "job_card_time_log_sync_modu",
             "fieldtype": "Select",
             "label": "Job Card S\u00fcre Senkronizasyon Modu",
@@ -189,7 +189,7 @@
         }
     ],
     "issingle": 1,
-    "modified": "2026-11-15 05:10:00.000000",
+    "modified": "2026-12-01 18:48:00.000000",
     "modified_by": "Administrator",
     "module": "kta_calisma_karti",
     "name": "KTA Calisma Karti Settings",
