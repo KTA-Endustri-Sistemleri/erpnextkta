@@ -444,6 +444,16 @@ def before_tests():
 	except (frappe.DuplicateEntryError, frappe.ValidationError) as e:
 		frappe.logger("tests").debug(f"seed_molds atlandı: {e}")
 
+	# Seed KTA Gümrük Sorumlusu role and workflow states/actions for fresh CI installs
+	try:
+		from erpnextkta.patches.v4_5_0.add_kta_gumruk_sorumlusu_role import (
+			execute as seed_customs_role,
+		)
+
+		seed_customs_role()
+	except (frappe.DuplicateEntryError, frappe.ValidationError) as e:
+		frappe.logger("tests").debug(f"seed_customs_role atlandı: {e}")
+
 	if frappe.db.exists("DocType", "KTA Zebra Templates"):
 		for tmpl_name in ("Depo Giriş Etiketi", "İş Emri Etiketi"):
 			if not frappe.db.exists("KTA Zebra Templates", tmpl_name):
