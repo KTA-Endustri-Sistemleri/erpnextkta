@@ -3,6 +3,68 @@
 
 
 
+## 🚀 v4.11.0 (2026-12-02)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **stock**: enhance purchase receipt workflow, customs authorization and transit tracking
+      
+      
+    
+      
+      
+        
+- **agents**: update subagent guidelines and backend service restart protocol
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Testing
+
+    
+      
+      
+        
+- **stock**: seed customs role and isolate workflow test users
+      
+      
+    
+      
+      
+        
+- **mrp**: use translation helper for mrp_analysis label assertions
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.10.2 (2026-12-01)
 
 
