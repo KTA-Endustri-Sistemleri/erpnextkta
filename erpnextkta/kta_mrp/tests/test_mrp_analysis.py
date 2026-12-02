@@ -2,8 +2,10 @@
 # See license.txt
 
 import frappe
-from erpnextkta.tests.test_utils import KTABaseTestCase
+from frappe import _
+
 from erpnextkta.kta_mrp.report.mrp_analysis import mrp_analysis
+from erpnextkta.tests.test_utils import KTABaseTestCase
 
 
 class TestMrpAnalysisReservationsAndFilters(KTABaseTestCase):
@@ -194,7 +196,7 @@ class TestMrpAnalysisReservationsAndFilters(KTABaseTestCase):
 
 	def test_columns_structure_and_labels(self):
 		"""rezerve_stok ve serbest_stok kolonlarının varlığı, sıralaması ve Bakiye Değeri (TL) etiketi."""
-		cols, *_ = mrp_analysis.execute({})
+		cols = mrp_analysis.execute({})[0]
 		fieldnames = [c["fieldname"] for c in cols]
 		col_map = {c["fieldname"]: c for c in cols}
 
@@ -213,18 +215,18 @@ class TestMrpAnalysisReservationsAndFilters(KTABaseTestCase):
 		self.assertEqual(idx_bakiye, idx_serbest + 1, "bakiye_degeri, serbest_stok'un hemen ardından gelmeli")
 
 		# Kolon etiketleri
-		self.assertEqual(col_map["rezerve_stok"]["label"], "Rezerve Miktar")
-		self.assertEqual(col_map["serbest_stok"]["label"], "Serbest Stok")
-		self.assertEqual(col_map["bakiye_degeri"]["label"], "Bakiye Değeri (TL)")
+		self.assertEqual(col_map["rezerve_stok"]["label"], _("Rezerve Miktar"))
+		self.assertEqual(col_map["serbest_stok"]["label"], _("Serbest Stok"))
+		self.assertEqual(col_map["bakiye_degeri"]["label"], _("Bakiye Değeri (TL)"))
 
 	def test_birim_column_and_item_uom_mapping(self):
 		"""Birim (stock_uom) kolonunun varlığı ve satırlara doğru atanması."""
-		cols, data, *_ = mrp_analysis.execute({"sifir_tuketimi_goster": 1})
+		cols, data = mrp_analysis.execute({"sifir_tuketimi_goster": 1})[:2]
 		fieldnames = [c["fieldname"] for c in cols]
 		col_map = {c["fieldname"]: c for c in cols}
 
 		self.assertIn("birim", fieldnames, "'birim' kolonu kolon listesinde bulunamadı")
-		self.assertIn(col_map["birim"]["label"], ["Birim", "Unit"])
+		self.assertEqual(col_map["birim"]["label"], _("Birim"))
 
 		idx_adi = fieldnames.index("hammadde_adi")
 		idx_birim = fieldnames.index("birim")
@@ -237,7 +239,7 @@ class TestMrpAnalysisReservationsAndFilters(KTABaseTestCase):
 
 	def test_data_row_net_available_stock_calculation(self):
 		"""Her veri satırında serbest_stok == round(depo_stok - rezerve_stok, 2) olmalı."""
-		_, data, *_ = mrp_analysis.execute({"sifir_tuketimi_goster": 1})
+		data = mrp_analysis.execute({"sifir_tuketimi_goster": 1})[1]
 		data_rows = [d for d in data if not d.get("is_total_row")]
 
 		self.assertGreater(len(data_rows), 0, "Raporda en az bir veri satırı bulunmalı")
@@ -255,11 +257,11 @@ class TestMrpAnalysisReservationsAndFilters(KTABaseTestCase):
 
 	def test_uom_grouped_subtotals_and_grand_value(self):
 		"""Alt toplam satırlarının birim bazında ayrıştığı ve en altta genel bakiye değeri satırı olduğunu doğrular."""
-		_, data, *_ = mrp_analysis.execute({"sifir_tuketimi_goster": 1})
+		data = mrp_analysis.execute({"sifir_tuketimi_goster": 1})[1]
 		total_rows = [d for d in data if d.get("is_total_row") == 1]
 
 		# 1. En az bir adet TOPLAM (<Birim>) satırı olmalı
-		uom_rows = [r for r in total_rows if str(r.get("hammadde_kodu", "")).startswith("TOPLAM (")]
+		uom_rows = [r for r in total_rows if str(r.get("hammadde_kodu", "")).startswith(f"{_('TOPLAM')} (")]
 		self.assertGreaterEqual(len(uom_rows), 1, "En az bir adet TOPLAM (<Birim>) satırı bulunmalı")
 
 		# 2. Her birim satırında birim alanı ve serbest stok hesabı doğru olmalı
@@ -276,7 +278,7 @@ class TestMrpAnalysisReservationsAndFilters(KTABaseTestCase):
 			)
 
 		# 3. En altta tek bir GENEL BAKİYE DEĞERİ satırı olmalı
-		grand_rows = [r for r in total_rows if r.get("hammadde_kodu") == "GENEL BAKİYE DEĞERİ"]
+		grand_rows = [r for r in total_rows if r.get("hammadde_kodu") == _("GENEL BAKİYE DEĞERİ")]
 		self.assertEqual(len(grand_rows), 1, "Yalnızca bir adet GENEL BAKİYE DEĞERİ satırı olmalı")
 		grand_val = grand_rows[0].get("bakiye_degeri")
 		self.assertIsInstance(grand_val, (int, float), "GENEL BAKİYE DEĞERİ satırında bakiye_degeri sayısal olmalı")
@@ -314,7 +316,7 @@ class TestMrpAnalysisReservationsAndFilters(KTABaseTestCase):
 
 	def test_default_supplier_pricing_standardization(self):
 		"""Varsayılan tedarikçi üzerinden fiyat çekilmesi doğrulaması."""
-		_, data, *_ = mrp_analysis.execute({"sifir_tuketimi_goster": 1})
+		data = mrp_analysis.execute({"sifir_tuketimi_goster": 1})[1]
 		test_row = next((d for d in data if d.get("hammadde_kodu") == "_TEST_MRP_RAW"), None)
 
 		self.assertIsNotNone(test_row, "_TEST_MRP_RAW satırı raporda bulunamadı")
@@ -325,6 +327,7 @@ class TestMrpAnalysisReservationsAndFilters(KTABaseTestCase):
 	def test_period_dates_rolling_year(self):
 		"""get_period_dates 'Yıllık' periyodu takvim yılı sonu yerine 12 aylık kayan periyot dönmeli."""
 		from frappe.utils import add_months, getdate, today
+
 		from erpnextkta.kta_mrp.report_utils import get_period_dates
 
 		from_date, to_date = get_period_dates("Yıllık")
