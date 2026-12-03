@@ -5,49 +5,60 @@
 <div class="kta-doc-hero">
   <span class="kta-doc-hero-icon">🚢</span>
   <h1>Transit ve Antrepo Hammadde Raporu</h1>
-  <p>Tedarikçilerden alınan hammaddelerin "Yolda (Transit)" ve "Antrepoda (Bonded Warehouse)" durumlarını miktar ve parasal hacimleriyle izleyebileceğiniz raporlama sayfasıdır.</p>
+  <p>Tedarikçilerden alınan hammaddelerin "Yolda (Transit)", "Antrepoda (Bonded Warehouse)", "Gümrüklemede (In Customs Clearance)" ve ithalat kaynaklı "Mal Kabul Uyuşmazlığı (Receiving Discrepancy)" durumlarını lojistik tarihleri, miktarları ve parasal hacimleriyle izleyebileceğiniz raporlama sayfasıdır.</p>
 </div>
 
 <div class="kta-doc-section">
 <p><main class="container" markdown="1"></p>
 
-<p>Bu rapor, henüz depoya fiilen girmemiş ancak faturası veya alımı yapılmış yoldaki ve antrepodaki stok kalemlerinin detaylı finansal ve operasyonel dökümünü sağlar.</p>
+<p>Bu rapor, henüz depoya fiilen girmemiş (Taslak — <code>docstatus = 0</code>) ancak sevkiyat, antrepo, gümrükleme veya ithalat kaynaklı mal kabul uyuşmazlığı aşamasındaki stok kalemlerinin lojistik tarihlerini, operasyonel miktarlarını ve finansal dökümünü sağlar.</p>
 
 <hr />
 
 <h2>🎯 Raporun Amacı</h2>
-<p>Lojistik sürecindeki hammaddelerin (Transit ve Antrepo) hem operasyonel miktarlarını hem de bağlanmış olan sermaye tutarlarını tedarikçi bazlı takip etmek için tasarlanmıştır.</p>
+<p>İthalat ve lojistik sürecindeki hammaddelerin (<code>Yolda</code>, <code>Antrepoda</code>, <code>Gümrüklemede</code> ve ithalat kaynaklı <code>Mal Kabul Uyuşmazlığı</code>) hem operasyonel miktarlarını ve sevkiyat/gümrük tarihlerini hem de bağlanmış olan sermaye tutarlarını tedarikçi bazlı takip etmek için tasarlanmıştır.</p>
 <ul>
-    <li>Yoldaki ve antrepodaki ürünlerin tedarikçilere göre dağılımını görmek.</li>
-    <li>Satın alma fiyatları üzerinden lojistik maliyetlerini analiz etmek.</li>
-    <li>Farklı para birimlerinde hesaplanan değerleri hızlıca gözden geçirmek.</li>
+    <li>Yoldaki, antrepodaki, gümrüklemedeki ve ithalat kaynaklı mal kabul uyuşmazlığı aşamasındaki ürünlerin tedarikçilere göre dağılımını görmek.</li>
+    <li><code>Yükleme Tarihi</code>, <code>Tahmini Varış Tarihi (ETA)</code>, <code>Gümrüğe Geliş Tarihi</code> ve <code>Gümrükleme Başlama Tarihi</code> kolonları üzerinden sevkiyat ve gümrükleme süreçlerini izlemek.</li>
+    <li>Satın alma fiyatları üzerinden lojistik maliyetlerini analiz etmek ve farklı para birimlerinde hesaplanan değerleri hızlıca gözden geçirmek.</li>
 </ul>
 
 <hr />
 
 <h2>📈 1. İkili Analiz Grafikleri</h2>
-<p>Raporun üst bölümünde lojistik durumunu iki farklı açıdan analiz eden yan yana iki adet grafik (Donut Chart) bulunur:</p>
+<p>Raporun üst bölümünde lojistik durumunu analiz eden grafikler (Donut Chart) bulunur:</p>
 <ul>
-    <li><strong>Sol Grafik (Miktar):</strong> Yoldaki ürünlerin adet (veya birim) bazında tedarikçilere göre hacimsel dağılımını gösterir.</li>
-    <li><strong>Sağ Grafik (Tutar Hacmi):</strong> Lojistikteki malların satın alma bedelleri üzerinden parasal büyüklük (Risk/Sermaye) dağılımını gösterir.</li>
+    <li><strong>Sol Grafik — Tedarikçiye Göre Miktar (Adet):</strong> Yoldaki ürünlerin adet (veya birim) bazında tedarikçilere göre hacimsel dağılımını gösterir; rapora erişebilen tüm roller tarafından görüntülenir.</li>
+    <li><strong>Sağ Grafik — Tedarikçiye Göre Tutar Hacmi (Rol Bazlı):</strong> Lojistikteki malların satın alma bedelleri üzerinden parasal büyüklük (Risk/Sermaye) dağılımını gösterir. Bu grafik yalnızca mal bedeli görmeye yetkili roller (<code>System Manager</code>, <code>KTA Gümrük Sorumlusu</code>, <code>Purchase Manager</code>, <code>Purchase User</code>, <code>Accounts Manager</code>, <code>Accounts User</code>, <code>Stock Manager</code>) için görüntülenir; yalnızca <code>Manufacturing User</code>, <code>Manufacturing Manager</code> veya <code>Stock User</code> rolüne sahip kullanıcılarda gösterilmez.</li>
 </ul>
-<p>Aşağıdaki tabloda uygulanan her filtreleme işlemi, anında bu grafikleri de günceller.</p>
+<p>Aşağıdaki tabloda uygulanan her filtreleme işlemi, anında görüntülenen grafikleri de günceller.</p>
 
 <hr />
 
-<h2>🔍 2. Dikey Birleştirilmiş Belge Toplamı (Rowspan)</h2>
-<p>Aynı "Satın Alma Fişi (Purchase Receipt)" içinde yer alan birden fazla ürün tek bir tabloda listelendiğinde:</p>
+<h2>🔍 2. Genişletilebilir Belge Tablosu (Master-Detail)</h2>
+<p>Rapor tablosu, tekrar eden belge bilgilerini sadeleştirmek için modern <strong>Master-Detail (Genişletilebilir Satır)</strong> yapısında sunulur:</p>
 <ul>
-    <li>Her bir ürün kendi satırında <strong>Birim Fiyat</strong> ve kendi <strong>Tutarını</strong> gösterir.</li>
-    <li>O fişin genel <strong>Belge Toplamı (Grand Total)</strong> ise satırlar boyunca dikeyde birleşerek (hücre birleştirme) tek bir blok halinde gösterilir. Böylelikle aynı belge tutarı tekrar tekrar yazılarak kafa karışıklığı yaratmaz. Ayrıca vurgulanan (highlight) satırlar birbirleriyle tam senkronize çalışır.</li>
+    <li><strong>Belge Özeti (Ana Satır):</strong> Ana tablodaki her satır tek bir <strong>Purchase Receipt (Mal Kabul)</strong> belgesini özetler. Satırda irsaliye numarası, tedarikçi bilgisi, içerdiği <strong>kalem sayısı</strong>, renkli <strong>durum rozeti</strong>, takip edilen <strong>4 lojistik tarih</strong> (<code>Yükleme Tarihi</code>, <code>Tahmini Varış Tarihi</code>, <code>Gümrüğe Geliş Tarihi</code>, <code>Gümrükleme Başlama Tarihi</code> — ETA tarihi geçmiş kayıtlar için gecikme uyarısı ile) ve belgenin <strong>Genel Toplam</strong> tutarı yer alır.</li>
+    <li><strong>Kalem Detayları (Alt Tablo):</strong> Herhangi bir belge satırına tıklandığında satır açılarak ilgili belgenin içindeki ürün kalemlerini (<code>Ürün Kodu</code>, <code>Ürün Adı</code>, <code>Miktar</code>, <code>Birim Fiyat</code>, <code>Tutar</code>) alt tablo olarak gösterir.</li>
+    <li><strong>Uyuşmazlık ve Gümrük/Lojistik Meta Şeridi:</strong> <code>Mal Kabul Uyuşmazlığı</code> statüsündeki belgelerin detay alanında <strong>Uyuşmazlık Nedeni</strong> uyarı bandı yer alır. Ayrıca belge üzerinde doldurulmuşsa <code>Antrepo Beyanname No</code>, <code>Gümrük Beyanname No</code>, <code>Gümrük Müdürlüğü</code>, <code>Konşimento No</code> ve <code>Araç No</code> bilgilerini gösteren lojistik/gümrük meta şeridi görüntülenir.</li>
+    <li><strong>Hızlı Kontroller ve Anlık Arama:</strong> Tablonun üst bölümünde hızlı durum filtre hapları (<code>Tümü</code> ve iş akışı statüleri), anlık arama kutusu (aranan ifadeyle eşleşen kalemleri barındıran belgeler otomatik olarak açılır ve eşleşen kalemler vurgulanır) ile <strong>Tümünü Aç</strong> / <strong>Tümünü Kapat</strong> kontrolleri bulunur.</li>
+    <li><strong>Excel / CSV Dışa Aktarma:</strong> Görsel tablo belge bazında özetlenmiş olsa da Frappe'nin standart Excel ve CSV dışa aktarma işlemleri ham kalem (satır) bazında sorunsuz çalışmaya devam eder.</li>
 </ul>
 
 <hr />
 
 <h2>🛠️ Teknik Detaylar (Veri Kaynağı)</h2>
 <ul>
-    <li><strong>Sorgu Temeli:</strong> Rapor, henüz onaylanmamış (Taslak - <code>docstatus = 0</code>) durumdaki <strong>Purchase Receipt (Mal Kabul)</strong> belgelerini baz alır.</li>
-    <li><strong>Filtreleme:</strong> Satın Alma fişindeki "Status" alanı sadece <code>Transit</code> ve <code>In Bonded Warehouse</code> olan kayıtları listeler.</li>
+    <li><strong>Sorgu Temeli:</strong> Rapor, henüz onaylanmamış (Taslak — <code>docstatus = 0</code>) durumdaki <strong>Purchase Receipt (Mal Kabul)</strong> belgelerini baz alır.</li>
+    <li><strong>Filtrelenen İş Akışı Statüleri (<code>workflow_state</code>):</strong> Yalnızca <code>Yolda</code>, <code>Antrepoda</code>, <code>Gümrüklemede</code> statülerindeki taslak belgeler ile ithalat kaynaklı (<code>is_import_purchase_receipt = 1</code>) <code>Mal Kabul Uyuşmazlığı</code> statüsündeki belgeler listelenir. Yerli mal kabul uyuşmazlıkları (<code>is_import_purchase_receipt = 0</code>) rapor kapsamı dışında tutulur.</li>
+    <li><strong>Takip Edilen Lojistik Tarih Kolonları:</strong> <code>Yükleme Tarihi</code>, <code>Tahmini Varış Tarihi (ETA)</code>, <code>Gümrüğe Geliş Tarihi</code> ve <code>Gümrükleme Başlama Tarihi</code>.</li>
+    <li><strong>Yetkili Roller:</strong> <code>KTA Gümrük Sorumlusu</code>, <code>Stock Manager</code>, <code>Stock User</code>, <code>Manufacturing Manager</code> ve <code>Manufacturing User</code>.</li>
+    <li><strong>Rol Bazlı Mal Bedeli (Fiyat/Tutar) Gizliliği:</strong>
+        <ul>
+            <li><strong>Tam Finansal Görünüm Yetkisi:</strong> <code>Birim Fiyat</code>, <code>Tutar</code>, <code>Para Birimi</code> ve <code>Genel Toplam</code> kolonları, Excel/CSV dışa aktarmadaki fiyat verileri ve <strong>Tedarikçiye Göre Tutar Hacmi</strong> grafiği yalnızca yetkili roller (<code>System Manager</code>, <code>KTA Gümrük Sorumlusu</code>, <code>Purchase Manager</code>, <code>Purchase User</code>, <code>Accounts Manager</code>, <code>Accounts User</code>, <code>Stock Manager</code>) tarafından görüntülenir.</li>
+            <li><strong>Operasyonel Görünüm (Fiyat Gizli):</strong> Yalnızca <code>Manufacturing User</code>, <code>Manufacturing Manager</code> veya <code>Stock User</code> rolüne sahip kullanıcılarda tutar ve fiyat verileri sunucu tarafından gizlenir (döndürülmez); bu kullanıcılar yalnızca operasyonel miktar, lojistik tarih, durum bilgileri ve <strong>Tedarikçiye Göre Miktar (Adet)</strong> grafiğini görür.</li>
+        </ul>
+    </li>
 </ul>
 
 </div>

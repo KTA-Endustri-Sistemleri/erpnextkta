@@ -1,453 +1,1381 @@
 frappe.query_reports["Transit ve Antrepo Hammadde Raporu"] = {
-    "filters": [
+	filters: [
+		{
+			fieldname: "supplier",
+			label: __("Supplier"),
+			fieldtype: "Link",
+			options: "Supplier",
+		},
+		{
+			fieldname: "item_code",
+			label: __("Item"),
+			fieldtype: "Link",
+			options: "Item",
+		},
+	],
+	after_datatable_render: function () {
+		const report = frappe.query_report;
+		const escape_html = (val) => frappe.utils.escape_html(val == null ? "" : String(val));
+		const show_amounts = Array.isArray(report.columns)
+			? report.columns.some(
+					(c) => c.fieldname === "grand_total" || c.fieldname === "amount"
+				)
+			: false;
 
-        {
-            "fieldname": "supplier",
-            "label": __("Supplier"),
-            "fieldtype": "Link",
-            "options": "Supplier"
-        },
-        {
-            "fieldname": "item_code",
-            "label": __("Item"),
-            "fieldtype": "Link",
-            "options": "Item"
-        }
-    ],
-    "after_datatable_render": function(datatable) {
-        let report = frappe.query_report;
-        
-        // Hide standard grid and message area if needed
-        report.$report.find('.datatable').hide();
-        report.$report.find('.report-summary').hide();
-        report.$report.find('.frappe-datatable').hide();
-        
-        let container = report.$report.find('#custom-table-container');
-        if (!container.length) {
-            report.$report.append('<div id="custom-table-container"></div>');
-            container = report.$report.find('#custom-table-container');
-        }
-        
-        // State for sorting and filtering
-        report.custom_sort = report.custom_sort || { col: 'yukleme_tarihi', order: 'desc' };
-        report.custom_filters = report.custom_filters || {};
-        
-        // CSS
-        let css = `
-        <style>
-            .modern-table-wrapper { background: white; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05); margin: 32px 8px 48px 8px; border: 1px solid #e5e7eb; overflow-x: auto; overflow-y: hidden; }
-            .modern-table { display: table; width: 100%; min-width: 1000px; font-family: 'Inter', sans-serif; border-collapse: collapse; }
-            .modern-table thead { display: table-header-group; }
-            .modern-table tbody { display: table-row-group; }
-            .modern-table tr { display: table-row; border-bottom: 1px solid #f3f4f6; transition: background-color 0.2s; }
-            .modern-table thead tr { background-color: #f9fafb; border-bottom: 1px solid #e5e7eb; }
-            .modern-table tbody tr.hover-highlight { background-color: #f9fafb; }
-            .modern-table tbody tr:last-child { border-bottom: none; }
-            
-            .modern-table th, .modern-table td { 
-                display: table-cell; 
-                vertical-align: middle; 
-                padding: 10px 16px; 
-                color: #374151; 
-                word-break: break-word;
-                text-align: left;
-            }
-            .modern-table th { font-size: 11px; font-weight: 600; color: #6b7280; text-transform: uppercase; cursor: pointer; user-select: none; position: relative; }
-            .modern-table td { font-size: 11px; }
-            
-            .modern-table th:hover { background-color: #f3f4f6; color: #374151; }
-            .modern-table th.active-sort { color: #111827; font-weight: 700; }
-            
-            .modern-badge { padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 600; background-color: #dcfce7; color: #166534; }
-            .modern-link { color: #374151; font-weight: 600; text-decoration: none !important; border-bottom: 1px solid #d1d5db; transition: all 0.2s; padding-bottom: 1px; }
-            .modern-link:hover { color: #000000; border-bottom: 1px solid #000000; text-decoration: none !important; }
-            .modern-empty { padding: 30px; text-align: center; color: #6b7280; font-size: 12px; width: 100%; display: block; }
-            .sort-icon { display: inline-block; margin-left: 5px; font-size: 10px; }
-            
-            .col-filter-row { background-color: #ffffff; border-bottom: 1px solid #e5e7eb; }
-            .col-filter-row th { padding: 6px 16px; cursor: default; }
-            .col-filter-row th:hover { background-color: transparent; }
-            .col-filter-input { width: 100%; padding: 6px 10px; font-size: 11px; border: 1px solid #d1d5db; border-radius: 4px; box-sizing: border-box; text-transform: none; color: #374151; font-weight: 400; font-family: 'Inter', sans-serif;}
-            .col-filter-input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb; }
-            
-            .numeric-filter-wrapper { display: flex; width: 100%; border: 1px solid #d1d5db; border-radius: 4px; overflow: hidden; background: white; }
-            .numeric-filter-wrapper:focus-within { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb; }
-            .numeric-operator-btn { background: #f3f4f6; border: none; border-right: 1px solid #d1d5db; padding: 0 8px; font-size: 11px; font-weight: 600; color: #4b5563; cursor: pointer; min-width: 32px; display: flex; align-items: center; justify-content: center; user-select: none; transition: background 0.2s; }
-            .numeric-operator-btn:hover { background: #e5e7eb; color: #111827; }
-            .numeric-filter-wrapper .col-filter-input { border: none !important; border-radius: 0 !important; box-shadow: none !important; }
-            
-            @media (max-width: 768px) {
-                .modern-table thead { display: none; }
-                .modern-table, .modern-table tbody { display: flex; flex-direction: column; }
-                .modern-table tr { display: flex; flex-direction: column; padding: 8px 0; margin-bottom: 8px; border-bottom: 1px solid #e5e7eb; }
-                .modern-table td { width: 100%; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid #f3f4f6; }
-                .modern-table td::before { content: attr(data-label); font-size: 10px; font-weight: 600; color: #6b7280; text-transform: uppercase; }
-                .chart-grid { grid-template-columns: 1fr !important; }
-            }
-            
-            .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; margin-left: 8px; margin-right: 8px; }
-            .chart-box { background: white; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border: 1px solid #e5e7eb; padding: 16px; }
-            #qty-chart-container .chart-legend, #amount-chart-container .chart-legend { display: none !important; }
-        </style>`;
+		// Hide standard grid and summary area
+		report.$report.find(".datatable, .report-summary, .frappe-datatable").hide();
 
-        // Dynamic columns logic
-        let columns = report.columns ? [...report.columns] : [];
-        
-        // Override user settings cache: Force currency to exist and be before grand_total
-        let cur_idx = columns.findIndex(c => c.fieldname === 'currency');
-        let cur_col = cur_idx !== -1 ? columns.splice(cur_idx, 1)[0] : { fieldname: 'currency', label: __('Currency'), fieldtype: 'Data', width: 80 };
-        cur_col.hidden = 0;
-        
-        let gt_idx = columns.findIndex(c => c.fieldname === 'grand_total');
-        if (gt_idx !== -1) {
-            columns.splice(gt_idx, 0, cur_col);
-        } else {
-            columns.push(cur_col);
-        }
-        
+		let container = report.$report.find("#kta-transit-report-container");
+		if (!container.length) {
+			report.$report.find("#custom-table-container").remove();
+			report.$report.append('<div id="kta-transit-report-container"></div>');
+			container = report.$report.find("#kta-transit-report-container");
+		}
 
-        let thead_html = '<tr>';
-        let filter_html = '<tr class="col-filter-row">';
-        
-        columns.forEach(col => {
-            let label = col.label || col.fieldname;
-            let flex_style = col.width ? `style="width: ${col.width}px;"` : `style="width: 120px;"`;
-            
-            thead_html += `<th data-sort="${col.fieldname}" ${flex_style}>${label} <span class="sort-icon"></span></th>`;
-            
-            let is_numeric = ['Float', 'Int', 'Currency'].includes(col.fieldtype);
-            let current_filter = (report.custom_filters[col.fieldname] || '').toString();
-            
-            if (is_numeric) {
-                let op = '=';
-                let val = current_filter;
-                if (current_filter.startsWith('>=')) { op = '>='; val = current_filter.substring(2).trim(); }
-                else if (current_filter.startsWith('<=')) { op = '<='; val = current_filter.substring(2).trim(); }
-                else if (current_filter.startsWith('!=')) { op = '!='; val = current_filter.substring(2).trim(); }
-                else if (current_filter.startsWith('>')) { op = '>'; val = current_filter.substring(1).trim(); }
-                else if (current_filter.startsWith('<')) { op = '<'; val = current_filter.substring(1).trim(); }
-                else if (current_filter.startsWith('=')) { op = '='; val = current_filter.substring(1).trim(); }
-                
-                filter_html += `<th ${flex_style}>
-                    <div class="numeric-filter-wrapper">
-                        <button class="numeric-operator-btn" type="button" title="${__('Toggle Operator')}">${op}</button>
-                        <input type="text" class="col-filter-input" data-col="${col.fieldname}" placeholder="${__('Search')}..." value="${val}">
-                    </div>
-                </th>`;
-            } else {
-                filter_html += `<th ${flex_style}><input type="text" class="col-filter-input" data-col="${col.fieldname}" placeholder="${__('Search')}..." value="${current_filter}"></th>`;
-            }
-        });
-        
-        thead_html += '</tr>' + filter_html + '</tr>';
+		// Persistent report state across re-renders
+		report.expanded_prs = report.expanded_prs instanceof Set ? report.expanded_prs : new Set();
+		report.custom_sort = report.custom_sort || { col: "yukleme_tarihi", order: "desc" };
+		if (!show_amounts && report.custom_sort.col === "grand_total") {
+			report.custom_sort = { col: "yukleme_tarihi", order: "desc" };
+		}
+		report.custom_state_filter = report.custom_state_filter || "";
+		report.custom_search = report.custom_search || "";
 
-        // HTML wrapper
-        let html = css + `
-        <div class="chart-grid">
-            <div id="qty-chart-container" class="chart-box"></div>
-            <div id="amount-chart-container" class="chart-box"></div>
-        </div>
-        <div class="modern-table-wrapper">
-            <table class="modern-table">
-                <thead>
-                    ${thead_html}
-                </thead>
-                <tbody id="modern-table-body">
-                </tbody>
-            </table>
-        </div>`;
-        
-        container.html(html);
-        
-        // Bind hover events for grouped rows to highlight together (using event delegation)
-        report.$report.on('mouseenter', '.pr-group-row', function() {
-            let idx = $(this).data('group-idx');
-            report.$report.find(`.pr-group-row[data-group-idx="${idx}"]`).addClass('hover-highlight');
-        }).on('mouseleave', '.pr-group-row', function() {
-            let idx = $(this).data('group-idx');
-            report.$report.find(`.pr-group-row[data-group-idx="${idx}"]`).removeClass('hover-highlight');
-        });
+		// Inject single scoped stylesheet into <head>
+		const css_text = `
+			#kta-transit-report-container {
+				--kta-card-bg: var(--card-bg, #ffffff);
+				--kta-fg: var(--fg-color, #ffffff);
+				--kta-subtle: var(--subtle-fg, #f8fafc);
+				--kta-control: var(--control-bg, #f1f5f9);
+				--kta-border: var(--border-color, #e2e8f0);
+				--kta-text: var(--text-color, #1f2937);
+				--kta-muted: var(--text-muted, #6b7280);
+				--kta-primary: var(--primary, #2490ef);
+				padding: 12px 8px 36px 8px;
+				color: var(--kta-text);
+				font-size: 13px;
+			}
 
-        let data = report.data || [];
-        
-        function render_tbody() {
-            let tbody = container.find('#modern-table-body');
-            let rows_html = '';
-            
-            // Update headers
-            container.find('th[data-sort]').removeClass('active-sort');
-            container.find('th[data-sort] .sort-icon').html('');
-            let active_th = container.find(`th[data-sort="${report.custom_sort.col}"]`);
-            if (active_th.length) {
-                active_th.addClass('active-sort');
-                active_th.find('.sort-icon').html(report.custom_sort.order === 'asc' ? '▲' : '▼');
-            }
-            
-            // Apply Filters
-            let filtered_data = data.filter(row => {
-                // Ensure we don't display Frappe's total row if it somehow got through
-                if (row.stock_entry === 'Total' || row.item_code === 'Total') return false;
-                
-                for (let col_name in report.custom_filters) {
-                    let search_term = report.custom_filters[col_name].toString().toLowerCase().trim();
-                    if (!search_term) continue;
-                    
-                    let col_def = columns.find(c => c.fieldname === col_name);
-                    let is_numeric = col_def && ['Float', 'Int', 'Currency'].includes(col_def.fieldtype);
-                    
-                    // Advanced Numeric Filtering
-                    if (is_numeric) {
-                        let num_val = parseFloat(row[col_name]) || 0;
-                        let operator = '';
-                        let target_num_str = '';
-                        
-                        if (search_term.startsWith('>=')) { operator = '>='; target_num_str = search_term.substring(2); }
-                        else if (search_term.startsWith('<=')) { operator = '<='; target_num_str = search_term.substring(2); }
-                        else if (search_term.startsWith('!=')) { operator = '!='; target_num_str = search_term.substring(2); }
-                        else if (search_term.startsWith('>')) { operator = '>'; target_num_str = search_term.substring(1); }
-                        else if (search_term.startsWith('<')) { operator = '<'; target_num_str = search_term.substring(1); }
-                        else if (search_term.startsWith('=')) { operator = '='; target_num_str = search_term.substring(1); }
-                        
-                        if (operator) {
-                            let target_num = parseFloat(target_num_str.trim());
-                            if (!isNaN(target_num)) {
-                                if (operator === '>' && !(num_val > target_num)) return false;
-                                if (operator === '<' && !(num_val < target_num)) return false;
-                                if (operator === '>=' && !(num_val >= target_num)) return false;
-                                if (operator === '<=' && !(num_val <= target_num)) return false;
-                                if (operator === '=' && !(num_val === target_num)) return false;
-                                if (operator === '!=' && !(num_val !== target_num)) return false;
-                                continue; // Passed numeric filter!
-                            }
-                        }
-                    }
-                    
-                    // Standard Text Fallback
-                    let cell_value = row[col_name];
-                    if (cell_value === null || cell_value === undefined) cell_value = '';
-                    
-                    if (col_def) {
-                        cell_value = frappe.format(cell_value, col_def, { no_icon: true }, row);
-                        cell_value = $(`<span>${cell_value}</span>`).text().toLowerCase();
-                    } else {
-                        cell_value = cell_value.toString().toLowerCase();
-                    }
-                    
-                    if (cell_value.indexOf(search_term) === -1) {
-                        return false;
-                    }
-                }
-                return true;
-            });
+			#kta-transit-report-container .chart-grid {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 16px;
+				margin-bottom: 18px;
+			}
 
-            if (filtered_data.length > 0) {
-                let prev_pr = null;
-                let pr_counts = {};
-                filtered_data.forEach(row => {
-                    pr_counts[row.purchase_receipt] = (pr_counts[row.purchase_receipt] || 0) + 1;
-                });
-                
-                let group_index = 0;
-                
-                filtered_data.forEach(row => {
-                    let is_first_of_pr = (row.purchase_receipt !== prev_pr);
-                    if (is_first_of_pr) group_index++;
-                    prev_pr = row.purchase_receipt;
-                    
-                    rows_html += `<tr data-group-idx="${group_index}" class="pr-group-row">`;
-                    
-                    columns.forEach(col => {
-                        let val = row[col.fieldname];
-                        if (col.fieldname === 'customer_group' && val === 'Undefined') {
-                            val = __('Undefined');
-                        }
-                        
-                        let formatted_val = frappe.format(val, col, { no_icon: true }, row);
-                        let flex_style = col.width ? `style="width: ${col.width}px;"` : `style="width: 120px;"`;
-                        
-                        if (col.fieldname === 'qty') {
-                            formatted_val = `<span class="modern-badge">${val || 0}</span>`;
-                            rows_html += `<td data-label="${col.label || col.fieldname}" ${flex_style}>${formatted_val}</td>`;
-                        } else if (col.fieldname === 'grand_total') {
-                            if (is_first_of_pr) {
-                                let symbol = formatted_val.replace(/[\d.,\s-]/g, '').trim();
-                                if (!symbol) symbol = row.currency || '';
-                                let raw_val = parseFloat(val) || 0;
-                                let formatted_num = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(raw_val);
-                                let final_text = formatted_val.indexOf(symbol) > formatted_val.search(/\d/) && formatted_val.search(/\d/) !== -1 ? `${formatted_num} ${symbol}` : `${symbol} ${formatted_num}`;
-                                
-                                let rowspan = pr_counts[row.purchase_receipt];
-                                let inner_line = `<div style="position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px; background-color: #475569; border-radius: 4px;"></div>`;
-                                formatted_val = `${inner_line}<span style="font-weight: 700; color: #374151; padding-left: 4px;">${final_text.trim()}</span>`;
-                                let width_css = col.width ? `width: ${col.width}px;` : `width: 120px;`;
-                                rows_html += `<td rowspan="${rowspan}" data-label="${col.label || col.fieldname}" style="${width_css} vertical-align: middle; position: relative;">${formatted_val}</td>`;
-                            }
-                        } else if (col.fieldtype === 'Currency') {
-                            let symbol = formatted_val.replace(/[\d.,\s-]/g, '').trim();
-                            if (!symbol) symbol = row.currency || '';
-                            let raw_val = parseFloat(val) || 0;
-                            let formatted_num = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(raw_val);
-                            let final_text = formatted_val.indexOf(symbol) > formatted_val.search(/\d/) && formatted_val.search(/\d/) !== -1 ? `${formatted_num} ${symbol}` : `${symbol} ${formatted_num}`;
-                            
-                            formatted_val = `<span style="font-weight: 600; color: #374151;">${final_text.trim()}</span>`;
-                            rows_html += `<td data-label="${col.label || col.fieldname}" ${flex_style}>${formatted_val}</td>`;
-                        } else if (col.fieldtype === 'Link' && val && typeof val === 'string') {
-                            formatted_val = `<a href="/app/${col.options.toLowerCase().replace(/ /g, '-')}/${val}" class="modern-link">${val}</a>`;
-                            rows_html += `<td data-label="${col.label || col.fieldname}" ${flex_style}>${formatted_val}</td>`;
-                        } else {
-                            rows_html += `<td data-label="${col.label || col.fieldname}" ${flex_style}>${formatted_val}</td>`;
-                        }
-                    });
-                    
-                    rows_html += '</tr>';
-                });
-            } else {
-                rows_html = `<tr><td colspan="${columns.length}"><div class="modern-empty">${__('No data found')}</div></td></tr>`;
-            }
-            tbody.html(rows_html);
-            render_chart(filtered_data);
-        }
+			#kta-transit-report-container .chart-grid.single-chart {
+				grid-template-columns: 1fr;
+			}
 
-        function render_chart(chart_data) {
-            let qty_container = container.find('#qty-chart-container')[0];
-            let amount_container = container.find('#amount-chart-container')[0];
-            if (!qty_container || !amount_container) return;
+			#kta-transit-report-container .chart-box {
+				background: var(--kta-card-bg);
+				border: 1px solid var(--kta-border);
+				border-radius: 10px;
+				padding: 16px;
+				box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+			}
 
-            let qty_totals = {};
-            let amount_totals = {};
-            
-            chart_data.forEach(row => {
-                if (row.purchase_receipt === 'Total') return;
-                
-                let supplier = __(row.supplier_name || 'Tanımsız Tedarikçi');
-                let qty = parseFloat(row.qty) || 0;
-                let amount = parseFloat(row.amount) || 0;
-                
-                qty_totals[supplier] = (qty_totals[supplier] || 0) + qty;
-                amount_totals[supplier] = (amount_totals[supplier] || 0) + amount;
-            });
+			#qty-chart-container .chart-legend,
+			#amount-chart-container .chart-legend {
+				display: none !important;
+			}
 
-            function short_format(num) {
-                if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
-                if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
-                return num.toString();
-            }
+			.kta-chart-legend {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: center;
+				gap: 10px 14px;
+				margin-top: -12px;
+				padding-bottom: 6px;
+			}
 
-            let colors = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#f97316', '#14b8a6'];
+			.kta-chart-legend-item {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				font-size: 12px;
+				color: var(--kta-muted);
+				font-weight: 500;
+			}
 
-            function build_donut(container_div, totals_data, title, currency_symbol = '') {
-                container_div.innerHTML = '';
-                
-                let raw_labels = Object.keys(totals_data);
-                let values = Object.values(totals_data).map(v => Number(v.toFixed(2)));
+			.kta-chart-legend-dot {
+				width: 10px;
+				height: 10px;
+				border-radius: 3px;
+				flex-shrink: 0;
+			}
 
-                if (values.length === 0 || values.every(v => v === 0)) {
-                    return;
-                }
+			.kta-chart-empty {
+				min-height: 120px;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				color: var(--kta-muted);
+				font-size: 12.5px;
+			}
 
-                new frappe.Chart(container_div, {
-                    title: title,
-                    data: { labels: raw_labels, datasets: [{ values: values }] },
-                    type: 'donut',
-                    height: 280,
-                    colors: colors,
-                    tooltipOptions: {
-                        formatTooltipX: d => (d + '').toUpperCase(),
-                        formatTooltipY: d => currency_symbol + format_number(d)
-                    }
-                });
+			.kta-transit-surface {
+				background: var(--kta-card-bg);
+				border: 1px solid var(--kta-border);
+				border-radius: 10px;
+				box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+				overflow: hidden;
+			}
 
-                let custom_legend = '<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: -20px; padding-bottom: 10px;">';
-                raw_labels.forEach((label, i) => {
-                    let color = colors[i % colors.length];
-                    let valStr = currency_symbol + short_format(Math.round(totals_data[label]));
-                    custom_legend += `
-                    <div style="display: flex; align-items: center; font-size: 12px; color: #4b5563; font-weight: 500;">
-                        <span style="display: inline-block; width: 10px; height: 10px; border-radius: 3px; background-color: ${color}; margin-right: 6px;"></span>
-                        ${label} (${valStr})
-                    </div>`;
-                });
-                custom_legend += '</div>';
-                
-                $(container_div).append(custom_legend);
-            }
+			.kta-transit-toolbar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				justify-content: space-between;
+				gap: 12px;
+				padding: 14px 16px;
+				background: var(--kta-subtle);
+				border-bottom: 1px solid var(--kta-border);
+			}
 
-            build_donut(qty_container, qty_totals, __('Tedarikçiye Göre Miktar (Adet)'));
-            build_donut(amount_container, amount_totals, __('Tedarikçiye Göre Tutar Hacmi'));
-        }
+			.kta-state-pills {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px;
+			}
 
-        // Client-side Sort Logic
-        function sort_data(col, order) {
-            let col_def = columns.find(c => c.fieldname === col);
-            let is_numeric = col_def && ['Float', 'Int', 'Currency'].includes(col_def.fieldtype);
-            let is_date = col_def && ['Date', 'Datetime'].includes(col_def.fieldtype);
-            
-            data.sort((a, b) => {
-                let valA = a[col];
-                let valB = b[col];
-                
-                // Handle null/undefined
-                if (valA === null || valA === undefined) valA = '';
-                if (valB === null || valB === undefined) valB = '';
-                
-                if (is_numeric || col === 'qty') {
-                    valA = parseFloat(valA) || 0;
-                    valB = parseFloat(valB) || 0;
-                } else if (is_date || col === 'yukleme_tarihi' || col === 'gumruge_gelis_tarihi') {
-                    valA = valA ? new Date(valA).getTime() : 0;
-                    valB = valB ? new Date(valB).getTime() : 0;
-                } else {
-                    valA = valA.toString().toLowerCase();
-                    valB = valB.toString().toLowerCase();
-                }
+			.kta-state-pill {
+				display: inline-flex;
+				align-items: center;
+				gap: 7px;
+				padding: 6px 11px;
+				border-radius: 999px;
+				border: 1px solid var(--kta-border);
+				background: var(--kta-fg);
+				color: var(--kta-text);
+				font-size: 12.5px;
+				font-weight: 500;
+				cursor: pointer;
+				transition: all 0.15s ease;
+				line-height: 1.2;
+			}
 
-                if (valA < valB) return order === 'asc' ? -1 : 1;
-                if (valA > valB) return order === 'asc' ? 1 : -1;
-                return 0;
-            });
-        }
-        
-        // Event Listeners for sorting
-        container.find('th[data-sort]').on('click', function() {
-            let col = $(this).attr('data-sort');
-            if (report.custom_sort.col === col) {
-                report.custom_sort.order = report.custom_sort.order === 'asc' ? 'desc' : 'asc';
-            } else {
-                report.custom_sort.col = col;
-                report.custom_sort.order = 'asc';
-            }
-            sort_data(report.custom_sort.col, report.custom_sort.order);
-            render_tbody();
-        });
-        
-        // Event Listeners for column filtering
-        container.find('.numeric-operator-btn').on('click', function(e) {
-            e.stopPropagation(); // prevent sorting if clicked
-            let ops = ['=', '>', '<', '>=', '<=', '!='];
-            let current = $(this).text().trim();
-            let next_idx = (ops.indexOf(current) + 1) % ops.length;
-            let next_op = ops[next_idx];
-            $(this).text(next_op);
-            
-            // Trigger input update
-            $(this).siblings('.col-filter-input').trigger('input');
-        });
+			.kta-state-pill:hover {
+				border-color: var(--kta-primary);
+				background: var(--kta-control);
+			}
 
-        container.find('.col-filter-input').on('input', function() {
-            let col = $(this).attr('data-col');
-            let val = $(this).val();
-            
-            let btn = $(this).siblings('.numeric-operator-btn');
-            if (btn.length && val.trim() !== '') {
-                val = btn.text().trim() + ' ' + val;
-            }
-            
-            report.custom_filters[col] = val;
-            render_tbody();
-        });
+			.kta-state-pill.active {
+				background: var(--kta-primary);
+				border-color: var(--kta-primary);
+				color: #ffffff;
+				font-weight: 600;
+			}
 
-        // Initialize table
-        sort_data(report.custom_sort.col, report.custom_sort.order);
-        render_tbody();
-    }
+			.kta-state-pill.active .kta-pill-count {
+				background: rgba(255, 255, 255, 0.22);
+				color: #ffffff;
+			}
+
+			.kta-pill-count {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				min-width: 20px;
+				height: 18px;
+				padding: 0 6px;
+				border-radius: 999px;
+				background: var(--kta-control);
+				color: var(--kta-muted);
+				font-size: 11px;
+				font-weight: 600;
+				font-variant-numeric: tabular-nums;
+			}
+
+			.kta-toolbar-right {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 10px;
+				margin-left: auto;
+			}
+
+			.kta-search-box {
+				position: relative;
+				display: flex;
+				align-items: center;
+				min-width: 260px;
+			}
+
+			.kta-transit-search {
+				width: 100%;
+				height: 32px;
+				padding: 6px 28px 6px 11px;
+				font-size: 12.5px;
+				color: var(--kta-text);
+				background: var(--kta-fg);
+				border: 1px solid var(--kta-border);
+				border-radius: 6px;
+				outline: none;
+				transition: border-color 0.15s ease, box-shadow 0.15s ease;
+			}
+
+			.kta-transit-search:focus {
+				border-color: var(--kta-primary);
+				box-shadow: 0 0 0 2px rgba(36, 144, 239, 0.18);
+			}
+
+			.kta-search-clear {
+				position: absolute;
+				right: 6px;
+				width: 20px;
+				height: 20px;
+				border: none;
+				background: transparent;
+				color: var(--kta-muted);
+				font-size: 15px;
+				line-height: 1;
+				cursor: pointer;
+				display: none;
+				align-items: center;
+				justify-content: center;
+				border-radius: 4px;
+			}
+
+			.kta-search-clear.visible {
+				display: inline-flex;
+			}
+
+			.kta-search-clear:hover {
+				background: var(--kta-control);
+				color: var(--kta-text);
+			}
+
+			.kta-expand-all-btn {
+				height: 32px;
+				padding: 0 12px;
+				font-size: 12.5px;
+				font-weight: 500;
+				color: var(--kta-text);
+				background: var(--kta-fg);
+				border: 1px solid var(--kta-border);
+				border-radius: 6px;
+				cursor: pointer;
+				transition: background-color 0.15s ease, border-color 0.15s ease;
+				white-space: nowrap;
+			}
+
+			.kta-expand-all-btn:hover {
+				background: var(--kta-control);
+				border-color: var(--kta-primary);
+			}
+
+			.kta-table-scroll {
+				width: 100%;
+				overflow-x: auto;
+			}
+
+			.kta-master-table {
+				width: 100%;
+				min-width: 1020px;
+				border-collapse: collapse;
+				font-size: 12.5px;
+			}
+
+			.kta-master-table thead th {
+				padding: 10px 14px;
+				text-align: left;
+				font-size: 11.5px;
+				font-weight: 600;
+				color: var(--kta-muted);
+				background: var(--kta-subtle);
+				border-bottom: 1px solid var(--kta-border);
+				cursor: pointer;
+				user-select: none;
+				white-space: nowrap;
+				transition: background-color 0.15s ease, color 0.15s ease;
+			}
+
+			.kta-master-table thead th:hover {
+				background: var(--kta-control);
+				color: var(--kta-text);
+			}
+
+			.kta-master-table thead th.active-sort {
+				color: var(--kta-text);
+				font-weight: 700;
+			}
+
+			.kta-master-table thead th.text-right,
+			.kta-master-table tbody td.text-right {
+				text-align: right;
+			}
+
+			.kta-sort-icon {
+				display: inline-block;
+				margin-left: 4px;
+				font-size: 10px;
+				opacity: 0.85;
+			}
+
+			.kta-master-row {
+				border-bottom: 1px solid var(--kta-border);
+				cursor: pointer;
+				transition: background-color 0.15s ease;
+			}
+
+			.kta-master-row:hover {
+				background: var(--kta-subtle);
+			}
+
+			.kta-master-row.is-expanded {
+				background: var(--kta-subtle);
+				border-bottom-color: transparent;
+			}
+
+			.kta-master-row td {
+				padding: 11px 14px;
+				vertical-align: middle;
+				color: var(--kta-text);
+			}
+
+			.kta-num-cell,
+			.kta-date-cell {
+				font-variant-numeric: tabular-nums;
+				white-space: nowrap;
+			}
+
+			.kta-pr-cell {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				white-space: nowrap;
+			}
+
+			.kta-chevron {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 18px;
+				height: 18px;
+				color: var(--kta-muted);
+				transition: transform 0.18s ease, color 0.15s ease;
+				flex-shrink: 0;
+			}
+
+			.kta-master-row.is-expanded .kta-chevron {
+				transform: rotate(90deg);
+				color: var(--kta-primary);
+			}
+
+			.kta-link {
+				color: var(--kta-text);
+				font-weight: 600;
+				text-decoration: none;
+				border-bottom: 1px dashed var(--kta-border);
+				transition: color 0.15s ease, border-color 0.15s ease;
+			}
+
+			.kta-link:hover {
+				color: var(--kta-primary);
+				border-bottom-color: var(--kta-primary);
+				text-decoration: none;
+			}
+
+			.kta-supplier-link {
+				display: inline-block;
+				max-width: 240px;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				vertical-align: middle;
+				font-weight: 500;
+			}
+
+			.kta-item-count-badge {
+				display: inline-flex;
+				align-items: center;
+				padding: 2px 7px;
+				border-radius: 999px;
+				font-size: 11px;
+				font-weight: 600;
+				background: var(--kta-control);
+				color: var(--kta-muted);
+				font-variant-numeric: tabular-nums;
+			}
+
+			.kta-dot {
+				width: 6px;
+				height: 6px;
+				border-radius: 50%;
+				display: inline-block;
+				flex-shrink: 0;
+			}
+
+			.kta-dot-all { background: var(--kta-muted); }
+			.kta-dot-yolda { background: #2563eb; }
+			.kta-dot-antrepoda { background: #d97706; }
+			.kta-dot-gumruklemede { background: #4f46e5; }
+			.kta-dot-uyusmazlik { background: #dc2626; }
+
+			.kta-status-badge {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				padding: 3px 9px;
+				border-radius: 999px;
+				font-size: 11.5px;
+				font-weight: 600;
+				white-space: nowrap;
+				border: 1px solid transparent;
+			}
+
+			.kta-tone-yolda {
+				background: rgba(37, 99, 235, 0.12);
+				color: #1d4ed8;
+				border-color: rgba(37, 99, 235, 0.25);
+			}
+
+			.kta-tone-antrepoda {
+				background: rgba(217, 119, 6, 0.12);
+				color: #b45309;
+				border-color: rgba(217, 119, 6, 0.28);
+			}
+
+			.kta-tone-gumruklemede {
+				background: rgba(79, 70, 229, 0.12);
+				color: #4338ca;
+				border-color: rgba(79, 70, 229, 0.25);
+			}
+
+			.kta-tone-uyusmazlik {
+				background: rgba(220, 38, 38, 0.12);
+				color: #b91c1c;
+				border-color: rgba(220, 38, 38, 0.28);
+			}
+
+			.kta-tone-default {
+				background: var(--kta-control);
+				color: var(--kta-muted);
+				border-color: var(--kta-border);
+			}
+
+			.kta-muted-dash {
+				color: var(--kta-muted);
+				opacity: 0.7;
+			}
+
+			.kta-date-overdue {
+				color: #dc2626;
+				font-weight: 600;
+				background: rgba(220, 38, 38, 0.1);
+				padding: 2px 6px;
+				border-radius: 5px;
+				display: inline-block;
+			}
+
+			.kta-grand-total {
+				font-weight: 700;
+				font-variant-numeric: tabular-nums;
+				white-space: nowrap;
+			}
+
+			.kta-detail-row td {
+				padding: 0 14px 14px 14px;
+				background: var(--kta-subtle);
+				border-bottom: 1px solid var(--kta-border);
+			}
+
+			.kta-detail-card {
+				background: var(--kta-card-bg);
+				border: 1px solid var(--kta-border);
+				border-left-width: 4px;
+				border-radius: 8px;
+				padding: 12px 14px;
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+			}
+
+			.kta-detail-card[data-state-tone="yolda"] { border-left-color: #2563eb; }
+			.kta-detail-card[data-state-tone="antrepoda"] { border-left-color: #d97706; }
+			.kta-detail-card[data-state-tone="gumruklemede"] { border-left-color: #4f46e5; }
+			.kta-detail-card[data-state-tone="uyusmazlik"] { border-left-color: #dc2626; }
+
+			.kta-dispute-banner {
+				background: rgba(220, 38, 38, 0.08);
+				border: 1px solid rgba(220, 38, 38, 0.28);
+				border-radius: 6px;
+				padding: 9px 12px;
+				color: var(--kta-text);
+				font-size: 12.5px;
+				line-height: 1.45;
+			}
+
+			.kta-dispute-title {
+				font-weight: 700;
+				color: #dc2626;
+				margin-right: 6px;
+			}
+
+			.kta-dispute-desc {
+				margin-top: 3px;
+				color: var(--kta-muted);
+			}
+
+			.kta-meta-strip {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px;
+			}
+
+			.kta-meta-chip {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				padding: 4px 10px;
+				border-radius: 6px;
+				background: var(--kta-subtle);
+				border: 1px solid var(--kta-border);
+				font-size: 12px;
+			}
+
+			.kta-meta-label {
+				color: var(--kta-muted);
+				font-weight: 500;
+			}
+
+			.kta-meta-value {
+				color: var(--kta-text);
+				font-weight: 600;
+			}
+
+			.kta-items-table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 12.5px;
+			}
+
+			.kta-items-table th {
+				padding: 7px 10px;
+				text-align: left;
+				font-size: 11px;
+				font-weight: 600;
+				color: var(--kta-muted);
+				background: var(--kta-subtle);
+				border-bottom: 1px solid var(--kta-border);
+			}
+
+			.kta-items-table th.text-right,
+			.kta-items-table td.text-right {
+				text-align: right;
+			}
+
+			.kta-items-table td {
+				padding: 7px 10px;
+				border-bottom: 1px solid var(--kta-border);
+				color: var(--kta-text);
+				vertical-align: middle;
+			}
+
+			.kta-items-table tbody tr:last-child td {
+				border-bottom: none;
+			}
+
+			.kta-items-table tbody tr.kta-item-match {
+				background: rgba(36, 144, 239, 0.11);
+			}
+
+			.kta-uom-badge {
+				display: inline-block;
+				margin-left: 5px;
+				padding: 1px 6px;
+				border-radius: 4px;
+				font-size: 11px;
+				font-weight: 500;
+				background: var(--kta-control);
+				color: var(--kta-muted);
+			}
+
+			.kta-empty-state {
+				padding: 36px 16px;
+				text-align: center;
+				color: var(--kta-muted);
+				font-size: 13px;
+			}
+
+			@media (max-width: 768px) {
+				#kta-transit-report-container .chart-grid {
+					grid-template-columns: 1fr;
+				}
+
+				.kta-transit-toolbar {
+					flex-direction: column;
+					align-items: stretch;
+				}
+
+				.kta-toolbar-right {
+					margin-left: 0;
+					width: 100%;
+				}
+
+				.kta-search-box {
+					flex: 1 1 auto;
+					min-width: 0;
+				}
+			}
+		`;
+
+		let $style = $("#kta-transit-report-styles");
+		if (!$style.length) {
+			$style = $('<style id="kta-transit-report-styles"></style>').appendTo("head");
+		}
+		$style.text(css_text);
+
+		// Helper utilities
+		const STATE_META = {
+			Yolda: {
+				tone: "yolda",
+				dotClass: "kta-dot-yolda",
+				badgeClass: "kta-tone-yolda",
+				label: () => __("Yolda"),
+			},
+			Antrepoda: {
+				tone: "antrepoda",
+				dotClass: "kta-dot-antrepoda",
+				badgeClass: "kta-tone-antrepoda",
+				label: () => __("Antrepoda"),
+			},
+			Gümrüklemede: {
+				tone: "gumruklemede",
+				dotClass: "kta-dot-gumruklemede",
+				badgeClass: "kta-tone-gumruklemede",
+				label: () => __("Gümrüklemede"),
+			},
+			"Mal Kabul Uyuşmazlığı": {
+				tone: "uyusmazlik",
+				dotClass: "kta-dot-uyusmazlik",
+				badgeClass: "kta-tone-uyusmazlik",
+				label: () => __("Mal Kabul Uyuşmazlığı"),
+			},
+		};
+
+		const CANONICAL_STATES = [
+			"Yolda",
+			"Antrepoda",
+			"Gümrüklemede",
+			"Mal Kabul Uyuşmazlığı",
+		];
+
+		function get_state_meta(raw_state) {
+			return (
+				STATE_META[raw_state] || {
+					tone: "default",
+					dotClass: "kta-dot-all",
+					badgeClass: "kta-tone-default",
+					label: () => raw_state || "—",
+				}
+			);
+		}
+
+		function format_date_cell(val) {
+			if (!val) {
+				return '<span class="kta-muted-dash">—</span>';
+			}
+			const formatted =
+				frappe.datetime && typeof frappe.datetime.str_to_user === "function"
+					? frappe.datetime.str_to_user(val)
+					: val;
+			return escape_html(formatted);
+		}
+
+		function format_qty_val(val) {
+			const num = parseFloat(val) || 0;
+			return escape_html(
+				new Intl.NumberFormat("tr-TR", {
+					minimumFractionDigits: 0,
+					maximumFractionDigits: 4,
+				}).format(num)
+			);
+		}
+
+		function format_currency_val(val, currency) {
+			const num = parseFloat(val) || 0;
+			const formatted_num = new Intl.NumberFormat("tr-TR", {
+				minimumFractionDigits: 2,
+				maximumFractionDigits: 4,
+			}).format(num);
+
+			let sym = currency || "";
+			if (typeof frappe.format === "function") {
+				const raw_html = frappe.format(
+					num,
+					{ fieldtype: "Currency", options: "currency" },
+					{ no_icon: true },
+					{ currency: currency }
+				);
+				const plain = $("<span>").html(raw_html).text();
+				const extracted = plain.replace(/[\d.,\s-]/g, "").trim();
+				if (extracted) {
+					sym = extracted;
+				}
+			}
+			return escape_html(sym ? `${formatted_num} ${sym}` : formatted_num);
+		}
+
+		function get_top_item_filter() {
+			if (typeof report.get_filter_value === "function") {
+				return (report.get_filter_value("item_code") || "").toString().trim();
+			}
+			return "";
+		}
+
+		// Group flat item rows into Purchase Receipt master groups
+		const raw_rows = Array.isArray(report.data) ? report.data : [];
+		const group_map = new Map();
+
+		raw_rows.forEach((row) => {
+			if (
+				!row ||
+				!row.purchase_receipt ||
+				row.purchase_receipt === "Total" ||
+				row.item_code === "Total" ||
+				row.stock_entry === "Total"
+			) {
+				return;
+			}
+
+			let group = group_map.get(row.purchase_receipt);
+			if (!group) {
+				group = {
+					purchase_receipt: row.purchase_receipt,
+					workflow_state: row.workflow_state || "",
+					workflow_state_raw: row.workflow_state_raw || row.workflow_state || "",
+					supplier: row.supplier || "",
+					supplier_name: row.supplier_name || "",
+					yukleme_tarihi: row.yukleme_tarihi || "",
+					tahmini_varis_tarihi: row.tahmini_varis_tarihi || "",
+					gumruge_gelis_tarihi: row.gumruge_gelis_tarihi || "",
+					custom_gumruk_islem_baslama_tarihi:
+						row.custom_gumruk_islem_baslama_tarihi || "",
+					grand_total: parseFloat(row.grand_total) || 0,
+					currency: row.currency || "",
+					custom_uyusmazlik_nedeni: row.custom_uyusmazlik_nedeni || "",
+					custom_uyusmazlik_aciklamasi: row.custom_uyusmazlik_aciklamasi || "",
+					antrepo_beyanname_no: row.antrepo_beyanname_no || "",
+					gumruk_beyannamesi_no: row.gumruk_beyannamesi_no || "",
+					custom_gumruk_mudurlugu: row.custom_gumruk_mudurlugu || "",
+					konsimento_no: row.konsimento_no || "",
+					arac_no: row.arac_no || "",
+					items: [],
+					item_count: 0,
+				};
+				group_map.set(row.purchase_receipt, group);
+			}
+
+			group.items.push({
+				item_code: row.item_code || "",
+				item_name: row.item_name || "",
+				qty: parseFloat(row.qty) || 0,
+				uom: row.uom || "",
+				rate: parseFloat(row.rate) || 0,
+				amount: parseFloat(row.amount) || 0,
+				currency: row.currency || group.currency,
+				supplier_name: row.supplier_name || group.supplier_name,
+				purchase_receipt: row.purchase_receipt,
+			});
+			group.item_count = group.items.length;
+		});
+
+		const all_groups = Array.from(group_map.values());
+
+		function group_matches_search(group, term) {
+			if (!term) return true;
+			const pr_fields = [
+				group.purchase_receipt,
+				group.supplier,
+				group.supplier_name,
+				group.antrepo_beyanname_no,
+				group.gumruk_beyannamesi_no,
+				group.konsimento_no,
+				group.arac_no,
+			];
+			const pr_match = pr_fields.some(
+				(val) => val && val.toString().toLowerCase().includes(term)
+			);
+			if (pr_match) return true;
+
+			return group.items.some(
+				(item) =>
+					(item.item_code && item.item_code.toLowerCase().includes(term)) ||
+					(item.item_name && item.item_name.toLowerCase().includes(term))
+			);
+		}
+
+		function item_matches_criteria(item, search_term, top_item_filter) {
+			if (
+				top_item_filter &&
+				(item.item_code || "").toLowerCase() === top_item_filter.toLowerCase()
+			) {
+				return true;
+			}
+			if (search_term) {
+				return (
+					(item.item_code || "").toLowerCase().includes(search_term) ||
+					(item.item_name || "").toLowerCase().includes(search_term)
+				);
+			}
+			return false;
+		}
+
+		function apply_auto_expand(groups) {
+			const search_term = (report.custom_search || "").toString().trim().toLowerCase();
+			const top_item_filter = get_top_item_filter();
+			if (!search_term && !top_item_filter) return;
+
+			groups.forEach((group) => {
+				const has_item_match = group.items.some((item) =>
+					item_matches_criteria(item, search_term, top_item_filter)
+				);
+				if (has_item_match) {
+					report.expanded_prs.add(group.purchase_receipt);
+				}
+			});
+		}
+
+		const DATE_SORT_COLS = new Set([
+			"yukleme_tarihi",
+			"tahmini_varis_tarihi",
+			"gumruge_gelis_tarihi",
+			"custom_gumruk_islem_baslama_tarihi",
+		]);
+
+		function sort_groups(groups, col, order) {
+			const dir = order === "asc" ? 1 : -1;
+			return [...groups].sort((a, b) => {
+				if (col === "grand_total") {
+					const numA = parseFloat(a.grand_total) || 0;
+					const numB = parseFloat(b.grand_total) || 0;
+					return (numA - numB) * dir;
+				}
+				if (DATE_SORT_COLS.has(col)) {
+					const tsA = a[col] ? new Date(a[col]).getTime() : 0;
+					const tsB = b[col] ? new Date(b[col]).getTime() : 0;
+					return (tsA - tsB) * dir;
+				}
+				let strA = "";
+				let strB = "";
+				if (col === "supplier") {
+					strA = (a.supplier_name || a.supplier || "").toLowerCase();
+					strB = (b.supplier_name || b.supplier || "").toLowerCase();
+				} else if (col === "workflow_state") {
+					strA = (a.workflow_state || a.workflow_state_raw || "").toLowerCase();
+					strB = (b.workflow_state || b.workflow_state_raw || "").toLowerCase();
+				} else {
+					strA = (a[col] || "").toString().toLowerCase();
+					strB = (b[col] || "").toString().toLowerCase();
+				}
+				if (strA < strB) return -1 * dir;
+				if (strA > strB) return 1 * dir;
+				return 0;
+			});
+		}
+
+		// Render skeleton shell once per after_datatable_render
+		const TABLE_COLUMNS = [
+			{ fieldname: "purchase_receipt", label: __("İrsaliye"), align: "left" },
+			{ fieldname: "workflow_state", label: __("Durum"), align: "left" },
+			{ fieldname: "supplier", label: __("Tedarikçi"), align: "left" },
+			{ fieldname: "yukleme_tarihi", label: __("Yükleme"), align: "left" },
+			{ fieldname: "tahmini_varis_tarihi", label: __("Tahmini Varış"), align: "left" },
+			{ fieldname: "gumruge_gelis_tarihi", label: __("Gümrüğe Geliş"), align: "left" },
+			{
+				fieldname: "custom_gumruk_islem_baslama_tarihi",
+				label: __("Gümrükleme Başlangıç"),
+				align: "left",
+			},
+		];
+		if (show_amounts) {
+			TABLE_COLUMNS.push({
+				fieldname: "grand_total",
+				label: __("Genel Toplam"),
+				align: "right",
+			});
+		}
+		const col_count = TABLE_COLUMNS.length;
+
+		const thead_cells = TABLE_COLUMNS.map((c) => {
+			const cls = c.align === "right" ? ' class="text-right"' : "";
+			return `<th data-sort="${escape_html(c.fieldname)}"${cls}>${escape_html(c.label)}<span class="kta-sort-icon"></span></th>`;
+		}).join("");
+
+		const charts_html = show_amounts
+			? `<div class="chart-grid">
+				<div id="qty-chart-container" class="chart-box"></div>
+				<div id="amount-chart-container" class="chart-box"></div>
+			</div>`
+			: `<div class="chart-grid single-chart">
+				<div id="qty-chart-container" class="chart-box"></div>
+			</div>`;
+
+		container.html(`
+			${charts_html}
+			<div class="kta-transit-surface">
+				<div class="kta-transit-toolbar">
+					<div class="kta-state-pills" id="kta-state-pills"></div>
+					<div class="kta-toolbar-right">
+						<div class="kta-search-box">
+							<input
+								type="text"
+								class="kta-transit-search"
+								id="kta-transit-search"
+								placeholder="${escape_html(__("İrsaliye, tedarikçi veya ürün ara..."))}"
+								value="${escape_html(report.custom_search)}"
+							/>
+							<button
+								type="button"
+								class="kta-search-clear${report.custom_search ? " visible" : ""}"
+								id="kta-search-clear"
+								title="${escape_html(__("Temizle"))}"
+								aria-label="${escape_html(__("Temizle"))}"
+							>×</button>
+						</div>
+						<button type="button" class="kta-expand-all-btn" id="kta-expand-all-btn"></button>
+					</div>
+				</div>
+				<div class="kta-table-scroll">
+					<table class="kta-master-table">
+						<thead>
+							<tr>${thead_cells}</tr>
+						</thead>
+						<tbody id="kta-master-tbody"></tbody>
+					</table>
+				</div>
+			</div>
+		`);
+
+		function render_charts(visible_groups) {
+			const qty_container = container.find("#qty-chart-container")[0];
+			if (!qty_container) return;
+			const amount_container = show_amounts
+				? container.find("#amount-chart-container")[0]
+				: null;
+
+			const qty_totals = {};
+			const amount_totals = {};
+
+			visible_groups.forEach((group) => {
+				group.items.forEach((item) => {
+					const supplier_label =
+						item.supplier_name ||
+						group.supplier_name ||
+						group.supplier ||
+						__("Tanımsız Tedarikçi");
+					const qty = parseFloat(item.qty) || 0;
+					qty_totals[supplier_label] = (qty_totals[supplier_label] || 0) + qty;
+					if (show_amounts && amount_container) {
+						const amount = parseFloat(item.amount) || 0;
+						amount_totals[supplier_label] =
+							(amount_totals[supplier_label] || 0) + amount;
+					}
+				});
+			});
+
+			function short_format(num) {
+				if (num >= 1000000) return (num / 1000000).toFixed(1) + "M";
+				if (num >= 1000) return (num / 1000).toFixed(1) + "K";
+				return num.toString();
+			}
+
+			const colors = [
+				"#2563eb",
+				"#10b981",
+				"#f59e0b",
+				"#ef4444",
+				"#8b5cf6",
+				"#ec4899",
+				"#f97316",
+				"#14b8a6",
+			];
+
+			function build_donut(container_div, totals_data, title) {
+				container_div.innerHTML = "";
+				const raw_labels = Object.keys(totals_data);
+				const values = Object.values(totals_data).map((v) => Number(v.toFixed(2)));
+
+				if (values.length === 0 || values.every((v) => v === 0)) {
+					container_div.innerHTML = `<div class="kta-chart-empty">${escape_html(__("Gösterilecek veri yok"))}</div>`;
+					return;
+				}
+
+				new frappe.Chart(container_div, {
+					title: title,
+					data: { labels: raw_labels, datasets: [{ values: values }] },
+					type: "donut",
+					height: 260,
+					colors: colors,
+					tooltipOptions: {
+						formatTooltipX: (d) => (d + "").toUpperCase(),
+						formatTooltipY: (d) =>
+							typeof format_number === "function" ? format_number(d) : d,
+					},
+				});
+
+				let legend_html = '<div class="kta-chart-legend">';
+				raw_labels.forEach((label, idx) => {
+					const color = colors[idx % colors.length];
+					const val_str = short_format(Math.round(totals_data[label]));
+					legend_html += `
+						<div class="kta-chart-legend-item">
+							<span class="kta-chart-legend-dot" style="background-color: ${color};"></span>
+							<span>${escape_html(label)} (${escape_html(val_str)})</span>
+						</div>`;
+				});
+				legend_html += "</div>";
+				$(container_div).append(legend_html);
+			}
+
+			build_donut(qty_container, qty_totals, __("Tedarikçiye Göre Miktar (Adet)"));
+			if (show_amounts && amount_container) {
+				build_donut(amount_container, amount_totals, __("Tedarikçiye Göre Tutar Hacmi"));
+			}
+		}
+
+		function render_pills(search_filtered_groups) {
+			const counts = { "": search_filtered_groups.length };
+			CANONICAL_STATES.forEach((st) => {
+				counts[st] = 0;
+			});
+			search_filtered_groups.forEach((g) => {
+				if (Object.prototype.hasOwnProperty.call(counts, g.workflow_state_raw)) {
+					counts[g.workflow_state_raw] += 1;
+				}
+			});
+
+			let pills_html = `
+				<button type="button" class="kta-state-pill${report.custom_state_filter === "" ? " active" : ""}" data-state="">
+					<span class="kta-dot kta-dot-all"></span>
+					<span>${escape_html(__("Tümü"))}</span>
+					<span class="kta-pill-count">${counts[""]}</span>
+				</button>`;
+
+			CANONICAL_STATES.forEach((state_key) => {
+				const meta = get_state_meta(state_key);
+				const is_active = report.custom_state_filter === state_key;
+				pills_html += `
+					<button type="button" class="kta-state-pill${is_active ? " active" : ""}" data-state="${escape_html(state_key)}">
+						<span class="kta-dot ${meta.dotClass}"></span>
+						<span>${escape_html(meta.label())}</span>
+						<span class="kta-pill-count">${counts[state_key]}</span>
+					</button>`;
+			});
+
+			container.find("#kta-state-pills").html(pills_html);
+		}
+
+		function build_detail_card_html(group, search_term, top_item_filter) {
+			const meta = get_state_meta(group.workflow_state_raw);
+
+			// a) Dispute warning banner
+			let dispute_html = "";
+			if (group.workflow_state_raw === "Mal Kabul Uyuşmazlığı") {
+				const reason = group.custom_uyusmazlik_nedeni
+					? escape_html(group.custom_uyusmazlik_nedeni)
+					: '<span class="kta-muted-dash">—</span>';
+				const desc_html = group.custom_uyusmazlik_aciklamasi
+					? `<div class="kta-dispute-desc">${escape_html(group.custom_uyusmazlik_aciklamasi)}</div>`
+					: "";
+				dispute_html = `
+					<div class="kta-dispute-banner">
+						<div>
+							<span class="kta-dispute-title">${escape_html(__("Uyuşmazlık Nedeni"))}:</span>
+							<span>${reason}</span>
+						</div>
+						${desc_html}
+					</div>`;
+			}
+
+			// b) Logistics / customs meta strip
+			const meta_items = [
+				{
+					val: group.antrepo_beyanname_no,
+					label: __("Antrepo Beyanname No"),
+					route: "kta-antrepo-beyanname-no",
+				},
+				{
+					val: group.gumruk_beyannamesi_no,
+					label: __("Gümrük Beyanname No"),
+					route: "kta-gumruk-beyanname-no",
+				},
+				{
+					val: group.custom_gumruk_mudurlugu,
+					label: __("Gümrük Müdürlüğü"),
+					route: "tr-gumruk-idareleri",
+				},
+				{
+					val: group.konsimento_no,
+					label: __("Konşimento No"),
+					route: null,
+				},
+				{
+					val: group.arac_no,
+					label: __("Araç No"),
+					route: null,
+				},
+			].filter((m) => m.val);
+
+			let meta_strip_html = "";
+			if (meta_items.length > 0) {
+				const chips = meta_items
+					.map((m) => {
+						const val_html = m.route
+							? `<a href="/app/${m.route}/${encodeURIComponent(m.val)}" class="kta-link">${escape_html(m.val)}</a>`
+							: `<span class="kta-meta-value">${escape_html(m.val)}</span>`;
+						return `
+							<div class="kta-meta-chip">
+								<span class="kta-meta-label">${escape_html(m.label)}:</span>
+								${val_html}
+							</div>`;
+					})
+					.join("");
+				meta_strip_html = `<div class="kta-meta-strip">${chips}</div>`;
+			}
+
+			// c) Child items table
+			const item_rows_html = group.items
+				.map((item, idx) => {
+					const is_match = item_matches_criteria(item, search_term, top_item_filter);
+					const row_cls = is_match ? ' class="kta-item-match"' : "";
+					const item_code_link = item.item_code
+						? `<a href="/app/item/${encodeURIComponent(item.item_code)}" class="kta-link">${escape_html(item.item_code)}</a>`
+						: '<span class="kta-muted-dash">—</span>';
+					const uom_html = item.uom
+						? `<span class="kta-uom-badge">${escape_html(item.uom)}</span>`
+						: "";
+					const row_currency = item.currency || group.currency;
+					const price_cells_html = show_amounts
+						? `<td class="text-right kta-num-cell">${format_currency_val(item.rate, row_currency)}</td>
+							<td class="text-right kta-num-cell"><strong>${format_currency_val(item.amount, row_currency)}</strong></td>`
+						: "";
+					return `
+						<tr${row_cls}>
+							<td class="kta-num-cell">${idx + 1}</td>
+							<td>${item_code_link}</td>
+							<td>${item.item_name ? escape_html(item.item_name) : '<span class="kta-muted-dash">—</span>'}</td>
+							<td class="text-right kta-num-cell">${format_qty_val(item.qty)}${uom_html}</td>
+							${price_cells_html}
+						</tr>`;
+				})
+				.join("");
+
+			const price_headers_html = show_amounts
+				? `<th class="text-right">${escape_html(__("Birim Fiyat"))}</th>
+								<th class="text-right">${escape_html(__("Tutar"))}</th>`
+				: "";
+
+			return `
+				<div class="kta-detail-card" data-state-tone="${escape_html(meta.tone)}">
+					${dispute_html}
+					${meta_strip_html}
+					<table class="kta-items-table">
+						<thead>
+							<tr>
+								<th>#</th>
+								<th>${escape_html(__("Ürün Kodu"))}</th>
+								<th>${escape_html(__("Ürün Adı"))}</th>
+								<th class="text-right">${escape_html(__("Miktar"))}</th>
+								${price_headers_html}
+							</tr>
+						</thead>
+						<tbody>${item_rows_html}</tbody>
+					</table>
+				</div>`;
+		}
+
+		function get_visible_groups() {
+			const search_term = (report.custom_search || "").toString().trim().toLowerCase();
+			const search_filtered = all_groups.filter((g) => group_matches_search(g, search_term));
+			const state_filtered = report.custom_state_filter
+				? search_filtered.filter((g) => g.workflow_state_raw === report.custom_state_filter)
+				: search_filtered;
+			const sorted = sort_groups(
+				state_filtered,
+				report.custom_sort.col,
+				report.custom_sort.order
+			);
+			return { search_filtered, visible_groups: sorted, search_term };
+		}
+
+		function render_all() {
+			const { search_filtered, visible_groups, search_term } = get_visible_groups();
+			const top_item_filter = get_top_item_filter();
+			const today =
+				frappe.datetime && typeof frappe.datetime.get_today === "function"
+					? frappe.datetime.get_today()
+					: "";
+
+			render_pills(search_filtered);
+
+			// Update expand/collapse all button label
+			const all_visible_expanded =
+				visible_groups.length > 0 &&
+				visible_groups.every((g) => report.expanded_prs.has(g.purchase_receipt));
+			container
+				.find("#kta-expand-all-btn")
+				.text(all_visible_expanded ? __("Tümünü Kapat") : __("Tümünü Aç"))
+				.prop("disabled", visible_groups.length === 0);
+
+			// Update sort indicators
+			container.find(".kta-master-table thead th[data-sort]").each(function () {
+				const $th = $(this);
+				const col = $th.attr("data-sort");
+				if (col === report.custom_sort.col) {
+					$th.addClass("active-sort");
+					$th.find(".kta-sort-icon").text(report.custom_sort.order === "asc" ? "▲" : "▼");
+				} else {
+					$th.removeClass("active-sort");
+					$th.find(".kta-sort-icon").text("");
+				}
+			});
+
+			const $tbody = container.find("#kta-master-tbody");
+			if (visible_groups.length === 0) {
+				$tbody.html(
+					`<tr><td colspan="${col_count}"><div class="kta-empty-state">${escape_html(__("Gösterilecek kayıt bulunamadı"))}</div></td></tr>`
+				);
+				render_charts([]);
+				return;
+			}
+
+			const chevron_svg = `
+				<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+					<path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+				</svg>`;
+
+			let tbody_html = "";
+			visible_groups.forEach((group) => {
+				const is_expanded = report.expanded_prs.has(group.purchase_receipt);
+				const state_meta = get_state_meta(group.workflow_state_raw);
+				const display_state = group.workflow_state || state_meta.label();
+				const supplier_display = group.supplier_name || group.supplier || "—";
+				const supplier_html = group.supplier
+					? `<a href="/app/supplier/${encodeURIComponent(group.supplier)}" class="kta-link kta-supplier-link" title="${escape_html(supplier_display)}">${escape_html(supplier_display)}</a>`
+					: `<span class="kta-muted-dash">—</span>`;
+
+				const is_eta_overdue = Boolean(
+					group.workflow_state_raw === "Yolda" &&
+						group.tahmini_varis_tarihi &&
+						today &&
+						String(group.tahmini_varis_tarihi).slice(0, 10) < today
+				);
+				const eta_inner = format_date_cell(group.tahmini_varis_tarihi);
+				const eta_html = is_eta_overdue
+					? `<span class="kta-date-overdue" title="${escape_html(__("Tahmini varış tarihi geçti"))}">${eta_inner}</span>`
+					: eta_inner;
+
+				const grand_total_cell_html = show_amounts
+					? `<td class="text-right kta-grand-total">${format_currency_val(group.grand_total, group.currency)}</td>`
+					: "";
+
+				tbody_html += `
+					<tr class="kta-master-row${is_expanded ? " is-expanded" : ""}" data-pr="${escape_html(group.purchase_receipt)}">
+						<td>
+							<div class="kta-pr-cell">
+								<span class="kta-chevron">${chevron_svg}</span>
+								<a href="/app/purchase-receipt/${encodeURIComponent(group.purchase_receipt)}" class="kta-link">${escape_html(group.purchase_receipt)}</a>
+								<span class="kta-item-count-badge">${group.item_count} ${escape_html(__("kalem"))}</span>
+							</div>
+						</td>
+						<td>
+							<span class="kta-status-badge ${state_meta.badgeClass}">
+								<span class="kta-dot ${state_meta.dotClass}"></span>
+								<span>${escape_html(display_state)}</span>
+							</span>
+						</td>
+						<td>${supplier_html}</td>
+						<td class="kta-date-cell">${format_date_cell(group.yukleme_tarihi)}</td>
+						<td class="kta-date-cell">${eta_html}</td>
+						<td class="kta-date-cell">${format_date_cell(group.gumruge_gelis_tarihi)}</td>
+						<td class="kta-date-cell">${format_date_cell(group.custom_gumruk_islem_baslama_tarihi)}</td>
+						${grand_total_cell_html}
+					</tr>`;
+
+				if (is_expanded) {
+					tbody_html += `
+						<tr class="kta-detail-row" data-detail-for="${escape_html(group.purchase_receipt)}">
+							<td colspan="${col_count}">${build_detail_card_html(group, search_term, top_item_filter)}</td>
+						</tr>`;
+				}
+			});
+
+			$tbody.html(tbody_html);
+			render_charts(visible_groups);
+		}
+
+		// Clear previous namespaced listeners on container and bind cleanly
+		container.off(".ktaTransit");
+
+		container.on("click.ktaTransit", ".kta-state-pill", function () {
+			report.custom_state_filter = $(this).attr("data-state") || "";
+			render_all();
+		});
+
+		container.on("input.ktaTransit", "#kta-transit-search", function () {
+			const val = $(this).val() || "";
+			report.custom_search = val;
+			container.find("#kta-search-clear").toggleClass("visible", val.length > 0);
+			apply_auto_expand(all_groups);
+			render_all();
+		});
+
+		container.on("click.ktaTransit", "#kta-search-clear", function () {
+			report.custom_search = "";
+			container.find("#kta-transit-search").val("").focus();
+			$(this).removeClass("visible");
+			render_all();
+		});
+
+		container.on("click.ktaTransit", "#kta-expand-all-btn", function () {
+			const { visible_groups } = get_visible_groups();
+			if (visible_groups.length === 0) return;
+
+			const all_expanded = visible_groups.every((g) =>
+				report.expanded_prs.has(g.purchase_receipt)
+			);
+			if (all_expanded) {
+				visible_groups.forEach((g) => report.expanded_prs.delete(g.purchase_receipt));
+			} else {
+				visible_groups.forEach((g) => report.expanded_prs.add(g.purchase_receipt));
+			}
+			render_all();
+		});
+
+		container.on("click.ktaTransit", ".kta-master-table thead th[data-sort]", function () {
+			const col = $(this).attr("data-sort");
+			if (!col) return;
+			if (report.custom_sort.col === col) {
+				report.custom_sort.order = report.custom_sort.order === "asc" ? "desc" : "asc";
+			} else {
+				report.custom_sort.col = col;
+				report.custom_sort.order = DATE_SORT_COLS.has(col) || col === "grand_total" ? "desc" : "asc";
+			}
+			render_all();
+		});
+
+		container.on("click.ktaTransit", ".kta-master-row a", function (e) {
+			e.stopPropagation();
+		});
+
+		container.on("click.ktaTransit", ".kta-master-row", function () {
+			const pr_name = $(this).attr("data-pr");
+			if (!pr_name) return;
+			if (report.expanded_prs.has(pr_name)) {
+				report.expanded_prs.delete(pr_name);
+			} else {
+				report.expanded_prs.add(pr_name);
+			}
+			render_all();
+		});
+
+		// Initial smart auto-expand & render
+		apply_auto_expand(all_groups);
+		render_all();
+	},
 };

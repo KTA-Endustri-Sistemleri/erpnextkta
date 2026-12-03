@@ -1622,3 +1622,23 @@ Terminal No must belong to the {0} item group.,Die Kontakt-Nr. muss zur Artikelg
 Product No must belong to the {0} item group.,Die Produkt-Nr. muss zur Artikelgruppe {0} gehören.
 Press No {0} does not match any Asset machine code.,Die Pressen-Nr. {0} stimmt mit keinem Anlagen-Maschinencode überein.
 '{0}' operasyonu için {1} adet teyit verilemez (kümülatif hedef: {2} adet). Önceki '{3}' operasyonu {4} adet ile Son Teyit (Final) olarak kapatılmıştır; bu nedenle otomatik telafi teyidi oluşturulamaz. Devam edebilmek için önce '{3}' operasyonunun son teyidini iptal edip en az {2} adet olacak şekilde yeniden teyit vermeniz gerekmektedir.,"Für den Vorgang '{0}' können {1} Stück nicht rückgemeldet werden (kumulatives Ziel: {2} Stück). Der vorherige Vorgang '{3}' wurde mit {4} Stück als Endrückmeldung (Final) abgeschlossen; daher kann keine automatische Nachholrückmeldung erstellt werden. Um fortzufahren, müssen Sie zuerst die Endrückmeldung des Vorgangs '{3}' stornieren und ihn mit mindestens {2} Stück erneut rückmelden."
+Gümrüklemede,In Zollabfertigung
+Mal Kabul Uyuşmazlığı,Wareneingangsabweichung
+Yükleme Tarihi,Verladedatum
+Tahmini Varış Tarihi,Voraussichtliches Ankunftsdatum
+Gümrüğe Geliş Tarihi,Zollankunftsdatum
+Gümrükleme Başlama Tarihi,Beginn der Zollabfertigung
+"İrsaliye, tedarikçi veya ürün ara...","Beleg, Lieferant oder Artikel suchen..."
+Tümünü Aç,Alle aufklappen
+Tümünü Kapat,Alle einklappen
+kalem,Pos.
+Tahmini varış tarihi geçti,Voraussichtliches Ankunftsdatum überschritten
+Uyuşmazlık Nedeni,Abweichungsgrund
+Antrepo Beyanname No,Zolllageranmeldung Nr.
+Gümrük Beyanname No,Zollanmeldung Nr.
+Gümrük Müdürlüğü,Zollamt
+Konşimento No,Konnossement Nr.
+Araç No,Fahrzeug Nr.
+Birim Fiyat,Stückpreis
+Tutar,Betrag
+İrsaliye,Beleg

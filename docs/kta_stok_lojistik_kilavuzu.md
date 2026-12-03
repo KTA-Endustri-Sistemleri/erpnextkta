@@ -18,14 +18,16 @@ Bu kılavuz, depo personelinin ve lojistik yöneticilerinin günlük işlemlerde
 Tedarikçilerden gelen hammaddelerin fabrikaya alınması ve sisteme kaydedilmesi sürecidir.
 
 ### Lojistik Takip İş Akışı (Workflow)
-Sistem, malzemenin fiziksel yolculuğunu takip etmeniz için bir iş akışı sunar. İlgili belge üzerinden şu statüleri seçerek ilerleyebilirsiniz:
-1. **Yolda:** Tedarikçi ürünü kargoladı.
-2. **Antrepoda:** Ürün gümrükte/antrepoda bekliyor.
-3. **Mal Girişe Hazır:** Ürün yola çıktı, fabrikaya geliyor.
-4. **Mal Giriş:** Ürün fiziksel olarak deponun kapısına yanaştı.
-5. **[Kabul Et (Submit)]:** Depo personeli sayımı yapar ve belgeyi onaylar.
+Sistem, malzemenin fiziksel yolculuğunu ve gümrük süreçlerini takip etmeniz için `KTA Mal Giris Sureci` iş akışını sunar. İlgili belge üzerinden rol yetkilerinize göre şu statülerle ilerleyebilirsiniz:
+1. **Mal Girişe Hazır:** Satın alma tarafından (`Purchase User`) oluşturulan başlangıç taslak durumudur. Yerli alımlar `Stock User` tarafından doğrudan **Mal Giriş** aşamasına alınabilir; ithalat alımları ise `KTA Gümrük Sorumlusu` tarafından **Yolda** statüsüne geçirilir. (İade belgeleri doğrudan **Kabul Edildi** durumuna onaylanır.)
+2. **Yolda:** İthalat sevkiyatı tedarikçiden yola çıktı (`KTA Gümrük Sorumlusu`). Buradan **Antrepoda** aşamasına veya doğrudan **Mal Giriş** aşamasına ilerletilebilir.
+3. **Antrepoda:** Ürün gümrük antreposunda bekliyor (`KTA Gümrük Sorumlusu`). Gümrük işlemleri başlatıldığında **Gümrüklemede** statüsüne alınır.
+4. **Gümrüklemede:** Antrepodan çıkış için gümrükleme işlemleri yürütülüyor (`KTA Gümrük Sorumlusu`). İşlem tamamlandığında belge **Mal Giriş** aşamasına geçirilir.
+5. **Mal Giriş:** Ürün fiziksel olarak depo kapısına yanaştı. Depo personeli (`Stock User`) sayım ve kontrol sonrası belgeyi **Kabul Edildi** durumuna onaylayabilir veya eksik/hatalı teslimatta **Mal Kabul Uyuşmazlığı** bildirebilir.
+6. **Mal Kabul Uyuşmazlığı:** Sayım veya teslimat sırasında uyuşmazlık tespit edilen taslak belgelerdir. İthalat kaynaklı uyuşmazlıklar `KTA Gümrük Sorumlusu` tarafından çözülerek **Mal Giriş**, **Gümrüklemede** veya **Yolda** aşamasına döndürülür; yerli uyuşmazlıklar ise `Purchase User` tarafından çözümlenerek **Mal Giriş** aşamasına alınır.
+7. **Kabul Edildi (Submit):** Belge resmi olarak onaylanır; sistem stok miktarlarını artırır ve otomatik Zebra barkod etiketlerini basar.
 
-> **Önemli Not:** "Kabul Et" (Submit) butonuna basılana kadar sistem stokları artırmaz ve etiket basmaz.
+> **Önemli Not:** Belge **Kabul Edildi** (Submit) aşamasına geçene kadar sistem stokları artırmaz ve etiket basmaz.
 
 ---
 
