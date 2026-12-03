@@ -32,6 +32,9 @@
         },
         {
             "role": "Manufacturing User"
+        },
+        {
+            "role": "KTA Gümrük Sorumlusu"
         }
     ],
     "timeout": 0

@@ -810,3 +810,24 @@ Terminal No must belong to the {0} item group.,"Kontak No, {0} ürün grubuna ai
 Product No must belong to the {0} item group.,"Ürün No, {0} ürün grubuna ait olmalıdır."
 Press No {0} does not match any Asset machine code.,Pres No {0} herhangi bir Varlık makine kodu ile eşleşmiyor.
 '{0}' operasyonu için {1} adet teyit verilemez (kümülatif hedef: {2} adet). Önceki '{3}' operasyonu {4} adet ile Son Teyit (Final) olarak kapatılmıştır; bu nedenle otomatik telafi teyidi oluşturulamaz. Devam edebilmek için önce '{3}' operasyonunun son teyidini iptal edip en az {2} adet olacak şekilde yeniden teyit vermeniz gerekmektedir.,'{0}' operasyonu için {1} adet teyit verilemez (kümülatif hedef: {2} adet). Önceki '{3}' operasyonu {4} adet ile Son Teyit (Final) olarak kapatılmıştır; bu nedenle otomatik telafi teyidi oluşturulamaz. Devam edebilmek için önce '{3}' operasyonunun son teyidini iptal edip en az {2} adet olacak şekilde yeniden teyit vermeniz gerekmektedir.
+Gümrüklemede,Gümrüklemede
+Mal Kabul Uyuşmazlığı,Mal Kabul Uyuşmazlığı
+Yükleme Tarihi,Yükleme Tarihi
+Tahmini Varış Tarihi,Tahmini Varış Tarihi
+Gümrüğe Geliş Tarihi,Gümrüğe Geliş Tarihi
+Gümrükleme Başlama Tarihi,Gümrükleme Başlama Tarihi
+"İrsaliye, tedarikçi veya ürün ara...","İrsaliye, tedarikçi veya ürün ara..."
+Tümünü Aç,Tümünü Aç
+Tümünü Kapat,Tümünü Kapat
+kalem,kalem
+Tahmini varış tarihi geçti,Tahmini varış tarihi geçti
+Uyuşmazlık Nedeni,Uyuşmazlık Nedeni
+Antrepo Beyanname No,Antrepo Beyanname No
+Gümrük Beyanname No,Gümrük Beyanname No
+Gümrük Müdürlüğü,Gümrük Müdürlüğü
+Konşimento No,Konşimento No
+Araç No,Araç No
+Birim Fiyat,Birim Fiyat
+Tutar,Tutar
+İrsaliye,İrsaliye
+Genel Toplam,Genel Toplam
