@@ -3,6 +3,35 @@
 
 
 
+## 🚀 v4.12.0 (2026-12-03)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **stock**: sync transit report workflow, UI and role pricing
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.11.0 (2026-12-02)
 
 
