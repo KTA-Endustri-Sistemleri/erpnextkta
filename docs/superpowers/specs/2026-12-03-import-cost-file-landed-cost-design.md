@@ -267,3 +267,87 @@ ERPNext v15 `BuyingController.update_stock_ledger` gerçekte `via_landed_cost_vo
 - Varsayılan `KTA Import Expense Type` kayıtlarının `after_migrate` veya `patch` ile idempotent tohumlanması.
 - `KTA Import Cost File` otomatik `YYYY-####` üretiminde eşzamanlılık/çakışma güvenli yardımcı fonksiyonun yazımı.
 - Test fixture ve `KTABaseTestCase` entegrasyon testi yardımcılarının organizasyonu.
+
+---
+
+## 6. Departman Teyidi Bekleyen Maddeler (E-posta Checklist'i)
+
+> **Durum Notu:** Tarih: 2026-12-03 — Muhasebe ve Lojistik/Dış Ticaret departmanlarına e-posta ile iletildi; geri dönüşler gelince işaretlenip uygulama planına (`writing-plans`) geçilecektir.
+
+### 1. Muhasebe Ekibi
+
+#### 1.1. Karşılık Muhasebe Hesabı (Stok maliyetine dağıtım yapılırken alacak çalışacak hesap)
+- [ ] Tüm ithalat masrafları için tek bir yansıtma hesabı kullanılacak -> Hesap Kodu: `____________`
+- [ ] Her masraf türü için ayrı alt hesap kullanılacak *(hesap kodları iletilecek)*
+
+#### 1.2. KDV ve Maliyete Eklenen Özel Vergiler
+- [ ] Stok maliyetine her zaman KDV hariç (net) tutar işlenecek
+- [ ] İndirilemeyen ve maliyete doğrudan eklenen özel vergi/harç kalemleri de var:
+  - [ ] Damga Vergisi
+  - [ ] KKDF
+  - [ ] İlave Gümrük Vergisi / Gözetim
+  - [ ] Diğer: `____________`
+
+#### 1.3. Dövizli Masraf Faturalarında (EUR/USD) Kur Esası
+- [ ] Fatura tarihindeki TCMB Döviz Alış kuru *(gerektiğinde elle düzeltilebilir)*
+- [ ] Fatura tarihindeki TCMB Döviz Satış kuru *(gerektiğinde elle düzeltilebilir)*
+- [ ] Her zaman fatura üzerinde yazan kur elle girilecek
+
+#### 1.4. Ay Atlayan Geç Masraf Faturaları (Dönem Kilidi / `Frozen Upto` Aktifken)
+- [ ] Önceki ay kilidi geçici açılıp / yetkili rolle dağıtım yapılacak *(geçmiş ay maliyeti güncellenir)*
+- [ ] Dönem kapandıktan sonra gelen geç faturalar ürün maliyetine dağıtılmayacak, doğrudan cari dönem giderine yazılacak
+- [ ] Belirli bir tutarın üstündeyse geçmiş ay açılıp dağıtılacak, altındaysa cari dönem gideri yazılacak
+
+#### 1.5. Dosya / Akreditif No (`2026-0001`) Üretimi
+- [ ] Lojistik ERPNext'te otomatik üretip muhasebeye (ETASQL'e) bildirebilir
+- [ ] Numarayı yalnızca muhasebe ETASQL'de üretir, lojistik aynı numarayı ERPNext'e elle girer
+- [ ] Her ikisi de desteklensin *(mevcut dosyalar elle, yeni dosyalar ERPNext'ten)*
+
+#### 1.6. ETASQL Dışa Aktarım Örneği (İkinci Aşama — Toplu Aktarım Hazırlığı)
+- [ ] Bir akreditif dosyasına ait masrafların ETASQL Excel/CSV kolon yapısını gösteren (rakamları gizlenmiş) 1 adet örnek dosya paylaşılabilir
+- [ ] Şu an ETASQL'den toplu aktarım planlanmıyor, ileride değerlendirilecek
+
+### 2. Lojistik / Dış Ticaret Ekibi
+
+#### 2.1. Kullanılacak Masraf Türleri *(Kullanılacakların tümünü işaretleyiniz)*
+- [ ] Yurtdışı Nakliye (Navlun)
+- [ ] Yurtiçi Nakliye
+- [ ] Ardiye
+- [ ] Ordino
+- [ ] Gümrük Müşavirliği
+- [ ] Gümrük Vergisi
+- [ ] Sigorta
+- [ ] Banka / Akreditif Komisyonu
+- [ ] Damga Vergisi
+- [ ] Demuraj
+- [ ] Gözetim / TSE / TAREKS
+- [ ] Diğer: `____________`
+
+#### 2.2. Fatura Tutar Giriş Tercihi
+- [ ] Faturadan KDV hariç net tutarı doğrudan girmek pratik ve yeterli
+- [ ] KDV dahil genel toplam + KDV oranı (%0 / %20) girilsin, sistem net maliyeti otomatik hesaplasın
+
+#### 2.3. İthalat Dosyası (`2026-0001`) Açılış Zamanı
+- [ ] Sevkiyat "Yolda" aşamasına alınırken dosyayı açıp bağlı irsaliyeleri eklemek uygun
+- [ ] Dosya yalnızca "Gümrüklemede" aşamasında açılsın
+- [ ] Herhangi bir aşamada (Yolda, Antrepoda, Gümrüklemede veya Mal Kabul sonrası) açılabilsin
+
+#### 2.4. Kısmi Antrepo Çekişi Uygulaması
+- [ ] Kısmi çekişte aynı dosya numarasında (`2026-0001`) kalınır *(satır bazlı irsaliye seçimi gerekir)*
+- [ ] Her kısmi çekiş için yeni/alt dosya numarası (`2026-0001-2` gibi) açılır
+
+#### 2.5. Dağıtım Yöntemi
+- [ ] Varsayılan Tutar (mal bedeli) bazlı, istisna durumlarda Adet seçilebilmesi yeterli
+- [ ] Her zaman yalnızca Tutar (mal bedeli) bazlı olsun, seçim gerekmez
+- [ ] Başka bir kriter de gerekli: `____________`
+
+#### 2.6. İşlem Yetkileri (`KTA Gümrük Sorumlusu`)
+- [ ] Tüm `KTA Gümrük Sorumlusu` kullanıcıları Masraf Girişi + Dağıtma + Geri Alma + Kapatma yapabilsin
+- [ ] `KTA Gümrük Sorumlusu` Masraf Girişi + Dağıtma yapabilsin; Dağıtımı Geri Al / Kapat yalnızca yönetici veya muhasebede olsun
+
+### 3. Ortak Karar (Muhasebe + Lojistik)
+
+#### 3.1. İlk Aşamada ERPNext'e Masraf Girişinin Tek Sorumlusu
+- [ ] Lojistik / Dış Ticaret fatura geldikçe ERPNext'e girecek
+- [ ] Muhasebe faturaları ERPNext'e girecek
+- [ ] Elle giriş yapılmayacak, doğrudan ETASQL'den toplu Excel/CSV aktarımı ile ilerlenecek
