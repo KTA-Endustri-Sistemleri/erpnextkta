@@ -3,6 +3,61 @@
 
 
 
+## 🚀 v4.12.1 (2026-12-04)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **stock**: prompt for ETA before starting import on PR
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Documentation
+
+    
+      
+      
+        
+- **stock**: append department confirmation checklist to design spec
+      
+      
+    
+      
+      
+        
+- **stock**: add import cost file and landed cost design spec
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.12.0 (2026-12-03)
 
 
