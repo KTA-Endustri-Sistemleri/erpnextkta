@@ -1,0 +1,328 @@
+{% extends "erpnextkta/www/docs/kta_docs_base.html" %}
+{% set active_page = "mrp-cockpit" %}
+
+{% block doc_content %}
+<div class="kta-doc-hero">
+  <span class="kta-doc-hero-icon">🧭</span>
+  <h1>KTA MRP Kokpiti (Kontrol Kulesi)</h1>
+  <p>Hammadde tedarik aksiyonlarını, geriye doğru izlenebilirliği (Traceability), salt-okunur kapasite özetini ve What-If senaryo simülasyonlarını tek bir kontrol kulesinde birleştiren operasyonel karar ekranı.</p>
+</div>
+
+<!-- 1. Amaç ve 7 Rapordan Bağımsızlık -->
+<div class="kta-doc-section">
+  <h2>1. Kokpitin Amacı ve Mevcut 7 Rapordan Bağımsızlığı</h2>
+  <p>KTA MRP ekosistemi, yıllardır kullanılan <strong>7 çekirdek MRP raporu</strong> ile 2 bağımsız analiz raporunun üzerinde çalışır. <strong>KTA MRP Kokpiti</strong> bu raporların hiçbirini değiştirmez, kaldırmaz veya çıktı mantığını bozmaz; ortak <code>mrp_engine</code> servis katmanını okuyarak planlama ve satınalma ekiplerine aksiyon odaklı bir kontrol kulesi sunar.</p>
+
+  <div class="kta-doc-info success">
+    <strong>🛡️ Sıfır Müdahale (Non-Breaking) İlkesi:</strong> Kokpit tamamen bağımsız bir Vue 3 SPA sayfası olarak çalışır. Mevcut 7 rapor (<em>Periyodik Satış Siparişleri, Üretime Başlama Haftası, Kapasite Planlama, Malzeme İhtiyaç, MRP Analiz, Önerilen PO, İş Emri Planlama</em>) kendi filtre, tablo ve Excel çıktılarıyla eskisi gibi çalışmaya devam eder.
+  </div>
+
+  <div class="kta-arch-diagram">
+    <div class="kta-arch-node root">
+      <div class="kta-arch-node-title">KTA MRP Engine (Ortak Çekirdek Servisler)</div>
+      <div class="kta-arch-node-sub">lead_time.py · psw.py · capacity.py · leveling.py · netting.py · supply.py</div>
+    </div>
+    <div class="kta-arch-arrow-down">⬇</div>
+    <div class="kta-arch-node core">
+      <div class="kta-arch-node-title">🧭 KTA MRP Kokpiti (Kontrol Kulesi SPA)</div>
+      <div class="kta-arch-node-sub">Mevcut 7 Raporu Etkilemeden Salt-Okunur Tüketim + Taslak Belge Üretimi + In-Memory Simülasyon</div>
+    </div>
+    <div class="kta-arch-arrow-down">⬇</div>
+    <div class="kta-arch-branches">
+      <div class="kta-arch-leaf">
+        <div class="kta-arch-leaf-title">🛒 Malzeme &amp; Satınalma</div>
+        <div class="kta-arch-leaf-tag">Lead Time Uyarıları &amp; Taslak PO / MR</div>
+      </div>
+      <div class="kta-arch-leaf">
+        <div class="kta-arch-leaf-title">⚙️ Kapasite &amp; Üretim Özeti</div>
+        <div class="kta-arch-leaf-tag">Salt-Okunur Doluluk &amp; WO Görünümü</div>
+      </div>
+      <div class="kta-arch-leaf">
+        <div class="kta-arch-leaf-title">🧪 Senaryo (What-If)</div>
+        <div class="kta-arch-leaf-tag">Canlı Veriyi Bozmayan Simülasyon</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 2. Kokpitin 3 Ana Sekmesi -->
+<div class="kta-doc-section">
+  <h2>2. Kokpitin 3 Ana Sekmesi</h2>
+  <p>Kokpit ekranı planlama uzmanının günlük iş akışına göre üç uzmanlık sekmesine ayrılmıştır:</p>
+
+  <div class="kta-step-card-grid">
+    <div class="kta-step-card step-1">
+      <div class="kta-step-card-top">
+        <div class="kta-step-number">1</div>
+        <div>
+          <div class="kta-step-title">Malzeme &amp; Satınalma Kontrol Kulesi</div>
+          <div class="kta-step-subtitle">Günlük Tedarik Aksiyonları</div>
+        </div>
+      </div>
+      <div class="kta-step-body">
+        Net ihtiyaçları tedarikçi, aciliyet ve sipariş açılış tarihine göre sıralar. <strong>Bugün Sipariş Ver</strong> uyarılarını öne çıkarır; satır tıklandığında <strong>Geriye İzleme</strong> panelini açar ve seçili kalemleri <strong>Tedarikçi Sepeti</strong> üzerinden Taslak PO veya MR belgesine dönüştürür.
+      </div>
+      <span class="kta-step-badge">Aktif Operasyon Sekmesi</span>
+    </div>
+
+    <div class="kta-step-card step-2">
+      <div class="kta-step-card-top">
+        <div class="kta-step-number">2</div>
+        <div>
+          <div class="kta-step-title">Kapasite &amp; Üretim Özeti (Salt-Okunur)</div>
+          <div class="kta-step-subtitle">Hat Yükü ve İş Emri Dengesi</div>
+        </div>
+      </div>
+      <div class="kta-step-body">
+        Haftalık kapasite doluluk oranlarını, aşırı yüklenen haftaları ve açık İş Emirlerinin (<code>Work Order</code>) planlanan üretime karşılama oranını tek bakışta özetler. Bu sekme <strong>salt-okunurdur</strong>; hat planına müdahale etmeden malzeme ihtiyacının arkasındaki üretim baskısını gösterir.
+      </div>
+      <span class="kta-step-badge">Salt-Okunur Görünüm</span>
+    </div>
+
+    <div class="kta-step-card step-3">
+      <div class="kta-step-card-top">
+        <div class="kta-step-number">3</div>
+        <div>
+          <div class="kta-step-title">Senaryo (What-If) Simülasyonu</div>
+          <div class="kta-step-subtitle">Risksiz Etki Analizi</div>
+        </div>
+      </div>
+      <div class="kta-step-body">
+        Örnek talep artışları (ör. <code>Müşteri B</code> ek siparişi), kapasite değişimleri veya tedarikçi Lead Time uzamalarını canlı veritabanına hiç dokunmadan <strong>Senaryoyu Hesapla</strong> komutuyla test eder ve mevcut plana göre farkları (Delta) listeler.
+      </div>
+      <span class="kta-step-badge">Bellek İçi (In-Memory) Simülasyon</span>
+    </div>
+  </div>
+</div>
+
+<!-- 3. Lead Time Sipariş Zamanı Uyarıları -->
+<div class="kta-doc-section">
+  <h2>3. Lead Time Sipariş Zamanı Uyarıları</h2>
+  <p>Kokpit, yalnızca "hangi hafta hammadde bitecek?" sorusunu değil, <strong>"tedarikçinin temin süresini (Lead Time) kaçırmamak için siparişi tam olarak ne zaman geçmeliyim?"</strong> sorusunu yanıtlar.</p>
+
+  <div class="kta-formula-grid">
+    <div class="kta-formula-card warning">
+      <div class="kta-formula-header">
+        <span>SİPARİŞ AÇILIŞ TARİHİ</span>
+        <span>Lead Time Geri Sayımı</span>
+      </div>
+      <div class="kta-formula-expr">
+        <span class="kta-formula-target">Sipariş Açılış Tarihi</span>
+        <span>= İlk Eksik İhtiyaç Tarihi − Tedarikçi Lead Time (Gün)</span>
+      </div>
+      <div class="kta-formula-desc">Sipariş Açılış Tarihi bugüne eşit veya bugünden önceyse kalem otomatik olarak "Bugün Sipariş Ver" alarm sınıfına alınır.</div>
+    </div>
+  </div>
+
+  <div class="kta-doc-table-wrap">
+    <table class="kta-doc-table">
+      <thead>
+        <tr>
+          <th>Durum Rozeti</th>
+          <th>Koşul</th>
+          <th>Planlama / Satınalma Aksiyonu</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="kta-doc-badge red">🔴 Bugün Sipariş Ver</span></td>
+          <td><code>Sipariş Açılış Tarihi ≤ Bugün</code></td>
+          <td>Tedarikçi temin süresi şimdiden aşılmış veya son güne dayanmıştır. Acilen Taslak PO/MR oluşturulmalı veya alternatif hızlı tedarikçi değerlendirilmelidir.</td>
+        </tr>
+        <tr>
+          <td><span class="kta-doc-badge orange">🟠 Yaklaşan Sipariş</span></td>
+          <td><code>1 – 14 Gün İçinde Sipariş</code></td>
+          <td>Kısa süre içinde sipariş açılması gereken kalemlerdir. Tedarikçi Sepeti üzerinden birleştirme (konsolidasyon) için uygundur.</td>
+        </tr>
+        <tr>
+          <td><span class="kta-doc-badge green">🟢 Zamanında / Planlı</span></td>
+          <td><code>Sipariş Açılış Tarihi &gt; 14 Gün</code></td>
+          <td>Gelecek haftalarda açılacak standart ihtiyaçlardır; tedarikçi kotası ve fiyat geçerliliği kontrol edilerek izlenir.</td>
+        </tr>
+        <tr>
+          <td><span class="kta-doc-badge blue">🔵 Yeterli Stok</span></td>
+          <td><code>Net İhtiyaç = 0</code></td>
+          <td>Planlama ufku boyunca serbest stok ve onaylı açık PO'lar ihtiyacı tamamen karşılamaktadır.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 4. Geriye İzleme (Traceability) -->
+<div class="kta-doc-section">
+  <h2>4. Geriye İzleme (Hammadde → Mamul / Shopfloor WO → Müşteri Siparişi)</h2>
+  <p>Bir hammadde satırında eksik gördüğünüzde, "Bu ihtiyaç nereden çıktı?" sorusunu başka raporlara geçmeden doğrudan <strong>Geriye İzleme (Traceability)</strong> çekmecesinden yanıtlayabilirsiniz. Kokpit, talebi 3 katmanlı pegging zinciriyle geriye doğru çözer:</p>
+
+  <div class="kta-doc-flow">
+    <div class="kta-doc-flow-step active">🧱 Hammadde<br><small>HAMMADDE-07</small></div>
+    <span class="kta-doc-flow-arrow">→</span>
+    <div class="kta-doc-flow-step">🏭 Mamul &amp; Shopfloor WO<br><small>URUN-01 / URUN-02 (WO)</small></div>
+    <span class="kta-doc-flow-arrow">→</span>
+    <div class="kta-doc-flow-step">📈 Müşteri Siparişi<br><small>Müşteri B (SO Teslimatı)</small></div>
+  </div>
+
+  <ul>
+    <li><strong>Katman 1 — Hammadde İhtiyacı:</strong> Hammaddenin haftalık brüt tüketimi, serbest stoğu, açık PO/transit/antrepo girişleri ve net açığı.</li>
+    <li><strong>Katman 2 — Mamul &amp; Shopfloor WO Bağlantısı:</strong> Hangi bitmiş ürünün (<code>URUN-01</code>, <code>URUN-02</code>) hangi hafta ne kadar üretileceği, BOM çarpanı ve saha iş emri (<code>Work Order</code> / Shopfloor) kalan tüketimleri.</li>
+    <li><strong>Katman 3 — Müşteri Siparişi (SO) Kökeni:</strong> İlgili mamul üretiminin hangi müşteri siparişinden (ör. <code>Müşteri B</code>) ve hangi teslimat tarihinden kaynaklandığı.</li>
+  </ul>
+
+  <!-- Uygulamalı Anonim Senaryo -->
+  <div class="kta-example-container">
+    <div class="kta-example-header">
+      <div class="kta-example-title">
+        <span class="kta-example-title-icon">🔎</span>
+        <span>Örnek İzleme Senaryosu: HAMMADDE-07 (URUN-01 / URUN-02 → Müşteri B)</span>
+      </div>
+      <span class="kta-example-tag">Anonimleştirilmiş Örnek Akış</span>
+    </div>
+
+    <div class="kta-example-body">
+      <div class="kta-stat-grid">
+        <div class="kta-stat-tile danger">
+          <span class="kta-stat-label">Sipariş Uyarısı</span>
+          <span class="kta-stat-value">Bugün Sipariş Ver</span>
+          <span class="kta-stat-sub danger">İhtiyaç W04 − 21 Gün Lead Time</span>
+        </div>
+        <div class="kta-stat-tile primary">
+          <span class="kta-stat-label">Net İhtiyaç</span>
+          <span class="kta-stat-value">1.200 Adet</span>
+          <span class="kta-stat-sub">HAMMADDE-07</span>
+        </div>
+        <div class="kta-stat-tile purple">
+          <span class="kta-stat-label">Önerilen Lot (MOQ)</span>
+          <span class="kta-stat-value">1.500 Adet</span>
+          <span class="kta-stat-sub">Tedarikçi B (Paket: 500)</span>
+        </div>
+        <div class="kta-stat-tile success">
+          <span class="kta-stat-label">Kaynak Talep</span>
+          <span class="kta-stat-value">Müşteri B</span>
+          <span class="kta-stat-sub success">URUN-01 + URUN-02</span>
+        </div>
+      </div>
+
+      <div class="kta-sim-table-wrap">
+        <table class="kta-sim-table">
+          <thead>
+            <tr>
+              <th>Hammadde</th>
+              <th>Bağlı Mamul</th>
+              <th>Shopfloor / İş Emri Durumu</th>
+              <th>Müşteri Siparişi</th>
+              <th class="num">Katkı Miktarı</th>
+              <th>Durum</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="highlight-week">
+              <td><strong>HAMMADDE-07</strong></td>
+              <td><code>URUN-01</code></td>
+              <td>Açık WO (Kalan Bileşen Tüketimi)</td>
+              <td>Müşteri B — Teslimat W05</td>
+              <td class="num">750 Adet</td>
+              <td><span class="kta-pill red">Bugün Sipariş Ver</span></td>
+            </tr>
+            <tr>
+              <td><strong>HAMMADDE-07</strong></td>
+              <td><code>URUN-02</code></td>
+              <td>Planlı Üretim (Yeni WO Adayı)</td>
+              <td>Müşteri B — Teslimat W06</td>
+              <td class="num">450 Adet</td>
+              <td><span class="kta-pill yellow">Yaklaşan</span></td>
+            </tr>
+            <tr class="total-row">
+              <td colspan="4"><strong>Toplam Net İhtiyaç &rarr; Tedarikçi B Sepet Miktarı (MOQ/Paket Yuvarlı)</strong></td>
+              <td class="num"><strong>1.200 &rarr; 1.500 Adet</strong></td>
+              <td><span class="kta-pill blue">Taslak PO Adayı</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="kta-insights-box">
+        <div class="kta-insights-header">
+          <span>💡</span>
+          <span>Planlama Uzmanı İçin Çıkarım</span>
+        </div>
+        <div class="kta-insight-a">
+          <code>HAMMADDE-07</code> açığının %62,5'i <code>URUN-01</code> için sahada açık bekleyen iş emrinin kalan tüketiminden, %37,5'i ise <code>URUN-02</code>'nin W06 teslimatlı yeni üretim planından gelmektedir. <code>Tedarikçi B</code> temin süresi 21 gün olduğu için sistem siparişi sepete <strong>1.500 Adet</strong> (MOQ ve 500'lük paket katına uyumlu) olarak hazırlar.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 5. Tedarikçi Bazlı Taslak PO / MR Sepeti -->
+<div class="kta-doc-section">
+  <h2>5. Tedarikçi Bazlı Taslak PO / Satınalma Talebi (MR) Sepeti</h2>
+  <p>Kokpitin sağ veya alt aksiyon alanında yer alan <strong>Tedarikçi Sepeti</strong>, seçtiğiniz hammadde ihtiyaçlarını otomatik olarak <strong>tedarikçi bazında gruplar</strong> ve tek seferde ERPNext belgesine dönüştürür:</p>
+
+  <div class="kta-doc-flow">
+    <div class="kta-doc-flow-step">☑️ Satırları Seç<br><small>MOQ &amp; Paket Kontrolü</small></div>
+    <span class="kta-doc-flow-arrow">→</span>
+    <div class="kta-doc-flow-step">🧺 Tedarikçi Sepeti<br><small>Tedarikçi B Gruplaması</small></div>
+    <span class="kta-doc-flow-arrow">→</span>
+    <div class="kta-doc-flow-step active">📄 Taslak Belge Oluştur<br><small>Taslak PO veya MR</small></div>
+  </div>
+
+  <ul>
+    <li><strong>Taslak PO Oluştur:</strong> Tedarikçisi tanımlı satırları her tedarikçi için tek bir <code>Purchase Order</code> taslağı (<code>docstatus = 0</code>) altında toplar. Miktarlar, kalem tedarikçi kurallarına (MOQ / paket katı) göre ön-doldurulur ve plancı tarafından sepet içinde revize edilebilir.</li>
+    <li><strong>Satınalma Talebi (MR):</strong> Doğrudan sipariş kesmek yerine satınalma departmanına onaylı talep açmak istediğinizde seçili satırlardan <code>Material Request</code> (<code>Purpose = Purchase</code>, <code>docstatus = 0</code>) oluşturur.</li>
+    <li><strong>Mükerrerlik Koruması:</strong> Aynı hafta ve kalem için halihazırda bekleyen taslak belgeler veya açık PO'lar kullanıcıya uyarı olarak gösterilir.</li>
+  </ul>
+
+  <div class="kta-doc-info warning">
+    <strong>🔒 Güvenlik Kuralı (Yalnızca Taslak Belge):</strong> KTA MRP Kokpiti hiçbir koşulda otomatik olarak onaylı (Submitted) Satınalma Siparişi kesmez. Oluşturulan tüm PO ve MR belgeleri <strong>Taslak (Draft)</strong> statüsünde açılır; nihai ticari onay yetkili satınalma kullanıcısı tarafından ERPNext standart belge akışında verilir.
+  </div>
+</div>
+
+<!-- 6. Senaryo (What-If) Simülasyonu -->
+<div class="kta-doc-section">
+  <h2>6. Senaryo (What-If) Simülasyonu Nasıl Kullanılır?</h2>
+  <p>Planlama ekibi, müşteri veya tedarikçiden gelen ani değişikliklerin etkisini ölçmek için <strong>Senaryo (What-If)</strong> sekmesini kullanır:</p>
+  <ol>
+    <li><strong>Değişkeni Seçin:</strong> Örn. <code>URUN-01</code> için <code>Müşteri B</code> talebine +500 adet ekleyin veya <code>Tedarikçi B</code> temin süresini 14 günden 28 güne çıkarın.</li>
+    <li><strong>Senaryoyu Hesapla:</strong> Butona tıkladığınızda arka plandaki simülasyon motoru canlı veritabanına hiçbir kayıt yazmadan bellek içinde yeni MRP projeksiyonunu çalıştırır.</li>
+    <li><strong>Farkları (Delta) İnceleyin:</strong> Yeni oluşan hammadde açıkları, öne çekilen <em>Bugün Sipariş Ver</em> kalemleri ve kapasite aşımı riski yan yana (Mevcut Plan vs. Simülasyon) karşılaştırılır.</li>
+  </ol>
+</div>
+
+<!-- 7. Yetkiler ve İlgili Sayfalar -->
+<div class="kta-doc-section">
+  <h2>7. Yetkiler, Erişim ve İlgili Kaynaklar</h2>
+  <div class="kta-doc-table-wrap">
+    <table class="kta-doc-table">
+      <thead>
+        <tr><th>Rol</th><th>Kokpit Görüntüleme &amp; Simülasyon</th><th>Taslak PO / MR Oluşturma</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>Manufacturing Manager / Planner</strong></td><td><span class="kta-doc-badge green">Tam Erişim</span></td><td><span class="kta-doc-badge green">Aktif (Yetkisine Göre)</span></td></tr>
+        <tr><td><strong>Purchase Manager / User</strong></td><td><span class="kta-doc-badge green">Tam Erişim</span></td><td><span class="kta-doc-badge green">Taslak PO / MR Açabilir</span></td></tr>
+        <tr><td><strong>System Manager</strong></td><td><span class="kta-doc-badge green">Tam Erişim</span></td><td><span class="kta-doc-badge green">Tam Erişim</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="kta-doc-cards">
+    <a href="/docs/mrp-overview" class="kta-doc-card">
+      <span class="kta-doc-card-icon">🔗</span>
+      <h3>MRP Genel Bakış</h3>
+      <p>Kokpitin beslendiği 7 çekirdek raporun veri akış sırasını inceleyin.</p>
+      <span class="kta-doc-badge blue">Genel Mimari</span>
+    </a>
+    <a href="/docs/material-requirement" class="kta-doc-card">
+      <span class="kta-doc-card-icon">🧱</span>
+      <h3>Malzeme İhtiyaç Raporu</h3>
+      <p>Netleştirme, güvenlik stoğu, kotalı tedarik ve antrepo/transit kuralları.</p>
+      <span class="kta-doc-badge blue">Çekirdek Mantık</span>
+    </a>
+    <a href="/docs/recommended-purchase-orders" class="kta-doc-card">
+      <span class="kta-doc-card-icon">🛒</span>
+      <h3>Önerilen Satın Alma Siparişleri</h3>
+      <p>Lead time geriye öteleme, MOQ/paket yuvarlama ve geçmiş hafta kenetleme detayları.</p>
+      <span class="kta-doc-badge green">Satınalma Mantığı</span>
+    </a>
+  </div>
+</div>
+{% endblock %}
