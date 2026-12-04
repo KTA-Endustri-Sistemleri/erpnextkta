@@ -215,6 +215,7 @@ doc_events = {
     "User": {
         "before_validate": "erpnextkta.kta_stock.pda_user_guard.strip_auto_employee_role_for_pure_pda_user",
     },
+    "Item": {"validate": "erpnextkta.overrides.item.validate_item_sourcing_strategy"},
 }
 # Document Events
 # ---------------
@@ -420,6 +421,8 @@ fixtures = [
                     "Stock Entry-custom_rework_work_order",
                     "Journal Entry Account-custom_work_order",
                     "Employee-custom_pda_pin",
+                    "Item-custom_sourcing_strategy",
+                    "Item Supplier-custom_quota_share",
                 ],
             ]
         ],

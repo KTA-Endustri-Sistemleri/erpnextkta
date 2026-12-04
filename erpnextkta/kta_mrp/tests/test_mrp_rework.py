@@ -6,6 +6,11 @@ from pathlib import Path
 import frappe
 from frappe.utils import add_days, flt, getdate, nowdate
 
+from erpnextkta.kta_mrp.mrp_engine.lead_time import resolve_lead_time
+from erpnextkta.kta_mrp.mrp_engine.settings import (
+    WO_STRATEGY_CAPACITY_LEVELED,
+    WO_STRATEGY_CLASSIC,
+)
 from erpnextkta.kta_mrp.report.capacity_planning_report import (
     capacity_planning_report,
 )
@@ -249,6 +254,9 @@ class TestMrpReworkIntegration(KTABaseTestCase):
         )
         cls.extra_only_rm = cls._ensure_item(
             "_TEST-MRP-RWK-EXTRA-RM", TEST_ITEM_GROUP, ara_grup="HAMMADDE"
+        )
+        cls.extra_wip_rm = cls._ensure_item(
+            "_TEST-MRP-RWK-WIP-EXTRA-RM", TEST_ITEM_GROUP, ara_grup="HAMMADDE"
         )
 
         cls.fg_bom = cls._ensure_bom(
@@ -723,12 +731,13 @@ class TestMrpReworkIntegration(KTABaseTestCase):
         self.assertEqual(res_rwk[5][2][self.fg_item][self.target_week_field], 15)
 
     def test_material_requirement_excludes_rework_wo_from_wo_plan_deduction(self):
-        """Review Focus #5: SO keeps full BOM demand, isolated FG RWK-WO has zero BOM explosion, extra Bin reserve is deducted."""
+        """Classic mode preserves SO BOM demand & Bin reserve deduction; capacity-leveled mode explodes rework extra items without base FG or full BOM."""
         self._receive_stock(self.fg_item, self.wh_quarantine, 150)
         self._receive_stock(self.fg_mr_item, self.wh_quarantine, 150)
         self._receive_stock(self.fg_iso_item, self.wh_quarantine, 80)
         self._receive_stock(self.shared_extra_rm, self.wh_wip, 60)
         self._receive_stock(self.extra_only_rm, self.wh_wip, 30)
+        self._receive_stock(self.extra_wip_rm, self.wh_wip, 20)
 
         start_date_str = str(self.target_monday)
 
@@ -767,50 +776,31 @@ class TestMrpReworkIntegration(KTABaseTestCase):
             ],
         )
 
-        caller_filters_stage1 = {
+        # 1. Classic reservation mode: SO & MR keep full BOM demand, FG RWK-WO has zero BOM explosion, extra Bin reserve is deducted
+        classic_filters = {
             "from_date": self.from_date_str,
             "to_date": self.to_date_str,
             "item_group": TEST_ITEM_GROUP,
-            "stage": "1 - Temel Hammadde İhtiyacı",
             "group_by": "Sadece Hammadde",
             "rework_filter": "All",
+            "wo_consumption_strategy": WO_STRATEGY_CLASSIC,
         }
-        _, mr_gross_data, *_ = material_requirement.execute(caller_filters_stage1)
-        self.assertEqual(caller_filters_stage1["rework_filter"], "All")
-        gross_by_item = {
-            r.get("hammadde"): r for r in mr_gross_data if r.get("hammadde")
-        }
-        self.assertEqual(flt(gross_by_item[self.bom_rm].get("toplam_ihtiyac")), 200.0)
-        self.assertEqual(
-            flt(gross_by_item[self.mr_bom_rm].get("toplam_ihtiyac")), 200.0
-        )
-        self.assertEqual(
-            flt(gross_by_item[self.shared_extra_rm].get("toplam_ihtiyac")), 100.0
-        )
-        self.assertNotIn(self.iso_bom_rm, gross_by_item)
-
-        caller_filters = {
-            "from_date": self.from_date_str,
-            "to_date": self.to_date_str,
-            "item_group": TEST_ITEM_GROUP,
-            "stage": "2 - Stokları Düş",
-            "group_by": "Sadece Hammadde",
-            "rework_filter": "All",
-        }
-        _, mr_data, *_ = material_requirement.execute(caller_filters)
+        _, mr_data, *_ = material_requirement.execute(classic_filters)
 
         # Caller dict must not be mutated
-        self.assertEqual(caller_filters["rework_filter"], "All")
+        self.assertEqual(classic_filters["rework_filter"], "All")
 
         rows_by_item = {r.get("hammadde"): r for r in mr_data if r.get("hammadde")}
 
         # 100 SO qty * 2 bom_rm = 200 (NOT suppressed by concurrent 100 RWK-WO)
         self.assertIn(self.bom_rm, rows_by_item)
-        self.assertEqual(flt(rows_by_item[self.bom_rm].get("toplam_ihtiyac")), 200.0)
+        self.assertEqual(flt(rows_by_item[self.bom_rm].get("brut_ihtiyac")), 200.0)
+        self.assertEqual(flt(rows_by_item[self.mr_bom_rm].get("brut_ihtiyac")), 200.0)
 
         # 100 SO qty * 1 shared_extra_rm = 100 gross; 60 stock - 15 RWK reservation = 45 free -> 55 net
         self.assertIn(self.shared_extra_rm, rows_by_item)
         shared_row = rows_by_item[self.shared_extra_rm]
+        self.assertEqual(flt(shared_row.get("brut_ihtiyac")), 100.0)
         self.assertEqual(flt(shared_row.get("stok")), 60.0)
         self.assertEqual(flt(shared_row.get("rezerve_stok")), 15.0)
         self.assertEqual(flt(shared_row.get("serbest_stok")), 45.0)
@@ -818,6 +808,77 @@ class TestMrpReworkIntegration(KTABaseTestCase):
 
         # Isolated FG RWK-WO triggers zero full-BOM explosion
         self.assertNotIn(self.iso_bom_rm, rows_by_item)
+        self.assertNotIn(self.extra_only_rm, rows_by_item)
+
+        # 2. Capacity-leveled mode (default): FG RWK-WO extra items enter gross without base FG item or full-BOM explosion
+        leveled_filters = {
+            "from_date": self.from_date_str,
+            "to_date": self.to_date_str,
+            "item_group": TEST_ITEM_GROUP,
+            "group_by": "Sadece Hammadde",
+            "rework_filter": "All",
+            "wo_consumption_strategy": WO_STRATEGY_CAPACITY_LEVELED,
+        }
+        _, mr_leveled_data, *_ = material_requirement.execute(leveled_filters)
+        self.assertEqual(leveled_filters["rework_filter"], "All")
+        leveled_by_item = {
+            r.get("hammadde"): r for r in mr_leveled_data if r.get("hammadde")
+        }
+
+        # Quarantine FG base rows must never create FG demand
+        self.assertNotIn(self.fg_item, leveled_by_item)
+        self.assertNotIn(self.fg_mr_item, leveled_by_item)
+        self.assertNotIn(self.fg_iso_item, leveled_by_item)
+
+        # Isolated FG RWK-WO has zero full-BOM explosion; Manufacture MR keeps exact 200 demand (no MR double-count)
+        self.assertNotIn(self.bom_rm, leveled_by_item)
+        self.assertNotIn(self.iso_bom_rm, leveled_by_item)
+        self.assertEqual(
+            flt(leveled_by_item[self.mr_bom_rm].get("brut_ihtiyac")), 200.0
+        )
+        self.assertEqual(
+            flt(leveled_by_item[self.shared_extra_rm].get("brut_ihtiyac")), 15.0
+        )
+        self.assertEqual(
+            flt(leveled_by_item[self.extra_only_rm].get("brut_ihtiyac")), 7.0
+        )
+
+        # 3. Open In-Process (WIP) Rework WO extra items enter capacity-leveled MRP (All/Rework) and are excluded under Standard
+        std_wo_for_wip = self._create_standard_wo(
+            self.fg_iso_item, self.fg_iso_bom, 20, start_date_str
+        )
+        self._create_wip_rework_wo(
+            std_wo_for_wip.name,
+            10,
+            start_date_str,
+            extra_items=[
+                {
+                    "item_code": self.extra_wip_rm,
+                    "qty": 9,
+                    "source_warehouse": self.wh_wip,
+                }
+            ],
+        )
+
+        _, mr_with_wip_data, *_ = material_requirement.execute(leveled_filters)
+        with_wip_by_item = {
+            r.get("hammadde"): r for r in mr_with_wip_data if r.get("hammadde")
+        }
+        self.assertEqual(
+            flt(with_wip_by_item[self.iso_bom_rm].get("brut_ihtiyac")), 60.0
+        )
+        self.assertEqual(
+            flt(with_wip_by_item[self.extra_wip_rm].get("brut_ihtiyac")), 9.0
+        )
+
+        # Standard filter excludes both FG and In-Process (WIP) Rework WO extra items
+        _, mr_std_data, *_ = material_requirement.execute(
+            {**leveled_filters, "rework_filter": "Standard"}
+        )
+        std_by_item = {r.get("hammadde"): r for r in mr_std_data if r.get("hammadde")}
+        self.assertNotIn(self.extra_only_rm, std_by_item)
+        self.assertNotIn(self.extra_wip_rm, std_by_item)
+        self.assertEqual(flt(std_by_item[self.iso_bom_rm].get("brut_ihtiyac")), 60.0)
 
         # Isolated RWK-WO extra raw material reserves Bin.reserved_qty_for_production and enters mrp_analysis
         extra_reserved = frappe.db.get_value(
@@ -870,8 +931,15 @@ class TestMrpReworkIntegration(KTABaseTestCase):
             )
             self.assertEqual(flt(wip_row.get("total")), expected_wip)
 
-        # Create SO (100 qty) for the remaining 3 reports
-        self._create_sales_order(self.fg_item, 100, start_date_str)
+        # Create SO (100 qty) scheduled so its backward PSW lands in target_monday
+        lt = resolve_lead_time(
+            delivery_date=self.target_monday,
+            item_code=self.fg_item,
+            customer=self.customer,
+            address=self.customer_address,
+        )
+        so_delivery_date = str(add_days(self.target_monday, lt.total_days))
+        self._create_sales_order(self.fg_item, 100, so_delivery_date)
 
         # 2. Work Order Planning
         for rf, exp_open, exp_sales, exp_req in (
