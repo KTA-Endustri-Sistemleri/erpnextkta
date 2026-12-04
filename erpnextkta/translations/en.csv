@@ -2675,3 +2675,154 @@ Termin / Varış Tarihi,Delivery / Arrival Date
 Anlık Stok Rezervasyonu (Klasik),Instant Stock Reservation (Classic)
 Kapasiteye Dağıtılmış Tüketim (Zaman Fazlı),Capacity-Leveled Consumption (Time-Phased)
 "İş emirlerinin hammadde ihtiyacının nasıl karşılanacağını belirler. 'Kapasiteye Dağıtılmış Tüketim (Zaman Fazlı)' (Varsayılan) modunda iş emirleri ambar stokunu peşin kilitlemez; operasyonlarda henüz tüketilmemiş Work Order bileşen kalanları (required_qty - consumed_qty) kapasite planındaki üretim haftalarına yayılır, yeni üretim talepleri ise BOM'dan patlatılır. 'Anlık Stok Rezervasyonu (Klasik)' modunda ise açık iş emirlerinin kalan rezervasyonları (Bin.reserved_qty_for_production) bugünkü serbest stoktan peşin düşülür.","Determines how raw material requirements for work orders are fulfilled. In 'Capacity-Leveled Consumption (Time-Phased)' (Default) mode, work orders do not lock warehouse stock upfront; unconsumed Work Order component remainders in operations (required_qty - consumed_qty) are distributed across production weeks in the capacity plan, while new production demands are exploded from the BOM. In 'Instant Stock Reservation (Classic)' mode, remaining reservations of open work orders (Bin.reserved_qty_for_production) are deducted upfront from today's free stock."
+KTA MRP Kokpiti,KTA MRP Cockpit
+Malzeme & Satınalma,Material & Purchasing
+Kapasite & Üretim Özeti,Capacity & Production Summary
+Senaryo (What-If),What-If Scenario
+Bugün Sipariş Ver,Order Today
+Taslak PO Oluştur,Create Draft PO
+Satınalma Talebi (MR),Material Request (MR)
+Senaryoyu Hesapla,Calculate Scenario
+Malzeme & Satınalma Kontrol Kulesi,Material & Purchasing Control Tower
+Kapasite & Üretim Özeti (Salt-Okunur),Capacity & Production Summary (Read-Only)
+Senaryo (What-If) Simülasyonu,What-If Scenario Simulation
+Geriye İzleme,Backward Traceability
+Tedarikçi Sepeti,Supplier Cart
+Seçili satırlar için taslak satınalma belgeleri oluşturuldu.,Draft purchasing documents have been created for the selected rows.
+Aktif İş Emri Tüketim Stratejisi,Active Work Order Consumption Strategy
+MRP Kokpit Sekmeleri,MRP Cockpit Tabs
+Planlama Tarih Ufku,Planning Date Horizon
+Tüm Tedarikçiler,All Suppliers
+Tüm Ürün Grupları,All Product Groups
+Verileri Yenile,Refresh Data
+Zaman Fazlı WO Kalan Tüketimi,Time-Phased WO Remainder Consumption
+Kritik MRP Göstergeleri,Critical MRP Indicators
+Bugün Sipariş Ver (Lead Time Kritik),Order Today (Lead Time Critical)
+Temin süresi nedeniyle hemen sipariş açılmalı,Order must be placed immediately due to lead time
+Acil Eksik (< 4 Hafta),Urgent Shortage (< 4 Weeks)
+Önümüzdeki 4 hafta içinde net eksik riski,Net shortage risk within the next 4 weeks
+Antrepo Kurtarıcı Sinyali,Bonded Warehouse Rescue Signal
+Yeni PO yerine antrepo çekimiyle kurtarılabilir,Can be resolved by bonded warehouse withdrawal instead of a new PO
+Kapasite / Uyuşmazlık Riski,Capacity / Discrepancy Risk
+Darboğaz Grup,Bottleneck Group
+Bloke mal kabul kayıtları ve kapasite aşımı,Blocked receiving records and capacity overrun
+Hammadde Hazırlık Durumu (ATP),Raw Material Readiness (ATP)
+Bu mamul için hammadde ATP detayı bulunamadı.,No raw material ATP details found for this finished good.
+Gerekli,Required
+Satınalma Sekmesinde Aç →,Open in Purchasing Tab →
+Salt-Okunur Bağlam · İş Emri Yönetimi Shopfloor Hub'dadır,Read-Only Context · Work Order Management Is in Shopfloor Hub
+Kapasite Görünümü,Capacity View
+Kapasite Planı (Dengelenmiş),Capacity Plan (Leveled)
+PSW (Ham Talep),PSW (Raw Demand)
+Sevk Haftası,Shipment Week
+Detayları Görmek İçin Bir Mamul Satırı Seçiniz.,Select a Finished Good Row to View Details.
+Üretim Zaman Çizelgesi (Salt-Okunur),Production Timeline (Read-Only)
+Kapasite Özeti Yükleniyor...,Loading Capacity Summary...
+Gösterilecek Kapasite Planı Verisi Bulunamadı.,No Capacity Plan Data Found to Display.
+Ürün Grubu / Mamul,Product Group / Finished Good
+Kapasite / ATP,Capacity / ATP
+Shopfloor İş Emri Özeti,Shopfloor Work Order Summary
+Bu mamul için aktif Shopfloor iş emri kaydı bulunmuyor.,No active Shopfloor work order records found for this finished good.
+Sepetteki Kalemler,Items in Cart
+Sepetten Çıkar,Remove from Cart
+Miktarları Gizle,Hide Quantities
+Miktarları Düzenle,Edit Quantities
+Satınalma Talebi (MR) Oluştur,Create Material Request (MR)
+MRP Verileri Hesaplanıyor...,Calculating MRP Data...
+Seçili Filtrelere Uygun Hammadde Bulunamadı.,No Raw Materials Found Matching Selected Filters.
+Sipariş İhtiyacı Olanları Seç,Select Items Requiring Order
+Hammadde & Tedarikçi,Raw Material & Supplier
+Sipariş Zamanı,Order Timing
+Stok (Fiziksel / WO Rez.),Stock (Physical / WO Res.)
+Tedarikçi Kalemlerini Seç,Select Supplier Items
+Sepete Ekle,Add to Cart
+Pkt,Pack
+LT,LT
+{0}g,{0}d
+İlk Eksik,First Shortage
+Görünüm Modu,View Mode
+Kalem Bazlı,By Item
+Tedarikçi Bazlı,By Supplier
+Metrik,Metric
+Brüt Tüketim,Gross Consumption
+Projeksiyon,Projection
+"Hammadde, Açıklama Veya Tedarikçi Ara...","Search Raw Material, Description, or Supplier..."
+Bugün Ver!,Order Today!
+Acil (< 4 Hafta),Urgent (< 4 Weeks)
+Arz Yeterli,Supply Sufficient
+Hammadde → Mamul / Shopfloor İş Emirleri,Raw Material → Finished Good / Shopfloor Work Orders
+Bu hammadde için bağlı mamul veya açık iş emri bulunamadı.,No linked finished goods or open work orders found for this raw material.
+Riskteki Müşteri Siparişleri,Sales Orders at Risk
+Risk altında müşteri siparişi tespit edilmedi.,No sales orders at risk detected.
+Geriye İzleme Çekmecesi,Backward Traceability Drawer
+Net Eksik / Sipariş,Net Shortage / Order
+Kapsama,Coverage
+{0}h,{0}w
+İzlenebilirlik Zinciri Yükleniyor...,Loading Traceability Chain...
+Açık Tedarik Boru Hattı,Open Supply Pipeline
+Üretim Kapasite Bağlamı (Salt-Okunur),Production Capacity Context (Read-Only)
+İlişkili ürün grubu kapasite verisi yok.,No capacity data for the related product group.
+Tedarikçi Kota & Taslak PO Oluştur,Supplier Quota & Create Draft PO
+Grup Kapasite Doluluk Karşılaştırması,Group Capacity Utilization Comparison
+Senaryo,Scenario
+Simülasyon çalıştırıldığında grup kapasite karşılaştırması burada görünür.,Group capacity comparison appears here when the simulation is run.
+%100 Kapasite Eşiği,100% Capacity Threshold
+Risk Altındaki Müşteri Siparişleri,Sales Orders at Risk
+Mevcut senaryoda risk altında müşteri siparişi bulunmuyor.,No sales orders are at risk in the current scenario.
+Bellek İçi Senaryo Simülasyonu,In-Memory Scenario Simulation
+Veritabanına Kaydedilmez,Not Saved to Database
+Talep Senaryosu Ekle,Add Demand Scenario
+Mamul Kodu...,Finished Good Code...
+Hafta Seçiniz,Select Week
+Talep Ekle,Add Demand
+Arz Şoku Ekle,Add Supply Shock
+Antrepo Çekimini Hızlandır,Accelerate Bonded Release
+PO Gecikmesi Ekle,Add PO Delay
+Hedef Hafta,Target Week
+Şok Ekle,Add Shock
++{0}h,+{0}w
+Hammadde & Satınalma Fark Analizi,Raw Material & Purchasing Variance Analysis
+Etkilenen Kalem,Affected Item
+Senaryo Farkını CSV'ye Aktar,Export Scenario Variance to CSV
+Varsayım ekleyip 'Senaryoyu Hesapla' butonuna basınız.,Add assumptions and click 'Calculate Scenario'.
+Bu senaryoda hammadde sipariş veya eksik miktarlarında fark oluşmadı.,No variance occurred in raw material order or shortage quantities in this scenario.
+Mevcut Sipariş,Current Order
+Senaryo Sipariş,Scenario Order
+Sipariş Farkı,Order Variance
+Net Fark,Net Variance
+Fiziksel Stok,Physical Stock
+WO Rezerve,WO Reserved
+Mevcut Net Eksik,Current Net Shortage
+Senaryo Net Eksik,Scenario Net Shortage
+Net Eksik Farkı,Net Shortage Variance
+Mevcut İlk Eksik Hafta,Current First Shortage Week
+Senaryo İlk Eksik Hafta,Scenario First Shortage Week
+Etki Özeti,Impact Summary
+Malzeme Hazır,Material Ready
+PO/Antrepo,PO/Bonded
+Gecikmiş,Overdue
+Antrepo Çek,Release Bonded
+Gümrük +{0}g,Customs +{0}d
+Gümrük +g,Customs +d
+Planlı ({0}),Planned ({0})
+Planlı,Planned
+Kokpit verileri yüklenirken bir hata oluştu.,An error occurred while loading cockpit data.
+İzlenebilirlik detayları alınamadı.,Could not retrieve traceability details.
+{0} adet taslak Satınalma Siparişi oluşturuldu.,{0} draft Purchase Order(s) created.
+{0} adet taslak Satınalma Talebi oluşturuldu.,{0} draft Material Request(s) created.
+Taslak belge oluşturulurken hata oluştu.,An error occurred while creating draft document.
+Senaryo simülasyonu çalıştırılırken hata oluştu.,An error occurred while running scenario simulation.
+Geçersiz belge tipi: {0},Invalid document type: {0}
+Bu işlem için {0} oluşturma yetkiniz yok.,You do not have permission to create {0} for this operation.
+Sipariş oluşturmak için miktarı 0'dan büyük en az bir kalem seçiniz.,Select at least one item with quantity greater than 0 to create an order.
+{0} kalemi için tedarikçi belirtilmelidir.,Supplier must be specified for item {0}.
+Açık tamamen kapandı,Shortage completely resolved
+Açık azaldı,Shortage decreased
+Yeni malzeme açığı oluştu,New material shortage occurred
+Açık ve sipariş ihtiyacı arttı,Shortage and order requirement increased
+Önerilen sipariş arttı,Suggested order increased
+Önerilen sipariş azaldı,Suggested order decreased
+Termin haftası veya statü değişti,Due week or status changed
+{0} hammaddesinde açık/ihtiyaç artışı,Shortage/requirement increase in raw material {0}
+{0} grubunda kapasite sıkışıklığı,Capacity bottleneck in group {0}
+Mal Girişe Hazır,Ready for Goods Receipt

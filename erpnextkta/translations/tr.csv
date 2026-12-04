@@ -1822,3 +1822,156 @@ Termin / Varış Tarihi,Termin / Varış Tarihi
 Anlık Stok Rezervasyonu (Klasik),Anlık Stok Rezervasyonu (Klasik)
 Kapasiteye Dağıtılmış Tüketim (Zaman Fazlı),Kapasiteye Dağıtılmış Tüketim (Zaman Fazlı)
 "İş emirlerinin hammadde ihtiyacının nasıl karşılanacağını belirler. 'Kapasiteye Dağıtılmış Tüketim (Zaman Fazlı)' (Varsayılan) modunda iş emirleri ambar stokunu peşin kilitlemez; operasyonlarda henüz tüketilmemiş Work Order bileşen kalanları (required_qty - consumed_qty) kapasite planındaki üretim haftalarına yayılır, yeni üretim talepleri ise BOM'dan patlatılır. 'Anlık Stok Rezervasyonu (Klasik)' modunda ise açık iş emirlerinin kalan rezervasyonları (Bin.reserved_qty_for_production) bugünkü serbest stoktan peşin düşülür.","İş emirlerinin hammadde ihtiyacının nasıl karşılanacağını belirler. 'Kapasiteye Dağıtılmış Tüketim (Zaman Fazlı)' (Varsayılan) modunda iş emirleri ambar stokunu peşin kilitlemez; operasyonlarda henüz tüketilmemiş Work Order bileşen kalanları (required_qty - consumed_qty) kapasite planındaki üretim haftalarına yayılır, yeni üretim talepleri ise BOM'dan patlatılır. 'Anlık Stok Rezervasyonu (Klasik)' modunda ise açık iş emirlerinin kalan rezervasyonları (Bin.reserved_qty_for_production) bugünkü serbest stoktan peşin düşülür."
+KTA MRP Kokpiti,KTA MRP Kokpiti
+Malzeme & Satınalma,Malzeme & Satınalma
+Kapasite & Üretim Özeti,Kapasite & Üretim Özeti
+Senaryo (What-If),Senaryo (What-If)
+Bugün Sipariş Ver,Bugün Sipariş Ver
+Taslak PO Oluştur,Taslak PO Oluştur
+Satınalma Talebi (MR),Satınalma Talebi (MR)
+Senaryoyu Hesapla,Senaryoyu Hesapla
+Malzeme & Satınalma Kontrol Kulesi,Malzeme & Satınalma Kontrol Kulesi
+Kapasite & Üretim Özeti (Salt-Okunur),Kapasite & Üretim Özeti (Salt-Okunur)
+Senaryo (What-If) Simülasyonu,Senaryo (What-If) Simülasyonu
+Geriye İzleme,Geriye İzleme
+Tedarikçi Sepeti,Tedarikçi Sepeti
+Seçili satırlar için taslak satınalma belgeleri oluşturuldu.,Seçili satırlar için taslak satınalma belgeleri oluşturuldu.
+Aktif İş Emri Tüketim Stratejisi,Aktif İş Emri Tüketim Stratejisi
+MRP Kokpit Sekmeleri,MRP Kokpit Sekmeleri
+Planlama Tarih Ufku,Planlama Tarih Ufku
+Tüm Tedarikçiler,Tüm Tedarikçiler
+Tüm Ürün Grupları,Tüm Ürün Grupları
+Verileri Yenile,Verileri Yenile
+Zaman Fazlı WO Kalan Tüketimi,Zaman Fazlı WO Kalan Tüketimi
+Kritik MRP Göstergeleri,Kritik MRP Göstergeleri
+Bugün Sipariş Ver (Lead Time Kritik),Bugün Sipariş Ver (Lead Time Kritik)
+Temin süresi nedeniyle hemen sipariş açılmalı,Temin süresi nedeniyle hemen sipariş açılmalı
+Acil Eksik (< 4 Hafta),Acil Eksik (< 4 Hafta)
+Önümüzdeki 4 hafta içinde net eksik riski,Önümüzdeki 4 hafta içinde net eksik riski
+Antrepo Kurtarıcı Sinyali,Antrepo Kurtarıcı Sinyali
+Yeni PO yerine antrepo çekimiyle kurtarılabilir,Yeni PO yerine antrepo çekimiyle kurtarılabilir
+Kapasite / Uyuşmazlık Riski,Kapasite / Uyuşmazlık Riski
+Darboğaz Grup,Darboğaz Grup
+Bloke mal kabul kayıtları ve kapasite aşımı,Bloke mal kabul kayıtları ve kapasite aşımı
+Hammadde Hazırlık Durumu (ATP),Hammadde Hazırlık Durumu (ATP)
+Bu mamul için hammadde ATP detayı bulunamadı.,Bu mamul için hammadde ATP detayı bulunamadı.
+Gerekli,Gerekli
+Satınalma Sekmesinde Aç →,Satınalma Sekmesinde Aç →
+Salt-Okunur Bağlam · İş Emri Yönetimi Shopfloor Hub'dadır,Salt-Okunur Bağlam · İş Emri Yönetimi Shopfloor Hub'dadır
+Kapasite Görünümü,Kapasite Görünümü
+Kapasite Planı (Dengelenmiş),Kapasite Planı (Dengelenmiş)
+PSW (Ham Talep),PSW (Ham Talep)
+Sevk Haftası,Sevk Haftası
+Detayları Görmek İçin Bir Mamul Satırı Seçiniz.,Detayları Görmek İçin Bir Mamul Satırı Seçiniz.
+Üretim Zaman Çizelgesi (Salt-Okunur),Üretim Zaman Çizelgesi (Salt-Okunur)
+Kapasite Özeti Yükleniyor...,Kapasite Özeti Yükleniyor...
+Gösterilecek Kapasite Planı Verisi Bulunamadı.,Gösterilecek Kapasite Planı Verisi Bulunamadı.
+Ürün Grubu / Mamul,Ürün Grubu / Mamul
+Kapasite / ATP,Kapasite / ATP
+Devir,Devir
+Shopfloor İş Emri Özeti,Shopfloor İş Emri Özeti
+Bu mamul için aktif Shopfloor iş emri kaydı bulunmuyor.,Bu mamul için aktif Shopfloor iş emri kaydı bulunmuyor.
+Sepetteki Kalemler,Sepetteki Kalemler
+Sepetten Çıkar,Sepetten Çıkar
+Miktarları Gizle,Miktarları Gizle
+Miktarları Düzenle,Miktarları Düzenle
+Satınalma Talebi (MR) Oluştur,Satınalma Talebi (MR) Oluştur
+MRP Verileri Hesaplanıyor...,MRP Verileri Hesaplanıyor...
+Seçili Filtrelere Uygun Hammadde Bulunamadı.,Seçili Filtrelere Uygun Hammadde Bulunamadı.
+Sipariş İhtiyacı Olanları Seç,Sipariş İhtiyacı Olanları Seç
+Hammadde & Tedarikçi,Hammadde & Tedarikçi
+Sipariş Zamanı,Sipariş Zamanı
+Stok (Fiziksel / WO Rez.),Stok (Fiziksel / WO Rez.)
+Tedarikçi Kalemlerini Seç,Tedarikçi Kalemlerini Seç
+Sepete Ekle,Sepete Ekle
+Pkt,Pkt
+LT,LT
+{0}g,{0}g
+İlk Eksik,İlk Eksik
+Görünüm Modu,Görünüm Modu
+Kalem Bazlı,Kalem Bazlı
+Tedarikçi Bazlı,Tedarikçi Bazlı
+Metrik,Metrik
+Brüt Tüketim,Brüt Tüketim
+Projeksiyon,Projeksiyon
+"Hammadde, Açıklama Veya Tedarikçi Ara...","Hammadde, Açıklama Veya Tedarikçi Ara..."
+Bugün Ver!,Bugün Ver!
+Acil (< 4 Hafta),Acil (< 4 Hafta)
+Arz Yeterli,Arz Yeterli
+Hammadde → Mamul / Shopfloor İş Emirleri,Hammadde → Mamul / Shopfloor İş Emirleri
+Bu hammadde için bağlı mamul veya açık iş emri bulunamadı.,Bu hammadde için bağlı mamul veya açık iş emri bulunamadı.
+Riskteki Müşteri Siparişleri,Riskteki Müşteri Siparişleri
+Risk altında müşteri siparişi tespit edilmedi.,Risk altında müşteri siparişi tespit edilmedi.
+Geriye İzleme Çekmecesi,Geriye İzleme Çekmecesi
+Net Eksik / Sipariş,Net Eksik / Sipariş
+Yok,Yok
+Kapsama,Kapsama
+{0}h,{0}h
+İzlenebilirlik Zinciri Yükleniyor...,İzlenebilirlik Zinciri Yükleniyor...
+Açık Tedarik Boru Hattı,Açık Tedarik Boru Hattı
+Üretim Kapasite Bağlamı (Salt-Okunur),Üretim Kapasite Bağlamı (Salt-Okunur)
+İlişkili ürün grubu kapasite verisi yok.,İlişkili ürün grubu kapasite verisi yok.
+Tedarikçi Kota & Taslak PO Oluştur,Tedarikçi Kota & Taslak PO Oluştur
+Grup Kapasite Doluluk Karşılaştırması,Grup Kapasite Doluluk Karşılaştırması
+Senaryo,Senaryo
+Simülasyon çalıştırıldığında grup kapasite karşılaştırması burada görünür.,Simülasyon çalıştırıldığında grup kapasite karşılaştırması burada görünür.
+%100 Kapasite Eşiği,%100 Kapasite Eşiği
+Risk Altındaki Müşteri Siparişleri,Risk Altındaki Müşteri Siparişleri
+Mevcut senaryoda risk altında müşteri siparişi bulunmuyor.,Mevcut senaryoda risk altında müşteri siparişi bulunmuyor.
+Bellek İçi Senaryo Simülasyonu,Bellek İçi Senaryo Simülasyonu
+Veritabanına Kaydedilmez,Veritabanına Kaydedilmez
+Talep Senaryosu Ekle,Talep Senaryosu Ekle
+Mamul Kodu...,Mamul Kodu...
+Hafta Seçiniz,Hafta Seçiniz
+Talep Ekle,Talep Ekle
+Arz Şoku Ekle,Arz Şoku Ekle
+Antrepo Çekimini Hızlandır,Antrepo Çekimini Hızlandır
+PO Gecikmesi Ekle,PO Gecikmesi Ekle
+Hedef Hafta,Hedef Hafta
+Şok Ekle,Şok Ekle
++{0}h,+{0}h
+Hammadde & Satınalma Fark Analizi,Hammadde & Satınalma Fark Analizi
+Etkilenen Kalem,Etkilenen Kalem
+Senaryo Farkını CSV'ye Aktar,Senaryo Farkını CSV'ye Aktar
+Varsayım ekleyip 'Senaryoyu Hesapla' butonuna basınız.,Varsayım ekleyip 'Senaryoyu Hesapla' butonuna basınız.
+Bu senaryoda hammadde sipariş veya eksik miktarlarında fark oluşmadı.,Bu senaryoda hammadde sipariş veya eksik miktarlarında fark oluşmadı.
+Mevcut Sipariş,Mevcut Sipariş
+Senaryo Sipariş,Senaryo Sipariş
+Sipariş Farkı,Sipariş Farkı
+Net Fark,Net Fark
+Fiziksel Stok,Fiziksel Stok
+WO Rezerve,WO Rezerve
+Mevcut Net Eksik,Mevcut Net Eksik
+Senaryo Net Eksik,Senaryo Net Eksik
+Net Eksik Farkı,Net Eksik Farkı
+Mevcut İlk Eksik Hafta,Mevcut İlk Eksik Hafta
+Senaryo İlk Eksik Hafta,Senaryo İlk Eksik Hafta
+Etki Özeti,Etki Özeti
+Malzeme Hazır,Malzeme Hazır
+PO/Antrepo,PO/Antrepo
+Gecikmiş,Gecikmiş
+Antrepo Çek,Antrepo Çek
+Gümrük +{0}g,Gümrük +{0}g
+Gümrük +g,Gümrük +g
+Planlı ({0}),Planlı ({0})
+Planlı,Planlı
+Kokpit verileri yüklenirken bir hata oluştu.,Kokpit verileri yüklenirken bir hata oluştu.
+İzlenebilirlik detayları alınamadı.,İzlenebilirlik detayları alınamadı.
+{0} adet taslak Satınalma Siparişi oluşturuldu.,{0} adet taslak Satınalma Siparişi oluşturuldu.
+{0} adet taslak Satınalma Talebi oluşturuldu.,{0} adet taslak Satınalma Talebi oluşturuldu.
+Taslak belge oluşturulurken hata oluştu.,Taslak belge oluşturulurken hata oluştu.
+Senaryo simülasyonu çalıştırılırken hata oluştu.,Senaryo simülasyonu çalıştırılırken hata oluştu.
+Geçersiz belge tipi: {0},Geçersiz belge tipi: {0}
+Bu işlem için {0} oluşturma yetkiniz yok.,Bu işlem için {0} oluşturma yetkiniz yok.
+Sipariş oluşturmak için miktarı 0'dan büyük en az bir kalem seçiniz.,Sipariş oluşturmak için miktarı 0'dan büyük en az bir kalem seçiniz.
+{0} kalemi için tedarikçi belirtilmelidir.,{0} kalemi için tedarikçi belirtilmelidir.
+Açık tamamen kapandı,Açık tamamen kapandı
+Açık azaldı,Açık azaldı
+Yeni malzeme açığı oluştu,Yeni malzeme açığı oluştu
+Açık ve sipariş ihtiyacı arttı,Açık ve sipariş ihtiyacı arttı
+Önerilen sipariş arttı,Önerilen sipariş arttı
+Önerilen sipariş azaldı,Önerilen sipariş azaldı
+Termin haftası veya statü değişti,Termin haftası veya statü değişti
+{0} hammaddesinde açık/ihtiyaç artışı,{0} hammaddesinde açık/ihtiyaç artışı
+{0} grubunda kapasite sıkışıklığı,{0} grubunda kapasite sıkışıklığı
+Mal Girişe Hazır,Mal Girişe Hazır
