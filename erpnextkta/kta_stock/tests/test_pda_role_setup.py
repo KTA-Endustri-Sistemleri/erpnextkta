@@ -281,3 +281,58 @@ class TestPdaRoleSetup(KTABaseTestCase):
         self.assertEqual(
             frappe.db.get_value("User", pure_user.name, "user_type"), "System User"
         )
+
+    def test_backfill_adds_pda_stock_role_non_destructively(self):
+        from erpnextkta.kta_stock.setup import (
+            PDA_ROLE_STOCK_USER,
+            setup_pda_roles_and_permissions,
+        )
+        from erpnextkta.patches.v4_4.setup_pda_stock_role_and_backfill import (
+            backfill_existing_pda_stock_operators,
+        )
+
+        setup_pda_roles_and_permissions()
+        self._ensure_role("Stock User", desk_access=1)
+        self._ensure_role("Stock Manager", desk_access=1)
+
+        uid = frappe.generate_hash("", 5)
+        ambar_user, _ = self._create_user_and_employee(
+            email=f"pda_backfill_ambar_{uid}@example.com",
+            first_name=f"_Test Backfill Ambar {uid}",
+            roles=["Stock User"],
+            department="AMBAR - KTA",
+            user_type="System User",
+        )
+        sevk_user, _ = self._create_user_and_employee(
+            email=f"pda_backfill_sevk_{uid}@example.com",
+            first_name=f"_Test Backfill Sevk {uid}",
+            roles=["Stock Manager"],
+            department="Sevk",
+            user_type="System User",
+        )
+        other_dept_user, _ = self._create_user_and_employee(
+            email=f"pda_backfill_other_{uid}@example.com",
+            first_name=f"_Test Backfill Other {uid}",
+            roles=["Stock User"],
+            department=f"_Test Üretim {uid}",
+            user_type="System User",
+        )
+        disabled_user, _ = self._create_user_and_employee(
+            email=f"pda_backfill_dis_{uid}@example.com",
+            first_name=f"_Test Backfill Dis {uid}",
+            roles=["Stock User"],
+            department="AMBAR - KTA",
+            user_type="System User",
+            enabled=0,
+        )
+
+        added_first = backfill_existing_pda_stock_operators()
+        self.assertGreaterEqual(added_first, 2)
+        self.assertIn(PDA_ROLE_STOCK_USER, frappe.get_roles(ambar_user))
+        self.assertIn("Stock User", frappe.get_roles(ambar_user))
+        self.assertIn(PDA_ROLE_STOCK_USER, frappe.get_roles(sevk_user))
+        self.assertIn("Stock Manager", frappe.get_roles(sevk_user))
+        self.assertNotIn(PDA_ROLE_STOCK_USER, frappe.get_roles(other_dept_user))
+        self.assertNotIn(PDA_ROLE_STOCK_USER, frappe.get_roles(disabled_user))
+
+        self.assertEqual(backfill_existing_pda_stock_operators(), 0)
