@@ -1,0 +1,44 @@
+{
+ "content": null,
+ "creation": "2026-12-04 20:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "idx": 0,
+ "modified": "2026-12-04 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "kta_mrp",
+ "name": "mrp-cockpit",
+ "owner": "Administrator",
+ "page_name": "mrp-cockpit",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Manufacturing Manager"
+  },
+  {
+   "role": "Manufacturing User"
+  },
+  {
+   "role": "Stock Manager"
+  },
+  {
+   "role": "Stock User"
+  },
+  {
+   "role": "Purchase Manager"
+  },
+  {
+   "role": "Purchase User"
+  },
+  {
+   "role": "Employee"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "KTA MRP Kokpiti"
+}
