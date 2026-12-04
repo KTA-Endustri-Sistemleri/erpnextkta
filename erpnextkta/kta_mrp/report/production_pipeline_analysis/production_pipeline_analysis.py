@@ -16,14 +16,20 @@ def execute(filters=None):
     normalize_rework_filter(filters.get("rework_filter"))
 
     # 1. Tarih Aralığı
-    today = date.today()
-    from_date = getdate(filters.get("from_date")) or today
-    to_date = getdate(filters.get("to_date")) or add_days(today, 90)
+    from erpnextkta.kta_mrp.mrp_engine.capacity import get_monday_of_current_week
 
+    monday = get_monday_of_current_week()
+    from_date = (
+        getdate(filters.get("from_date")) if filters.get("from_date") else monday
+    )
+    to_date = (
+        getdate(filters.get("to_date"))
+        if filters.get("to_date")
+        else add_days(monday, 90)
+    )
     first_week_label = normalize_week_label(get_week_label(from_date))
 
-    # 2. Sevk Parametreleri ve Fiziksel Stok
-    sevk_map = get_sevk_parametreleri_map()
+    # 2. Fiziksel Stok
     physical_stock = get_physical_stock_total(filters)
 
     # 3. DİNAMİK KAPASİTE TESPİTİ
@@ -71,7 +77,7 @@ def execute(filters=None):
         cache_key = (item_code, customer)
         if cache_key not in packing_cache:
             p_val = frappe.db.get_value(
-                "Item Customer",
+                "Item Customer Detail",
                 {"parent": item_code, "customer_name": customer},
                 "custom_musteri_paketleme_miktari",
             )
@@ -84,19 +90,20 @@ def execute(filters=None):
 
         delivery_date = getdate(item.delivery_date)
         address = item.shipping_address_name
-        params = (
-            sevk_map.get((customer, address))
-            or sevk_map.get((customer, None))
-            or {"prod": 0, "del": 0}
-        )
+        from erpnextkta.kta_mrp.mrp_engine.lead_time import resolve_lead_time
 
-        ship_date = add_days(delivery_date, -params["del"])
-        prod_date = add_days(delivery_date, -(params["del"] + params["prod"]))
+        lt = resolve_lead_time(
+            delivery_date=delivery_date,
+            item_code=item_code,
+            customer=customer,
+            address=address,
+        )
+        ship_date = lt.ship_date
+        prod_date = lt.prod_start_date
 
         target_delivery = max(delivery_date, from_date)
         target_ship = max(ship_date, from_date)
         target_prod = max(prod_date, from_date)
-
         if ship_date < from_date:
             total_backlog += qty
         else:
@@ -384,23 +391,6 @@ def get_physical_stock_total(filters):
         tuple(params),
     )
     return flt(res[0][0]) if res else 0
-
-
-def get_sevk_parametreleri_map():
-    records = frappe.get_all(
-        "KTA Sevk Parametreleri",
-        fields=[
-            "customer_name",
-            "customer_address",
-            "production_time",
-            "delivery_time",
-        ],
-    )
-    sevk_map = {}
-    for r in records:
-        key = (r.customer_name, r.customer_address)
-        sevk_map[key] = {"prod": r.production_time or 0, "del": r.delivery_time or 0}
-    return sevk_map
 
 
 def normalize_week_label(label):
