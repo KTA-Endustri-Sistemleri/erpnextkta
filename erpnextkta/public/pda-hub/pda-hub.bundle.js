@@ -18,6 +18,21 @@ export function mountPdaHub(targetSelector = "#pda-app") {
   return app;
 }
 
+export function registerPdaServiceWorker(
+  nav = typeof navigator !== "undefined" ? navigator : null
+) {
+  if (
+    !nav ||
+    !("serviceWorker" in nav) ||
+    typeof nav.serviceWorker?.register !== "function"
+  ) {
+    return null;
+  }
+  return nav.serviceWorker
+    .register("/pda-sw.js", { scope: "/pda" })
+    .catch(() => null);
+}
+
 if (typeof document !== "undefined") {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
@@ -25,5 +40,13 @@ if (typeof document !== "undefined") {
     });
   } else {
     mountPdaHub("#pda-app");
+  }
+
+  if (document.readyState === "complete") {
+    registerPdaServiceWorker();
+  } else if (typeof window !== "undefined") {
+    window.addEventListener("load", () => {
+      registerPdaServiceWorker();
+    });
   }
 }

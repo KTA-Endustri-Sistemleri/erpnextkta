@@ -298,7 +298,7 @@
 
 <h2>📱 11. Bağımsız PDA Depo Merkezi (<code>/pda</code>)</h2>
 
-<p>El terminalleri (Zebra, Honeywell vb.) ve mobil tarayıcılar için Desk arayüzünün ağır yükünden tamamen arındırılmış, PWA destekli (<code>manifest.webmanifest</code>, <code>pda-hub.bundle</code>) tam ekran operasyon merkezidir. Standart Desk navbar veya liste formlarını yüklemeden saniyeler içinde açılır; merkezi modül kayıt defteri (<code>PDA_MODULE_REGISTRY</code>) üzerinden rol bazlı olarak <strong>Stock</strong> ana menüsünü ve 5 saha depo ekranını tek kabukta birleştirir.</p>
+<p>El terminalleri (Zebra, Honeywell vb.) ve mobil tarayıcılar için Desk arayüzünün ağır yükünden tamamen arındırılmış, tam kurulabilir PWA destekli (<code>/pda-manifest.webmanifest</code>, <code>pda-hub/icons/</code> KTA ikon seti, <code>/pda-sw.js</code> Service Worker ve <code>pda-hub.bundle</code>) tam ekran operasyon merkezidir. Standart Desk navbar veya liste formlarını yüklemeden saniyeler içinde açılır; merkezi modül kayıt defteri (<code>PDA_MODULE_REGISTRY</code>) üzerinden rol bazlı olarak <strong>Stock</strong> ana menüsünü ve 5 saha depo ekranını tek kabukta birleştirir.</p>
 
 <div class="kta-doc-info success">
   <strong>Doğrudan Erişim &amp; Saf Saha İzolasyonu:</strong> Yetkili cihazlarda doğrudan <strong><code>/pda</code></strong> adresinden tam ekran el terminali olarak açılır ve cihaz ana ekranına PWA olarak eklenebilir. Yalnızca <code>KTA PDA Stock User</code> (<code>desk_access = 0</code>, <code>home_page = "/pda"</code>) rolünü taşıyan saf <code>Website User</code> operatörleri, doğrudan <code>/login</code> üzerinden giriş yaptığında dahi <code>/app</code> Desk arayüzüne geçemeden otomatik olarak <code>/pda</code> ekranına yönlendirilir.
@@ -436,6 +436,18 @@
       </tr>
     </tbody>
   </table>
+</div>
+
+<h3>E. Kurulabilir PWA Mimarisi, Service Worker (<code>/pda-sw.js</code>) ve HTTPS Zorunluluğu</h3>
+<ul>
+  <li><strong>Web App Manifest ve KTA İkon Seti (<code>pda-hub/icons/</code>):</strong> <code>erpnextkta/public/pda-hub/manifest.webmanifest</code> kaynağındaki manifest dosyası, <code>erpnextkta/www/pda_manifest.py</code> (<code>no_cache = 1</code>, Guest erişimine açık) ve <code>erpnextkta/www/pda-manifest.webmanifest</code> tarafından <code>/pda-manifest.webmanifest</code> rotası üzerinden <code>Content-Type: application/manifest+json</code> başlığıyla servis edilir; <code>start_url: "/pda"</code>, <code>scope: "/pda"</code> ve <code>display: "standalone"</code> tanımıyla tarayıcı adres çubuğu olmadan tam ekran kurulum sağlar. <code>erpnextkta/www/pda.html</code> içinde <code>&lt;link rel="manifest" href="/pda-manifest.webmanifest" /&gt;</code> bağlantısı ile <code>pda-hub/icons/</code> altındaki KTA logo ve ikonları (<code>favicon-32.png</code>, <code>icon-192.png</code>, <code>icon-512.png</code>), iOS/iPadOS ana ekranı için <code>apple-touch-icon.png</code> (<code>180x180</code>) ve <code>apple-mobile-web-app-status-bar-style</code> / <code>apple-mobile-web-app-title</code> meta etiketleri yer alır.</li>
+  <li><strong>Service Worker (<code>/pda-sw.js</code>):</strong> <code>erpnextkta/www/pda_sw.py</code> ve <code>erpnextkta/www/pda-sw.js</code> tarafından <code>no_cache = 1</code> ile (misafir/Guest dahil login yönlendirmesi yapmadan) sunulur ve <code>kta-pda-&lt;build_version&gt;</code> önbellek sürümlemesiyle eski önbellekleri aktivasyonda otomatik temizler.</li>
+  <li><strong>Network-First Gezinme &amp; Çevrimdışı Yeniden Dene Ekranı:</strong> <code>/pda</code> HTML yanıtı oturuma özel <code>csrf_token</code> ve kilit durumu taşıdığından <strong>asla önbelleğe alınmaz</strong> (<code>mode === "navigate"</code> için <em>Network-First</em>). Wi-Fi veya sunucu erişimi kesildiğinde HTTP <code>503</code> ile sade, dokunmatik dostu <em>"KTA Depo Terminali — Ağ Bağlantısı Yok"</em> ekranı ve <code>Tekrar Dene</code> butonu gösterilir.</li>
+  <li><strong>Statik Varlık Önbelleği &amp; Güvenlik İstisnaları:</strong> <code>/assets/erpnextkta/pda-hub/</code> ve <code>/assets/erpnextkta/dist/</code> altındaki <code>pda-hub.bundle</code> dosyaları <em>Stale-While-Revalidate</em> stratejisiyle önbellekten hızlı yüklenirken arka planda güncellenir. <code>/api/</code>, <code>/login</code>, <code>/logout</code> istekleri, <code>GET</code> dışı çağrılar ve farklı origin istekleri Service Worker tarafından yakalanmaz.</li>
+</ul>
+
+<div class="kta-doc-info warning">
+  <strong>El Terminallerinde HTTPS Zorunluluğu:</strong> Zebra, Honeywell ve diğer el terminallerinde Chrome / WebView'ın Service Worker (<code>/pda-sw.js</code>) kaydını etkinleştirmesi ve cihaz ana ekranına tam kurulabilir PWA kısayolu eklenebilmesi için üretim ortamında <code>/pda</code> adresine geçerli SSL sertifikalı <strong>HTTPS</strong> üzerinden erişilmesi zorunludur (yalnızca yerel geliştirmede <code>localhost</code> istisnası geçerlidir).
 </div>
 
 </div>
