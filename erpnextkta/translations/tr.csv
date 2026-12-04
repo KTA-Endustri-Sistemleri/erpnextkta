@@ -831,3 +831,12 @@ Birim Fiyat,Birim Fiyat
 Tutar,Tutar
 İrsaliye,İrsaliye
 Genel Toplam,Genel Toplam
+İthalat Başlat,İthalat Başlat
+Sevkiyatın tahmini varış tarihini (ETA) giriniz.,Sevkiyatın tahmini varış tarihini (ETA) giriniz.
+İthalat sevkiyat bilgileri kaydedilirken hata oluştu.,İthalat sevkiyat bilgileri kaydedilirken hata oluştu.
+Yolda durumundaki irsaliyeler için 'Tahmini Varış Tarihi (ETA)' alanı zorunludur. Lütfen 'İthalat Başlat' penceresinden veya İthalat sekmesinden tahmini varış tarihini giriniz.,Yolda durumundaki irsaliyeler için 'Tahmini Varış Tarihi (ETA)' alanı zorunludur. Lütfen 'İthalat Başlat' penceresinden veya İthalat sekmesinden tahmini varış tarihini giriniz.
+Eksik Bilgi: Tahmini Varış Tarihi,Eksik Bilgi: Tahmini Varış Tarihi
+İşlem iptal edildi,İşlem iptal edildi
+Gümrüğe İade,Gümrüğe İade
+Reject,Reddet
+Hata,Hata

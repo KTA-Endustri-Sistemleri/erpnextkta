@@ -2,9 +2,19 @@
 # See license.txt
 
 import frappe
+import frappe.client
+import frappe.model.workflow
 from frappe.model.workflow import get_workflow, is_transition_condition_satisfied
+from frappe.utils import add_days, cint, nowdate, nowtime
 
-from erpnextkta.tests.test_utils import KTABaseTestCase
+from erpnextkta.tests.test_utils import (
+    KTABaseTestCase,
+    create_test_company,
+    create_test_item,
+    create_test_item_group,
+    create_test_warehouse,
+    setup_test_fiscal_years,
+)
 
 
 class TestPurchaseReceiptWorkflow(KTABaseTestCase):
@@ -314,3 +324,115 @@ class TestPurchaseReceiptWorkflow(KTABaseTestCase):
         pr.custom_uyusmazlik_nedeni = ""
         pr.custom_uyusmazlik_aciklamasi = ""
         pr._validate_dispute_fields()
+
+    def test_import_start_transition_requires_and_accepts_eta(self):
+        """Mal Girişe Hazır -> İthalat Başlat -> Yolda geçişi ETA zorunluluğunu uygulamalı ve kaydedilen ETA ile geçmelidir."""
+        customs_user = self._ensure_test_user(
+            "_test_pr_import_customs@example.com",
+            "Test Import Customs",
+            ["KTA Gümrük Sorumlusu", "Purchase User"],
+        )
+        frappe.set_user("Administrator")
+
+        original_po_required = frappe.db.get_single_value(
+            "Buying Settings", "po_required"
+        )
+        frappe.db.set_single_value("Buying Settings", "po_required", "No")
+
+        try:
+            company = create_test_company()
+            setup_test_fiscal_years(company)
+            item_group = create_test_item_group()
+            item = create_test_item(item_group)
+            warehouse = create_test_warehouse(company)
+
+            supplier = "_Test Supplier"
+            if not frappe.db.exists("Supplier", supplier):
+                frappe.get_doc(
+                    {
+                        "doctype": "Supplier",
+                        "supplier_name": supplier,
+                        "supplier_group": "All Supplier Groups",
+                        "supplier_type": "Company",
+                    }
+                ).insert(ignore_permissions=True)
+
+            default_currency = (
+                frappe.db.get_value("Company", company, "default_currency") or "TRY"
+            )
+            buying_price_list = (
+                frappe.db.get_value("Price List", {"buying": 1}, "name")
+                or "Standard Buying"
+            )
+            cost_center = frappe.db.get_value(
+                "Cost Center", {"company": company, "is_group": 0}, "name"
+            )
+
+            posting_date = str(nowdate())
+            loading_date = posting_date
+            eta_date = str(add_days(posting_date, 5))
+
+            pr = frappe.new_doc("Purchase Receipt")
+            pr.company = company
+            pr.supplier = supplier
+            pr.posting_date = posting_date
+            pr.posting_time = nowtime()
+            pr.set_posting_time = 1
+            pr.currency = default_currency
+            pr.conversion_rate = 1.0
+            pr.buying_price_list = buying_price_list
+            pr.price_list_currency = default_currency
+            pr.plc_conversion_rate = 1.0
+            pr.irsaliye_tarihi = posting_date
+            pr.irsaliye_no = "TEST-IMPORT-WAYBILL-001"
+            pr.append(
+                "items",
+                {
+                    "item_code": item,
+                    "qty": 5,
+                    "rate": 100.0,
+                    "uom": "Nos",
+                    "stock_uom": "Nos",
+                    "conversion_factor": 1.0,
+                    "warehouse": warehouse,
+                    "cost_center": cost_center,
+                },
+            )
+            pr.calculate_taxes_and_totals()
+            pr.insert(ignore_permissions=True)
+
+            self.assertEqual(pr.workflow_state, "Mal Girişe Hazır")
+            self.assertEqual(cint(pr.is_import_purchase_receipt), 0)
+            self.assertFalse(pr.tahmini_varis_tarihi)
+
+            frappe.set_user(customs_user)
+
+            with self.assertRaises(frappe.ValidationError):
+                frappe.model.workflow.apply_workflow(pr.as_dict(), "İthalat Başlat")
+
+            frappe.client.set_value(
+                "Purchase Receipt",
+                pr.name,
+                {
+                    "tahmini_varis_tarihi": eta_date,
+                    "yukleme_tarihi": loading_date,
+                },
+            )
+
+            pr.reload()
+            updated_doc = frappe.model.workflow.apply_workflow(
+                pr.as_dict(), "İthalat Başlat"
+            )
+            self.assertEqual(updated_doc.workflow_state, "Yolda")
+
+            pr.reload()
+            self.assertEqual(pr.workflow_state, "Yolda")
+            self.assertEqual(cint(pr.is_import_purchase_receipt), 1)
+            self.assertEqual(str(pr.tahmini_varis_tarihi), eta_date)
+            self.assertEqual(str(pr.yukleme_tarihi), loading_date)
+        finally:
+            frappe.set_user("Administrator")
+            if original_po_required is not None:
+                frappe.db.set_single_value(
+                    "Buying Settings", "po_required", original_po_required
+                )

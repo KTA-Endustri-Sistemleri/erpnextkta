@@ -1642,3 +1642,11 @@ Araç No,Fahrzeug Nr.
 Birim Fiyat,Stückpreis
 Tutar,Betrag
 İrsaliye,Beleg
+İthalat Başlat,Import Starten
+Sevkiyatın tahmini varış tarihini (ETA) giriniz.,Bitte geben Sie das voraussichtliche Ankunftsdatum (ETA) der Sendung ein.
+İthalat sevkiyat bilgileri kaydedilirken hata oluştu.,Beim Speichern der Importsendungsdaten ist ein Fehler aufgetreten.
+Yolda durumundaki irsaliyeler için 'Tahmini Varış Tarihi (ETA)' alanı zorunludur. Lütfen 'İthalat Başlat' penceresinden veya İthalat sekmesinden tahmini varış tarihini giriniz.,Das Feld 'Voraussichtliches Ankunftsdatum (ETA)' ist für Belege im Status Unterwegs erforderlich. Bitte geben Sie das voraussichtliche Ankunftsdatum im Fenster 'Import Starten' oder auf dem Tab Import ein.
+Eksik Bilgi: Tahmini Varış Tarihi,Fehlende Information: Voraussichtliches Ankunftsdatum
+İşlem iptal edildi,Vorgang abgebrochen
+Gümrüğe İade,Rückgabe an Zoll
+Reject,Ablehnen
