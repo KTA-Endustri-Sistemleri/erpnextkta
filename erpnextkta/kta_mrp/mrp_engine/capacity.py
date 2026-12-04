@@ -30,7 +30,8 @@ def build_capacity_plan(filters=None, settings=None):
 	"""Kapasite planını hesaplar ve rapor formatından bağımsız yapılandırılmış veri döndürür.
 
 	Dönen sözlük: valid_weeks, item_groups, group_capacity, plan, kanban_plan, wo_plan,
-	raw_mr_demands, item_week_demand, item_backlog.
+	raw_mr_demands, item_week_demand, item_backlog, item_week_wo, item_backlog_wo,
+	item_week_kanban, item_backlog_kanban, settings.
 	"""
 	filters = frappe._dict(filters or {})
 	cfg = settings or resolve_mrp_settings(filters)
@@ -259,5 +260,9 @@ def build_capacity_plan(filters=None, settings=None):
 		raw_mr_demands=raw_mr_demands,
 		item_week_demand=item_week_demand,
 		item_backlog=item_backlog,
+		item_week_wo=item_week_wo,
+		item_backlog_wo=item_backlog_wo,
+		item_week_kanban=item_week_kanban,
+		item_backlog_kanban=item_backlog_kanban,
 		settings=cfg,
 	)
