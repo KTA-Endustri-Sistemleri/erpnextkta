@@ -40,3 +40,4 @@ erpnextkta.patches.v4_18_2.link_stock_entry_type_label_template
 erpnextkta.patches.v4_18_2.seed_visual_zebra_templates
 erpnextkta.patches.v4_18_2.use_stock_transfer_label_template
 erpnextkta.patches.v4_22_1.restore_missing_stock_labels
+erpnextkta.patches.v4_22_2.setup_pda_stock_role_and_backfill
