@@ -370,8 +370,60 @@ class TestPdaPortal(KTABaseTestCase):
         self.assertIn('<div id="pda-app"></div>', html)
         self.assertIn("set_style", html)
         self.assertIn("pda-hub.bundle", html)
+        self.assertIn("/pda-manifest.webmanifest", html)
+        self.assertIn("/assets/erpnextkta/pda-hub/icons/apple-touch-icon.png", html)
+        self.assertIn("/assets/erpnextkta/pda-hub/icons/favicon-32.png", html)
         self.assertNotIn("Illegal template", html)
         self.assertNotIn("<title>Error</title>", html)
+
+    def test_pda_service_worker_renders_valid_js_for_guest(self):
+        from frappe.utils import set_request
+        from frappe.website.serve import get_response
+        from frappe.website.utils import clear_website_cache
+
+        try:
+            clear_website_cache("pda-sw.js")
+            frappe.set_user("Guest")
+            set_request(path="/pda-sw.js")
+            response = get_response("pda-sw.js")
+        finally:
+            clear_website_cache("pda-sw.js")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("javascript", response.mimetype)
+        body = response.get_data(as_text=True)
+        self.assertIn("kta-pda-", body)
+        self.assertIn("install", body)
+        self.assertIn("activate", body)
+        self.assertIn("fetch", body)
+        self.assertFalse(body.lstrip().startswith(("<!DOCTYPE", "<html")))
+        self.assertTrue(body.lstrip().startswith("const CACHE_NAME"))
+        self.assertNotIn("Illegal template", body)
+        self.assertNotIn("<title>Error</title>", body)
+
+    def test_pda_manifest_renders_valid_json_with_manifest_mimetype_for_guest(self):
+        from frappe.utils import set_request
+        from frappe.website.serve import get_response
+        from frappe.website.utils import clear_website_cache
+
+        try:
+            clear_website_cache("pda-manifest.webmanifest")
+            frappe.set_user("Guest")
+            set_request(path="/pda-manifest.webmanifest")
+            response = get_response("pda-manifest.webmanifest")
+        finally:
+            clear_website_cache("pda-manifest.webmanifest")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "application/manifest+json")
+        payload = json.loads(response.data.decode("utf-8"))
+        self.assertEqual(payload["id"], "/pda")
+        self.assertEqual(payload["start_url"], "/pda")
+        self.assertEqual(payload["display"], "standalone")
+        icons = payload["icons"]
+        self.assertTrue(any(icon.get("sizes") == "192x192" for icon in icons))
+        self.assertTrue(any(icon.get("sizes") == "512x512" for icon in icons))
+        self.assertTrue(any(icon.get("purpose") == "maskable" for icon in icons))
 
     def test_pda_portal_allows_pure_pda_stock_user_and_rejects_plain_stock_user(self):
         uid = frappe.generate_hash("", 5)
