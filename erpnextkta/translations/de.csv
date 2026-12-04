@@ -2654,3 +2654,154 @@ Zaman Aşımı,Zeitüberschreitung
 Anlık Stok Rezervasyonu (Klasik),Sofortige Bestandsreservierung (Klassisch)
 Kapasiteye Dağıtılmış Tüketim (Zaman Fazlı),Kapazitätsorientierter Verbrauch (Zeitphasenorientiert)
 "İş emirlerinin hammadde ihtiyacının nasıl karşılanacağını belirler. 'Kapasiteye Dağıtılmış Tüketim (Zaman Fazlı)' (Varsayılan) modunda iş emirleri ambar stokunu peşin kilitlemez; operasyonlarda henüz tüketilmemiş Work Order bileşen kalanları (required_qty - consumed_qty) kapasite planındaki üretim haftalarına yayılır, yeni üretim talepleri ise BOM'dan patlatılır. 'Anlık Stok Rezervasyonu (Klasik)' modunda ise açık iş emirlerinin kalan rezervasyonları (Bin.reserved_qty_for_production) bugünkü serbest stoktan peşin düşülür.","Bestimmt, wie der Rohstoffbedarf für Fertigungsaufträge gedeckt wird. Im Modus 'Kapazitätsorientierter Verbrauch (Zeitphasenorientiert)' (Standard) sperren Fertigungsaufträge den Lagerbestand nicht im Voraus; noch nicht in Arbeitsgängen verbrauchte Work-Order-Komponentenreste (required_qty - consumed_qty) werden auf die Produktionswochen im Kapazitätsplan verteilt, während neue Produktionsbedarfe aus der Stückliste (BOM) aufgelöst werden. Im Modus 'Sofortige Bestandsreservierung (Klassisch)' werden hingegen die verbleibenden Reservierungen offener Fertigungsaufträge (Bin.reserved_qty_for_production) vorab vom heutigen freien Bestand abgezogen."
+KTA MRP Kokpiti,KTA MRP-Cockpit
+Malzeme & Satınalma,Material & Einkauf
+Kapasite & Üretim Özeti,Kapazitäts- & Produktionsübersicht
+Senaryo (What-If),What-If-Szenario
+Bugün Sipariş Ver,Heute Bestellen
+Taslak PO Oluştur,Entwurf-Bestellung Erstellen
+Satınalma Talebi (MR),Materialanforderung (MR)
+Senaryoyu Hesapla,Szenario Berechnen
+Malzeme & Satınalma Kontrol Kulesi,Material- & Einkaufs-Kontrollturm
+Kapasite & Üretim Özeti (Salt-Okunur),Kapazitäts- & Produktionsübersicht (Schreibgeschützt)
+Senaryo (What-If) Simülasyonu,What-If-Szenariosimulation
+Geriye İzleme,Rückverfolgbarkeit
+Tedarikçi Sepeti,Lieferanten-Warenkorb
+Seçili satırlar için taslak satınalma belgeleri oluşturuldu.,Für die ausgewählten Zeilen wurden Entwurfs-Einkaufsbelege erstellt.
+Aktif İş Emri Tüketim Stratejisi,Aktive Fertigungsauftrags-Verbrauchsstrategie
+MRP Kokpit Sekmeleri,MRP-Cockpit-Registerkarten
+Planlama Tarih Ufku,Planungsdatumshorizont
+Tüm Tedarikçiler,Alle Lieferanten
+Tüm Ürün Grupları,Alle Produktgruppen
+Verileri Yenile,Daten Aktualisieren
+Zaman Fazlı WO Kalan Tüketimi,Zeitphasenorientierter WO-Restverbrauch
+Kritik MRP Göstergeleri,Kritische MRP-Kennzahlen
+Bugün Sipariş Ver (Lead Time Kritik),Heute Bestellen (Lieferzeitkritisch)
+Temin süresi nedeniyle hemen sipariş açılmalı,Bestellung muss aufgrund der Lieferzeit sofort ausgelöst werden
+Acil Eksik (< 4 Hafta),Dringender Mangel (< 4 Wochen)
+Önümüzdeki 4 hafta içinde net eksik riski,Netto-Fehlbestandsrisiko innerhalb der nächsten 4 Wochen
+Antrepo Kurtarıcı Sinyali,Zolllager-Rettungssignal
+Yeni PO yerine antrepo çekimiyle kurtarılabilir,Kann durch Zolllagerentnahme statt einer neuen Bestellung gedeckt werden
+Kapasite / Uyuşmazlık Riski,Kapazitäts- / Abweichungsrisiko
+Darboğaz Grup,Engpassgruppe
+Bloke mal kabul kayıtları ve kapasite aşımı,Blockierte Wareneingangsbelege und Kapazitätsüberschreitung
+Hammadde Hazırlık Durumu (ATP),Rohstoffbereitschaft (ATP)
+Bu mamul için hammadde ATP detayı bulunamadı.,Keine Rohstoff-ATP-Details für dieses Fertigerzeugnis gefunden.
+Gerekli,Erforderlich
+Satınalma Sekmesinde Aç →,Im Einkaufs-Tab Öffnen →
+Salt-Okunur Bağlam · İş Emri Yönetimi Shopfloor Hub'dadır,Schreibgeschützter Kontext · Auftragsverwaltung im Shopfloor Hub
+Kapasite Görünümü,Kapazitätsansicht
+Kapasite Planı (Dengelenmiş),Kapazitätsplan (Nivelliert)
+PSW (Ham Talep),PSW (Rohbedarf)
+Sevk Haftası,Versandwoche
+Detayları Görmek İçin Bir Mamul Satırı Seçiniz.,Wählen Sie eine Fertigerzeugnis-Zeile für Details aus.
+Üretim Zaman Çizelgesi (Salt-Okunur),Produktionszeitplan (Schreibgeschützt)
+Kapasite Özeti Yükleniyor...,Kapazitätsübersicht wird geladen...
+Gösterilecek Kapasite Planı Verisi Bulunamadı.,Keine Kapazitätsplandaten zur Anzeige gefunden.
+Ürün Grubu / Mamul,Produktgruppe / Fertigerzeugnis
+Kapasite / ATP,Kapazität / ATP
+Shopfloor İş Emri Özeti,Shopfloor-Fertigungsauftragsübersicht
+Bu mamul için aktif Shopfloor iş emri kaydı bulunmuyor.,Keine aktiven Shopfloor-Fertigungsaufträge für dieses Fertigerzeugnis vorhanden.
+Sepetteki Kalemler,Positionen im Warenkorb
+Sepetten Çıkar,Aus Warenkorb Entfernen
+Miktarları Gizle,Mengen Ausblenden
+Miktarları Düzenle,Mengen Bearbeiten
+Satınalma Talebi (MR) Oluştur,Materialanforderung (MR) Erstellen
+MRP Verileri Hesaplanıyor...,MRP-Daten werden berechnet...
+Seçili Filtrelere Uygun Hammadde Bulunamadı.,Keine Rohstoffe für die ausgewählten Filter gefunden.
+Sipariş İhtiyacı Olanları Seç,Positionen mit Bestellbedarf Auswählen
+Hammadde & Tedarikçi,Rohstoff & Lieferant
+Sipariş Zamanı,Bestellzeitpunkt
+Stok (Fiziksel / WO Rez.),Bestand (Physisch / WO-Res.)
+Tedarikçi Kalemlerini Seç,Lieferantenpositionen Auswählen
+Sepete Ekle,In den Warenkorb
+Pkt,VPE
+LT,LT
+{0}g,{0}T
+İlk Eksik,Erster Mangel
+Görünüm Modu,Ansichtsmodus
+Kalem Bazlı,Nach Artikel
+Tedarikçi Bazlı,Nach Lieferant
+Metrik,Kennzahl
+Brüt Tüketim,Bruttoverbrauch
+Projeksiyon,Projektion
+"Hammadde, Açıklama Veya Tedarikçi Ara...","Rohstoff, Beschreibung oder Lieferant Suchen..."
+Bugün Ver!,Heute Bestellen!
+Acil (< 4 Hafta),Dringend (< 4 Wochen)
+Arz Yeterli,Versorgung Ausreichend
+Hammadde → Mamul / Shopfloor İş Emirleri,Rohstoff → Fertigerzeugnis / Shopfloor-Fertigungsaufträge
+Bu hammadde için bağlı mamul veya açık iş emri bulunamadı.,Keine verknüpften Fertigerzeugnisse oder offenen Fertigungsaufträge für diesen Rohstoff gefunden.
+Riskteki Müşteri Siparişleri,Gefährdete Kundenaufträge
+Risk altında müşteri siparişi tespit edilmedi.,Keine gefährdeten Kundenaufträge festgestellt.
+Geriye İzleme Çekmecesi,Rückverfolgbarkeits-Seitenleiste
+Net Eksik / Sipariş,Netto-Fehlmenge / Bestellung
+Kapsama,Reichweite
+{0}h,{0}W
+İzlenebilirlik Zinciri Yükleniyor...,Rückverfolgbarkeitskette wird geladen...
+Açık Tedarik Boru Hattı,Offene Beschaffungspipeline
+Üretim Kapasite Bağlamı (Salt-Okunur),Produktionskapazitätskontext (Schreibgeschützt)
+İlişkili ürün grubu kapasite verisi yok.,Keine Kapazitätsdaten für die zugehörige Produktgruppe vorhanden.
+Tedarikçi Kota & Taslak PO Oluştur,Lieferantenquote & Entwurf-Bestellung Erstellen
+Grup Kapasite Doluluk Karşılaştırması,Gruppen-Kapazitätsauslastungsvergleich
+Senaryo,Szenario
+Simülasyon çalıştırıldığında grup kapasite karşılaştırması burada görünür.,"Der Gruppenkapazitätsvergleich wird hier angezeigt, wenn die Simulation ausgeführt wird."
+%100 Kapasite Eşiği,100% Kapazitätsschwelle
+Risk Altındaki Müşteri Siparişleri,Gefährdete Kundenaufträge
+Mevcut senaryoda risk altında müşteri siparişi bulunmuyor.,Im aktuellen Szenario sind keine Kundenaufträge gefährdet.
+Bellek İçi Senaryo Simülasyonu,In-Memory-Szenariosimulation
+Veritabanına Kaydedilmez,Wird Nicht in der Datenbank Gespeichert
+Talep Senaryosu Ekle,Bedarfsszenario Hinzufügen
+Mamul Kodu...,Fertigerzeugniscode...
+Hafta Seçiniz,Woche Auswählen
+Talep Ekle,Bedarf Hinzufügen
+Arz Şoku Ekle,Beschaffungsschock Hinzufügen
+Antrepo Çekimini Hızlandır,Zolllagerentnahme Beschleunigen
+PO Gecikmesi Ekle,PO-Verzögerung Hinzufügen
+Hedef Hafta,Zielwoche
+Şok Ekle,Schock Hinzufügen
++{0}h,+{0}W
+Hammadde & Satınalma Fark Analizi,Rohstoff- & Einkaufsabweichungsanalyse
+Etkilenen Kalem,Betroffene Position
+Senaryo Farkını CSV'ye Aktar,Szenarioabweichung als CSV Exportieren
+Varsayım ekleyip 'Senaryoyu Hesapla' butonuna basınız.,Fügen Sie Annahmen hinzu und klicken Sie auf 'Szenario Berechnen'.
+Bu senaryoda hammadde sipariş veya eksik miktarlarında fark oluşmadı.,In diesem Szenario traten keine Abweichungen bei Bestell- oder Fehlmengen der Rohstoffe auf.
+Mevcut Sipariş,Aktuelle Bestellung
+Senaryo Sipariş,Szenario-Bestellung
+Sipariş Farkı,Bestellabweichung
+Net Fark,Nettoabweichung
+Fiziksel Stok,Physischer Bestand
+WO Rezerve,WO Reserviert
+Mevcut Net Eksik,Aktueller Netto-Fehlbestand
+Senaryo Net Eksik,Szenario-Netto-Fehlbestand
+Net Eksik Farkı,Netto-Fehlbestandsabweichung
+Mevcut İlk Eksik Hafta,Aktuelle Erste Fehlwoche
+Senaryo İlk Eksik Hafta,Szenario Erste Fehlwoche
+Etki Özeti,Auswirkungsübersicht
+Malzeme Hazır,Material Bereit
+PO/Antrepo,PO/Zolllager
+Gecikmiş,Überfällig
+Antrepo Çek,Zolllager Freigeben
+Gümrük +{0}g,Zoll +{0}T
+Gümrük +g,Zoll +T
+Planlı ({0}),Geplant ({0})
+Planlı,Geplant
+Kokpit verileri yüklenirken bir hata oluştu.,Beim Laden der Cockpit-Daten ist ein Fehler aufgetreten.
+İzlenebilirlik detayları alınamadı.,Rückverfolgbarkeitsdetails konnten nicht abgerufen werden.
+{0} adet taslak Satınalma Siparişi oluşturuldu.,{0} Entwurfs-Bestellung(en) erstellt.
+{0} adet taslak Satınalma Talebi oluşturuldu.,{0} Entwurfs-Materialanforderung(en) erstellt.
+Taslak belge oluşturulurken hata oluştu.,Beim Erstellen des Entwurfsbelegs ist ein Fehler aufgetreten.
+Senaryo simülasyonu çalıştırılırken hata oluştu.,Beim Ausführen der Szenariosimulation ist ein Fehler aufgetreten.
+Geçersiz belge tipi: {0},Ungültiger Belegtyp: {0}
+Bu işlem için {0} oluşturma yetkiniz yok.,"Sie sind nicht berechtigt, {0} für diesen Vorgang zu erstellen."
+Sipariş oluşturmak için miktarı 0'dan büyük en az bir kalem seçiniz.,"Wählen Sie mindestens eine Position mit einer Menge größer als 0 aus, um eine Bestellung zu erstellen."
+{0} kalemi için tedarikçi belirtilmelidir.,Für Artikel {0} muss ein Lieferant angegeben werden.
+Açık tamamen kapandı,Fehlmenge vollständig geschlossen
+Açık azaldı,Fehlmenge verringert
+Yeni malzeme açığı oluştu,Neuer Materialengpass entstanden
+Açık ve sipariş ihtiyacı arttı,Fehlmenge und Bestellbedarf gestiegen
+Önerilen sipariş arttı,Bestellvorschlag gestiegen
+Önerilen sipariş azaldı,Bestellvorschlag gesunken
+Termin haftası veya statü değişti,Fälligkeitswoche oder Status geändert
+{0} hammaddesinde açık/ihtiyaç artışı,Fehlmengen-/Bedarfsanstieg bei Rohstoff {0}
+{0} grubunda kapasite sıkışıklığı,Kapazitätsengpass in Gruppe {0}
+Mal Girişe Hazır,Bereit für Wareneingang
