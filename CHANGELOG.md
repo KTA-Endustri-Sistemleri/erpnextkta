@@ -3,6 +3,70 @@
 
 
 
+## 🚀 v4.13.0 (2026-12-04)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **pda**: add installable pwa icons, service worker and offline screen
+      
+      
+    
+      
+      
+        
+- **pda**: overhaul picking ux with fifo override audit and skip rbac
+      
+      
+    
+      
+      
+        
+- **pda**: add settings menu with pin, zebra printer and live locale
+      
+      
+    
+      
+      
+        
+- **pda**: add standalone warehouse hub, subbar and package merge
+      
+      
+    
+      
+      
+        
+- **line-replenishment**: implement central replenishment hub and pda
+      
+      
+    
+      
+      
+        
+- **shopfloor**: add inter-line lifo transfers and 110 supply return
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.12.1 (2026-12-04)
 
 
