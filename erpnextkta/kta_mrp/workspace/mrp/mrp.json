@@ -17,7 +17,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Reports",
-   "link_count": 9,
+   "link_count": 10,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -115,6 +115,16 @@
    "link_count": 0,
    "link_to": "MRP Analysis",
    "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "KTA MRP Kokpiti",
+   "link_count": 0,
+   "link_to": "mrp-cockpit",
+   "link_type": "Page",
    "onboard": 0,
    "type": "Link"
   },
