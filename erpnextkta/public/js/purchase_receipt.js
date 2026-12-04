@@ -32,81 +32,11 @@ frappe.ui.form.on("Purchase Receipt", {
 
   before_workflow_action: function (frm) {
     if (frm.selected_workflow_action === "Uyuşmazlık Bildir") {
-      frappe.dom.unfreeze();
-      return new Promise((resolve, reject) => {
-        let submitted = false;
-        let d = new frappe.ui.Dialog({
-          title: __("Mal Kabul Uyuşmazlığı Bildir"),
-          fields: [
-            {
-              fieldname: "uyusmazlik_nedeni",
-              fieldtype: "Select",
-              label: __("Uyuşmazlık Nedeni"),
-              options: [
-                "Evrak / İrsaliye Uyuşmazlığı",
-                "Fiziki Hasar / Kalite Problemi",
-                "Eksik / Yanlış Malzeme",
-              ],
-              default: frm.doc.custom_uyusmazlik_nedeni || "",
-              reqd: 1,
-            },
-            {
-              fieldname: "uyusmazlik_aciklamasi",
-              fieldtype: "Small Text",
-              label: __("Uyuşmazlık Açıklaması"),
-              default: frm.doc.custom_uyusmazlik_aciklamasi || "",
-              reqd: 1,
-            },
-          ],
-          primary_action_label: __("Uyuşmazlık Bildir"),
-          primary_action: function (values) {
-            submitted = true;
-            d.hide();
-            frappe.dom.freeze();
+      return open_dispute_dialog(frm);
+    }
 
-            frappe.db
-              .set_value("Purchase Receipt", frm.doc.name, {
-                custom_uyusmazlik_nedeni: values.uyusmazlik_nedeni,
-                custom_uyusmazlik_aciklamasi:
-                  values.uyusmazlik_aciklamasi || "",
-              })
-              .then((r) => {
-                if (r && r.message) {
-                  frappe.model.sync(r.message);
-                }
-                frm.set_value(
-                  "custom_uyusmazlik_nedeni",
-                  values.uyusmazlik_nedeni
-                );
-                frm.set_value(
-                  "custom_uyusmazlik_aciklamasi",
-                  values.uyusmazlik_aciklamasi || ""
-                );
-                resolve();
-              })
-              .catch((err) => {
-                frappe.dom.unfreeze();
-                frappe.msgprint({
-                  title: __("Hata"),
-                  indicator: "red",
-                  message: __(
-                    "Uyuşmazlık detayları kaydedilirken hata oluştu."
-                  ),
-                });
-                reject(err);
-              });
-          },
-        });
-
-        d.onhide = function () {
-          if (!submitted) {
-            frappe.dom.unfreeze();
-            reject(__("İşlem iptal edildi"));
-          }
-        };
-
-        d.show();
-      });
+    if (should_prompt_eta_for_workflow_action(frm)) {
+      return open_eta_dialog(frm);
     }
   },
 
@@ -146,4 +76,175 @@ function set_clearance_start_date(frm) {
       frappe.datetime.get_today()
     );
   }
+}
+
+function should_prompt_eta_for_workflow_action(frm) {
+  const action = frm.selected_workflow_action;
+
+  if (action === "İthalat Başlat") {
+    return true;
+  }
+
+  if (frm.doc.tahmini_varis_tarihi) {
+    return false;
+  }
+
+  const state = frm.doc.workflow_state;
+  return (
+    (action === "Reject" && state === "Antrepoda") ||
+    (action === "Gümrüğe İade" &&
+      state === "Mal Kabul Uyuşmazlığı" &&
+      !frm.doc.is_antrepo_purchase_receipt)
+  );
+}
+
+function open_dispute_dialog(frm) {
+  frappe.dom.unfreeze();
+  return new Promise((resolve, reject) => {
+    let submitted = false;
+    let d = new frappe.ui.Dialog({
+      title: __("Mal Kabul Uyuşmazlığı Bildir"),
+      fields: [
+        {
+          fieldname: "uyusmazlik_nedeni",
+          fieldtype: "Select",
+          label: __("Uyuşmazlık Nedeni"),
+          options: [
+            "Evrak / İrsaliye Uyuşmazlığı",
+            "Fiziki Hasar / Kalite Problemi",
+            "Eksik / Yanlış Malzeme",
+          ],
+          default: frm.doc.custom_uyusmazlik_nedeni || "",
+          reqd: 1,
+        },
+        {
+          fieldname: "uyusmazlik_aciklamasi",
+          fieldtype: "Small Text",
+          label: __("Uyuşmazlık Açıklaması"),
+          default: frm.doc.custom_uyusmazlik_aciklamasi || "",
+          reqd: 1,
+        },
+      ],
+      primary_action_label: __("Uyuşmazlık Bildir"),
+      primary_action: function (values) {
+        submitted = true;
+        d.hide();
+        frappe.dom.freeze();
+
+        frappe.db
+          .set_value("Purchase Receipt", frm.doc.name, {
+            custom_uyusmazlik_nedeni: values.uyusmazlik_nedeni,
+            custom_uyusmazlik_aciklamasi: values.uyusmazlik_aciklamasi || "",
+          })
+          .then((r) => {
+            if (r && r.message) {
+              frappe.model.sync(r.message);
+            }
+            frm.set_value("custom_uyusmazlik_nedeni", values.uyusmazlik_nedeni);
+            frm.set_value(
+              "custom_uyusmazlik_aciklamasi",
+              values.uyusmazlik_aciklamasi || ""
+            );
+            resolve();
+          })
+          .catch((err) => {
+            frappe.dom.unfreeze();
+            frm.selected_workflow_action = null;
+            frappe.msgprint({
+              title: __("Hata"),
+              indicator: "red",
+              message: __("Uyuşmazlık detayları kaydedilirken hata oluştu."),
+            });
+            reject(err);
+          });
+      },
+    });
+
+    d.onhide = function () {
+      if (!submitted) {
+        frappe.dom.unfreeze();
+        frm.selected_workflow_action = null;
+        reject(__("İşlem iptal edildi"));
+      }
+    };
+
+    d.show();
+  });
+}
+
+function open_eta_dialog(frm) {
+  frappe.dom.unfreeze();
+  return new Promise((resolve, reject) => {
+    let submitted = false;
+    const action_label = __(frm.selected_workflow_action || "İthalat Başlat");
+    let d = new frappe.ui.Dialog({
+      title: action_label,
+      fields: [
+        {
+          fieldname: "tahmini_varis_tarihi",
+          fieldtype: "Date",
+          label: __("Tahmini Varış Tarihi"),
+          description: __("Sevkiyatın tahmini varış tarihini (ETA) giriniz."),
+          default: frm.doc.tahmini_varis_tarihi || "",
+          reqd: 1,
+        },
+        {
+          fieldname: "yukleme_tarihi",
+          fieldtype: "Date",
+          label: __("Yükleme Tarihi"),
+          default: frm.doc.yukleme_tarihi || "",
+          reqd: 0,
+        },
+      ],
+      primary_action_label: action_label,
+      primary_action: function (values) {
+        const updates = {
+          tahmini_varis_tarihi: values.tahmini_varis_tarihi,
+        };
+        if (values.yukleme_tarihi) {
+          updates.yukleme_tarihi = values.yukleme_tarihi;
+        }
+
+        submitted = true;
+        d.hide();
+        frappe.dom.freeze();
+
+        frappe.db
+          .set_value("Purchase Receipt", frm.doc.name, updates)
+          .then((r) => {
+            if (r && r.message) {
+              frappe.model.sync(r.message);
+            } else {
+              frm.doc.tahmini_varis_tarihi = values.tahmini_varis_tarihi;
+              if (values.yukleme_tarihi) {
+                frm.doc.yukleme_tarihi = values.yukleme_tarihi;
+              }
+            }
+            resolve();
+          })
+          .catch((err) => {
+            frappe.dom.unfreeze();
+            frm.selected_workflow_action = null;
+            frappe.msgprint({
+              title: __("Hata"),
+              indicator: "red",
+              message: __(
+                "İthalat sevkiyat bilgileri kaydedilirken hata oluştu."
+              ),
+            });
+            reject(err);
+          });
+      },
+    });
+
+    d.onhide = function () {
+      if (!submitted) {
+        frappe.dom.unfreeze();
+        frm.selected_workflow_action = null;
+        reject(__("İşlem iptal edildi"));
+      }
+    };
+
+    d.show();
+  });
 }

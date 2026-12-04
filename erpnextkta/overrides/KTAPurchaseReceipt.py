@@ -52,7 +52,7 @@ class KTAPurchaseReceipt(PurchaseReceipt):
         if "yol" in state and not self.get("tahmini_varis_tarihi"):
             frappe.throw(
                 _(
-                    "Yolda durumundaki irsaliyeler için 'Tahmini Varış Tarihi (ETA)' alanı zorunludur. Lütfen İthalat sekmesinden tahmini varış tarihini giriniz."
+                    "Yolda durumundaki irsaliyeler için 'Tahmini Varış Tarihi (ETA)' alanı zorunludur. Lütfen 'İthalat Başlat' penceresinden veya İthalat sekmesinden tahmini varış tarihini giriniz."
                 ),
                 title=_("Eksik Bilgi: Tahmini Varış Tarihi"),
             )

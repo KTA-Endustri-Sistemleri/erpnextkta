@@ -1653,3 +1653,11 @@ Araç No,Vehicle No
 Birim Fiyat,Unit Price
 Tutar,Amount
 İrsaliye,Receipt
+İthalat Başlat,Start Import
+Sevkiyatın tahmini varış tarihini (ETA) giriniz.,Please enter the estimated arrival date (ETA) of the shipment.
+İthalat sevkiyat bilgileri kaydedilirken hata oluştu.,An error occurred while saving import shipment details.
+Yolda durumundaki irsaliyeler için 'Tahmini Varış Tarihi (ETA)' alanı zorunludur. Lütfen 'İthalat Başlat' penceresinden veya İthalat sekmesinden tahmini varış tarihini giriniz.,The 'Estimated Arrival Date (ETA)' field is required for receipts in In Transit status. Please enter the estimated arrival date from the 'Start Import' dialog or the Import tab.
+Eksik Bilgi: Tahmini Varış Tarihi,Missing Information: Estimated Arrival Date
+İşlem iptal edildi,Operation cancelled
+Gümrüğe İade,Return to Customs
+Reject,Reject
