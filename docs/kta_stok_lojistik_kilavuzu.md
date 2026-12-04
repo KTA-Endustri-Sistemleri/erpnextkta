@@ -13,11 +13,15 @@ Bu kılavuz, depo personelinin ve lojistik yöneticilerinin günlük işlemlerde
 
 ---
 
-## 📥 1. Mal Kabul (Purchase Receipt) İşlemleri
+## 📥 1. Mal Kabul (Purchase Receipt) İşlemleri ve KTA Mal Giriş Süreci
 
-Tedarikçilerden gelen hammaddelerin fabrikaya alınması ve sisteme kaydedilmesi sürecidir.
+Tedarikçilerden gelen hammaddelerin fabrikaya alınması, uluslararası lojistik aşamaları, antrepo bekleme havuzu ve gümrük millileştirme süreçlerinin uçtan uca takip edildiği resmi iş akışıdır (Workflow).
 
-### Lojistik Takip İş Akışı (Workflow)
+### 🗺️ Lojistik ve İthalat İş Akışı (KTA Mal Giriş Süreci)
+
+`Mal Girişe Hazır` ➔ `🚢 Yolda (ETA Zorunlu)` ➔ `🏛️ Antrepoda (Bekleme Havuzu)` ➔ `⚡ Gümrüklemede (+2 Gün)` ➔ `🏭 Mal Giriş` ➔ `✅ Kabul Edildi (GKK)`  
+*(Kapıda Ret Durumunda: `Mal Giriş` ➔ `⚠️ Mal Kabul Uyuşmazlığı`)*
+
 Sistem, malzemenin fiziksel yolculuğunu ve gümrük süreçlerini takip etmeniz için `KTA Mal Giris Sureci` iş akışını sunar. İlgili belge üzerinden rol yetkilerinize göre şu statülerle ilerleyebilirsiniz:
 1. **Mal Girişe Hazır:** Satın alma tarafından (`Purchase User`) oluşturulan başlangıç taslak durumudur. Yerli alımlar `Stock User` tarafından doğrudan **Mal Giriş** aşamasına alınabilir. İthalat alımlarında ise `KTA Gümrük Sorumlusu` **İthalat Başlat** aksiyonunu tetiklediğinde açılan pencerede zorunlu **Tahmini Varış Tarihi (ETA)** (ve isteğe bağlı **Yükleme Tarihi**) bilgisi istenir; tarih girilip onaylandıktan sonra belge **Yolda** statüsüne geçer ve **İthalat** sekmesi açılır. (İade belgeleri doğrudan **Kabul Edildi** durumuna onaylanır.)
 2. **Yolda:** İthalat sevkiyatı tedarikçiden yola çıktı (`KTA Gümrük Sorumlusu`). **İthalat** sekmesi bu aşamadan itibaren erişilebilir olur ve **Tahmini Varış Tarihi (ETA)** alanı `Yolda` statüsündeki irsaliyeler için zorunludur. Buradan **Antrepoda** aşamasına veya doğrudan **Mal Giriş** aşamasına ilerletilebilir.
@@ -27,7 +31,27 @@ Sistem, malzemenin fiziksel yolculuğunu ve gümrük süreçlerini takip etmeniz
 6. **Mal Kabul Uyuşmazlığı:** Sayım veya teslimat sırasında uyuşmazlık tespit edilen taslak belgelerdir. İthalat kaynaklı uyuşmazlıklar `KTA Gümrük Sorumlusu` tarafından çözülerek **Mal Giriş**, **Gümrüklemede** veya **Yolda** aşamasına döndürülür; yerli uyuşmazlıklar ise `Purchase User` tarafından çözümlenerek **Mal Giriş** aşamasına alınır.
 7. **Kabul Edildi (Submit):** Belge resmi olarak onaylanır; sistem stok miktarlarını artırır ve otomatik Zebra barkod etiketlerini basar.
 
-> **Önemli Not:** Belge **Kabul Edildi** (Submit) aşamasına geçene kadar sistem stokları artırmaz ve etiket basmaz.
+| Aşama (State) | Tetikleyici / Buton | Yetkili Rol | Açıklama, Zorunlu Alanlar ve Planlama Etkisi |
+| :--- | :--- | :--- | :--- |
+| **Mal Girişe Hazır** | İrsaliye Açılışı | Purchase User | Yurtiçi satınalmalar veya tedarikçiye iade irsaliyeleri (`is_return = 1`) için başlangıç aşamasıdır. |
+| **Yolda (In Transit)** | `İthalat Başlat` | **KTA Gümrük Sorumlusu** | Yurtdışından sevk edilen malzemeler içindir. Yalnızca KTA Gümrük Sorumlusu rolüne sahip kullanıcılar tarafından başlatılabilir. **İthalat sekmesindeki `tahmini_varis_tarihi` (ETA) zorunludur.** Ret (`Reject`) halinde `Mal Girişe Hazır`a döner. |
+| **Antrepoda** | `Antrepoya Al` | **KTA Gümrük Sorumlusu** | Malzeme gümrük sahasına/antrepoya ulaşmış ve `gumruge_gelis_tarihi` işlenmiştir. Henüz çekim kararı verilmediği için MRP'de takvime yığılmaz, **"Antrepoda Bekliyor"** rezervi olarak izlenir. Ret (`Reject`) halinde `Yolda`ya döner. |
+| **Gümrüklemede** | `İşlem Başlat` | **KTA Gümrük Sorumlusu** | Gümrükleme başlatıldığında tetiklenir. `antrepo_clearance_days` (2 gün tampon) eklenerek fabrikaya kesin varış tarihi hesaplanır. Ret (`Reject`) halinde tam bir önceki adım olan `Antrepoda`ya döner. |
+| **Mal Giriş** | `Antrepodan Çek` / `İthalatı Gerçekleştir` | **KTA Gümrük Sorumlusu** | İthalat tamamlanmış, kamyon fabrika mal kabul kapısına yanaşmıştır. Depocu fiziki sayım ve kontrolünü yapar. |
+| **Mal Kabul Uyuşmazlığı** | `Uyuşmazlık Bildir` | **Stock User** (Depocu) | Sayımda evrak, miktar veya hasar uyuşmazlığı tespit edildiğinde tetiklenir. Açılan diyalogdan **Uyuşmazlık Nedeni** ve **Açıklaması** girilmesi zorunludur. MRP'de arz kesinlikle **0** kabul edilir. |
+| **Kabul Edildi (Submit)** | `Onayla (Submit)` | Quality / Stock User | Sayım tamamlanıp onaylandığında stoklar artar, Smart Batch Splitting ile partilenir, Zebra SUT barkodları basılır ve GKK karantinası başlar. |
+
+### 🔒 Görevler Ayrılığı ve Adım Adım Geri Dönüş (Rollback) Zinciri
+1. **Gümrük Yetkisi İzolasyonu:** Depo personeli (`Stock User`), `Purchase User` rolüne sahip olsa dahi `Yolda`, `Antrepoda` ve `Gümrüklemede` statülerindeki hiçbir butonu göremez ve tetikleyemez.
+2. **Sıralı Geri Dönüş Zinciri:**
+   - `Gümrüklemede` Reject ➔ `Antrepoda`
+   - `Antrepoda` Reject ➔ `Yolda`
+   - `Yolda` Reject ➔ `Mal Girişe Hazır`
+3. **Uyuşmazlık Çözümü (`Mal Kabul Uyuşmazlığı`):**
+   - **İthalat Belgelerinde (`is_import = 1`):** Yalnızca `KTA Gümrük Sorumlusu` çözebilir (`Sorun Çözüldü` ➔ `Mal Giriş`, `Gümrüğe İade` ➔ `Gümrüklemede` / `Yolda`).
+   - **Yurtiçi Belgelerinde (`is_import = 0`):** `Purchase User` çözebilir (`Sorun Çözüldü` ➔ `Mal Giriş`).
+
+> **⚠️ Önemli Not:** "Onayla" (Submit) butonuna basılana kadar sistem stokları artırmaz ve etiket basmaz. Ancak onay öncesindeki tüm aşamalar (Yolda, Antrepoda, Gümrüklemede) MRP Malzeme İhtiyaç Raporunda açık teslimat arzı olarak anlık izlenir.
 
 ---
 
