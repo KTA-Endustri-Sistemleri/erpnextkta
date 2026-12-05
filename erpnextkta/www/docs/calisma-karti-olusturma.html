@@ -1,0 +1,1184 @@
+{% extends "erpnextkta/www/docs/kta_docs_base.html" %}
+{% set active_page = "calisma-karti-olusturma" %}
+
+{% block doc_content %}
+<style>
+  /* ─── KTA Çalışma Kartı Oluşturma Kılavuzu Stilleri ─── */
+  .ck-guide-root {
+    --ck-navy: #0f172a;
+    --ck-accent: #1d4ed8;
+    --ck-accent-dark: #1e3a8a;
+    --ck-accent-tint: #eff6ff;
+    --ck-red-badge: #dc2626;
+    --ck-slate: #475569;
+    --ck-border: #e2e8f0;
+  }
+
+  .ck-toolbar {
+    position: sticky;
+    top: 12px;
+    z-index: 60;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  }
+  .ck-toolbar-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ck-navy);
+  }
+  .ck-toolbar-tag {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #dbeafe;
+    color: #1d4ed8;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .ck-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .ck-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none !important;
+    transition: all 0.18s ease;
+    line-height: 1.2;
+  }
+  .ck-btn-primary {
+    background: #1d4ed8;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.28);
+  }
+  .ck-btn-primary:hover {
+    background: #1e40af;
+    transform: translateY(-1px);
+  }
+  .ck-btn-success {
+    background: #0f766e;
+    color: #ffffff !important;
+  }
+  .ck-btn-success:hover {
+    background: #115e59;
+    transform: translateY(-1px);
+  }
+  .ck-btn-outline {
+    background: #f8fafc;
+    color: #1e293b !important;
+    border-color: #cbd5e1;
+  }
+  .ck-btn-outline:hover {
+    background: #e2e8f0;
+  }
+
+  .ck-jumpbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 24px;
+    padding: 12px 14px;
+    background: #ffffff;
+    border: 1px solid var(--ck-border);
+    border-radius: 12px;
+  }
+  .ck-jump-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155 !important;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    text-decoration: none !important;
+    transition: all 0.15s ease;
+  }
+  .ck-jump-pill:hover {
+    background: #dbeafe;
+    border-color: #93c5fd;
+    color: #1d4ed8 !important;
+  }
+
+  .ck-slide {
+    background: #ffffff;
+    border: 1px solid var(--ck-border);
+    border-radius: 18px;
+    padding: 28px 30px;
+    margin-bottom: 28px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    scroll-margin-top: 90px;
+  }
+  .ck-slide-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 2px solid #f1f5f9;
+  }
+  .ck-slide-kicker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #1d4ed8;
+    background: #dbeafe;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 6px;
+  }
+  .ck-slide-header h2 {
+    margin: 0;
+    padding: 0;
+    border: none;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--ck-navy);
+    line-height: 1.25;
+  }
+  .ck-slide-lead {
+    margin: 6px 0 0;
+    font-size: 14.5px;
+    color: var(--ck-slate);
+    line-height: 1.55;
+  }
+
+  .ck-hero-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-top: 20px;
+  }
+  .ck-hero-stat {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .ck-hero-stat-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: rgba(255, 255, 255, 0.78);
+    display: block;
+    margin-bottom: 4px;
+  }
+  .ck-hero-stat-val {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .ck-golden-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+  }
+  .ck-golden-card {
+    background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+    border: 1px solid #fcd34d;
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .ck-golden-card h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 800;
+    color: #92400e;
+  }
+  .ck-golden-card p {
+    margin: 0;
+    font-size: 13.5px;
+    color: #78350f;
+    line-height: 1.5;
+  }
+
+  .ck-module-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.9fr);
+    gap: 28px;
+    align-items: start;
+  }
+  .ck-module-grid.dual-screens {
+    grid-template-columns: minmax(0, 1.15fr) minmax(300px, 1.15fr);
+  }
+  .ck-screens-stack {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+
+  .ck-phone-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .ck-phone-frame {
+    position: relative;
+    width: 100%;
+    max-width: 270px;
+    background: #0f172a;
+    padding: 10px;
+    border-radius: 24px;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    cursor: zoom-in;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .ck-phone-frame:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 18px 36px rgba(29, 78, 216, 0.24), inset 0 0 0 2px #60a5fa;
+  }
+  .ck-phone-frame img {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: contain;
+    border-radius: 16px;
+    background: #ffffff;
+  }
+  .ck-zoom-hint {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    background: rgba(15, 23, 42, 0.82);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 8px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+  .ck-screen-caption {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #334155;
+    text-align: center;
+  }
+
+  .ck-steps-group {
+    margin-bottom: 18px;
+  }
+  .ck-steps-group:last-child {
+    margin-bottom: 0;
+  }
+  .ck-steps-subtitle {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--ck-navy);
+    margin: 0 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ck-step-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ck-step-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+  }
+  .ck-badge-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    border-radius: 50%;
+    background: var(--ck-red-badge);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 800;
+    box-shadow: 0 2px 6px rgba(220, 38, 38, 0.28);
+    margin-top: 1px;
+  }
+  .ck-step-text {
+    font-size: 14px;
+    color: #334155;
+    line-height: 1.55;
+  }
+  .ck-step-text strong {
+    color: #0f172a;
+  }
+
+  .ck-rule-ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .ck-rule-ul li {
+    margin-bottom: 5px;
+  }
+
+  .ck-ref-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    margin-top: 12px;
+  }
+  .ck-ref-card {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .ck-ref-card h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    font-weight: 800;
+    color: #1e3a8a;
+  }
+  .ck-ref-steps {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    color: #334155;
+    line-height: 1.55;
+  }
+  .ck-ref-steps li {
+    margin-bottom: 6px;
+  }
+
+  .ck-related-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .ck-related-card {
+    display: block;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-decoration: none !important;
+    transition: all 0.16s ease;
+  }
+  .ck-related-card:hover {
+    border-color: #2563eb;
+    background: #eff6ff;
+    transform: translateY(-2px);
+  }
+  .ck-related-card strong {
+    display: block;
+    font-size: 14px;
+    color: #0f172a;
+    margin-bottom: 4px;
+  }
+  .ck-related-card span {
+    display: block;
+    font-size: 12.5px;
+    color: #475569;
+    line-height: 1.45;
+  }
+
+  /* ─── Lightbox Modal ─── */
+  .ck-lightbox {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(15, 23, 42, 0.88);
+    backdrop-filter: blur(4px);
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .ck-lightbox.open {
+    display: flex;
+  }
+  .ck-lightbox-dialog {
+    position: relative;
+    max-width: 92vw;
+    max-height: 92vh;
+    background: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 20px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+  .ck-lightbox-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(15, 23, 42, 0.9);
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ck-lightbox-close:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+  }
+  .ck-lightbox-img {
+    max-width: 100%;
+    max-height: calc(92vh - 90px);
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 14px;
+    background: #ffffff;
+  }
+  .ck-lightbox-caption {
+    color: #e2e8f0;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  /* ─── Presentation Mode ─── */
+  .ck-present-bar {
+    display: none;
+  }
+  body.ck-present-mode header,
+  body.ck-present-mode footer,
+  body.ck-present-mode .navbar,
+  body.ck-present-mode .web-footer,
+  body.ck-present-mode .kta-docs-sidebar,
+  body.ck-present-mode .kta-docs-mobile-toggle,
+  body.ck-present-mode .kta-docs-overlay,
+  body.ck-present-mode .ck-jumpbar {
+    display: none !important;
+  }
+  body.ck-present-mode {
+    background: #020617 !important;
+    overflow: hidden;
+  }
+  body.ck-present-mode .kta-docs-layout {
+    background: #020617;
+    min-height: 100vh;
+  }
+  body.ck-present-mode .kta-docs-main {
+    max-width: 100% !important;
+    width: 100% !important;
+    padding: 16px 28px 86px !important;
+    margin: 0 auto !important;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  body.ck-present-mode .ck-toolbar {
+    display: none !important;
+  }
+  body.ck-present-mode .ck-guide-root {
+    width: 100%;
+    max-width: 1520px;
+    aspect-ratio: 16 / 9;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  body.ck-present-mode .ck-slide {
+    display: none !important;
+    margin: 0;
+    max-height: calc(100vh - 110px);
+    overflow-y: auto;
+    border: 2px solid #334155;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    padding: 28px 34px;
+  }
+  body.ck-present-mode .ck-slide.is-active-slide {
+    display: block !important;
+  }
+  body.ck-present-mode .ck-slide-header h2 {
+    font-size: 26px;
+  }
+  body.ck-present-mode .ck-step-text {
+    font-size: 15.5px;
+  }
+  body.ck-present-mode .ck-phone-frame {
+    max-width: 245px;
+  }
+  body.ck-present-mode .ck-present-bar {
+    display: flex;
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 9500;
+    align-items: center;
+    gap: 12px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 999px;
+    padding: 8px 16px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+  .ck-present-nav-btn {
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #475569;
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .ck-present-nav-btn:hover:not(:disabled) {
+    background: #1d4ed8;
+    border-color: #60a5fa;
+  }
+  .ck-present-nav-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .ck-present-exit-btn {
+    background: #b91c1c;
+    color: #ffffff;
+    border: 1px solid #ef4444;
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ck-present-exit-btn:hover {
+    background: #991b1b;
+  }
+  .ck-present-counter {
+    color: #f8fafc;
+    font-size: 13.5px;
+    font-weight: 800;
+    min-width: 66px;
+    text-align: center;
+  }
+
+  @media (max-width: 1050px) {
+    .ck-module-grid,
+    .ck-module-grid.dual-screens {
+      grid-template-columns: 1fr;
+    }
+    .ck-phone-frame {
+      max-width: 260px;
+    }
+  }
+  @media (max-width: 680px) {
+    .ck-slide {
+      padding: 20px 18px;
+    }
+    .ck-toolbar {
+      position: static;
+    }
+    body.ck-present-mode .kta-docs-main {
+      padding: 10px 10px 76px !important;
+    }
+    body.ck-present-mode .ck-guide-root {
+      aspect-ratio: auto;
+    }
+    body.ck-present-mode .ck-present-bar {
+      width: calc(100% - 20px);
+      justify-content: space-between;
+      padding: 6px 10px;
+      gap: 6px;
+    }
+    .ck-present-nav-btn,
+    .ck-present-exit-btn {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+  }
+
+  @media print {
+    header,
+    footer,
+    .navbar,
+    .web-footer,
+    .kta-docs-sidebar,
+    .kta-docs-mobile-toggle,
+    .kta-docs-overlay,
+    .ck-toolbar,
+    .ck-jumpbar,
+    .ck-present-bar,
+    .ck-lightbox,
+    .ck-zoom-hint {
+      display: none !important;
+    }
+    body,
+    .kta-docs-layout,
+    .kta-docs-main {
+      background: #ffffff !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      max-width: 100% !important;
+    }
+    .ck-slide {
+      display: block !important;
+      border: 1px solid #cbd5e1;
+      box-shadow: none !important;
+      margin-bottom: 16px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .ck-slide:not(:first-child) {
+      page-break-before: always;
+      break-before: page;
+    }
+    .ck-phone-frame {
+      max-width: 210px;
+      box-shadow: none !important;
+      border: 1px solid #334155;
+    }
+  }
+</style>
+
+<div class="ck-guide-root" id="ck-guide-root">
+  <!-- Sticky Top Action Toolbar -->
+  <div class="ck-toolbar" role="region" aria-label="Kılavuz Araç Çubuğu">
+    <div class="ck-toolbar-title">
+      <span>🆕 KTA Çalışma Kartı Oluşturma Kılavuzu</span>
+      <span class="ck-toolbar-tag">Sürüm 2.1 · 5 Slayt</span>
+    </div>
+    <div class="ck-toolbar-actions">
+      <button type="button" class="ck-btn ck-btn-primary" id="ck-present-toggle" aria-pressed="false">
+        📽️ Projeksiyon (Sunum) Modu
+      </button>
+      <a
+        href="/assets/erpnextkta/docs/calisma-karti/KTA-Calisma-Karti-Olusturma-Kilavuzu.pdf"
+        download="KTA-Calisma-Karti-Olusturma-Kilavuzu.pdf"
+        target="_blank"
+        rel="noopener"
+        class="ck-btn ck-btn-success"
+      >
+        📥 A4 PDF İndir
+      </a>
+      <button type="button" class="ck-btn ck-btn-outline" onclick="window.print()">
+        🖨️ Yazdır
+      </button>
+    </div>
+  </div>
+
+  <!-- Quick Section Jump Bar -->
+  <nav class="ck-jumpbar" aria-label="Bölüm Atlama Çubuğu">
+    <a href="#kapak" class="ck-jump-pill">0. Başlatma Yolları &amp; 3 Altın Kural</a>
+    <a href="#bolum-1" class="ck-jump-pill">1. Barkod &amp; Operasyon Seçimi</a>
+    <a href="#bolum-2" class="ck-jump-pill">2. Operatör Seçimi &amp; Onay</a>
+    <a href="#sorun-cozum" class="ck-jump-pill">⚠️ Sık Karşılaşılan Durumlar</a>
+    <a href="#hizli-referans" class="ck-jump-pill">⚡ Hızlı Referans Kartı</a>
+  </nav>
+
+  <!-- SLAYT 1: Kapak, 2 Başlatma Yolu & 3 Altın Kural -->
+  <section class="ck-slide is-active-slide" data-slide="1" id="kapak">
+    <div class="kta-doc-hero" style="margin-bottom: 18px;">
+      <span class="kta-doc-hero-icon">🆕</span>
+      <h1>Çalışma Kartı Oluşturma Kılavuzu</h1>
+      <p>
+        Yeni Çalışma Kartı açan tüm üretim operatörleri ve hat sorumluları için adım adım resimli rehber.
+        Görsellerdeki kırmızı numaralı daireler (1–4), yanındaki açıklamalarla birebir eşleşir.
+      </p>
+      <div class="ck-hero-meta">
+        <div class="ck-hero-stat">
+          <span class="ck-hero-stat-label">Hedef Kitle</span>
+          <span class="ck-hero-stat-val">Üretim Operatörleri &amp; Hat Sorumluları</span>
+        </div>
+        <div class="ck-hero-stat">
+          <span class="ck-hero-stat-label">Kapsam</span>
+          <span class="ck-hero-stat-val">İş Emri (5 Adım) / İş Kartı (3 Adım) ile Kart Açma</span>
+        </div>
+        <div class="ck-hero-stat">
+          <span class="ck-hero-stat-label">Yakın İnceleme</span>
+          <span class="ck-hero-stat-val">Büyütmek için telefon ekranlarına tıklayın</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="kta-doc-info" style="margin-top: 0;">
+      <strong>Kılavuz ve Örnek Veriler Hakkında:</strong> Bu kılavuz yalnızca yeni bir Çalışma Kartı açarken izleyeceğiniz adımları sade bir dille anlatır. Örnek ekranlarda eğitim amaçlı anonim demo verileri (<code>Ahmet Yılmaz</code>, <code>Mehmet Demir</code>, <code>Ayşe Kaya</code>, <code>MFG-WO-2026-04120</code>, <code>PO-JOB-2026-08415</code>) kullanılmıştır.
+    </div>
+
+    <div class="kta-doc-info success" style="margin-top: 12px;">
+      <strong>İki Başlatma Yolu Arasındaki Fark:</strong>
+      <ul class="ck-rule-ul">
+        <li><strong><code>İş Emri ile</code> (5 Adım):</strong> Elinizde yalnızca İş Emri numarası varsa kullanılır. Sıra: <strong>İş Emri → İş Kartı → İş İstasyonu → Operasyon → Operatör</strong>.</li>
+        <li><strong><code>İş Kartı ile</code> (3 Adım — Hızlı Yol):</strong> Elinizde İş Kartı barkodu varsa istasyonu seçmeniz gerekmez; istasyon bilgisi İş Kartından otomatik gelir. Sıra: <strong>İş Kartı → Operasyon → Operatör</strong>.</li>
+      </ul>
+    </div>
+
+    <h3 style="margin: 18px 0 8px; font-size: 16px; font-weight: 800; color: #0f172a;">
+      Kart Oluştururken Unutulmaması Gereken 3 Altın Kural
+    </h3>
+    <div class="ck-golden-grid">
+      <div class="ck-golden-card">
+        <h3>1. Doğru Belgeyi Okut</h3>
+        <p>Barkod okuyucu Enter ile otomatik ilerler. Kısa kod yazsanız bile (<code>2026-04120</code> gibi) sistem doğru belgeyi bulur.</p>
+      </div>
+      <div class="ck-golden-card">
+        <h3>2. Açık Kartı Tekrar Açma</h3>
+        <p>Aynı İş Kartı, operasyon ve operatör için hâlihazırda açık kart varsa ikinci kart açılmaz; sistem sizi mevcut karta götürür.</p>
+      </div>
+      <div class="ck-golden-card">
+        <h3>3. Kendi Adını Seç ve Onayla</h3>
+        <p>Listeden mutlaka kendi operatör adınızı seçip yeşil <code>Çalışma Kartını Oluştur</code> butonuna basın; ardından kartı başlatın.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 2: Bölüm 1 - Barkod Okutma ve Operasyon Seçimi -->
+  <section class="ck-slide" data-slide="2" id="bolum-1">
+    <div class="ck-slide-header">
+      <div>
+        <span class="ck-slide-kicker">Bölüm 1</span>
+        <h2>Başlatma Yolu Seçimi, Barkod Okutma ve Operasyon</h2>
+        <p class="ck-slide-lead">Elinizdeki üretim belgesine göre 5 adımlı veya hızlı 3 adımlı yolla ilerleyin; sistem yanlış operasyon ve mükerrer kart açılmasını önler.</p>
+      </div>
+    </div>
+
+    <div class="ck-module-grid dual-screens">
+      <div>
+        <div class="ck-steps-group">
+          <h3 class="ck-steps-subtitle">Başlatma Modu ve Akıllı Kısa Barkod (Ekran 1.1)</h3>
+          <ul class="ck-step-list">
+            <li class="ck-step-item">
+              <span class="ck-badge-num">1</span>
+              <div class="ck-step-text">
+                <strong>Başlatma Yolu Seçimi:</strong> Üstteki butonlardan <code>İş Emri ile</code> (<strong>5 adım</strong>: İş Emri → İş Kartı → İş İstasyonu → Operasyon → Operatör) veya hızlı <code>İş Kartı ile</code> (<strong>3 adım</strong>: İş Kartı → Operasyon → Operatör; iş istasyonu otomatik gelir) seçeneğini seçin.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">2</span>
+              <div class="ck-step-text">
+                <strong>Aşama İlerleme Çubuğu:</strong> Kaçıncı adımda olduğunuzu (<code>Aşama 1 / 5</code> veya <code>Aşama 1 / 3</code>) üst çizgiden takip edin.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">3</span>
+              <div class="ck-step-text">
+                <strong>Akıllı Kısa Barkod Yazımı:</strong> Barkod okuttuğunuzda okuyucu Enter gönderdiği için otomatik ilerler. Elle girişte tam numarayı yazmanız şart değildir; <code>2026-04120</code> veya <code>JOB08415</code> gibi kısa numaraları da sistem ön ekiyle birlikte otomatik tamamlar.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">4</span>
+              <div class="ck-step-text">
+                <strong><code>İleri →</code> Butonu:</strong> Belge doğrulandığında sonraki adıma geçer.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="ck-steps-group">
+          <h3 class="ck-steps-subtitle">Müşteriye Özel Operasyonlar ve Mükerrer Koruması (Ekran 1.2)</h3>
+          <ul class="ck-step-list">
+            <li class="ck-step-item">
+              <span class="ck-badge-num">1</span>
+              <div class="ck-step-text">
+                <strong>Seçim Özeti Kutusu:</strong> Üst bilgi kutusu seçtiğiniz İş Kartını (<code>PO-JOB-2026-08415</code>) ve aktif seçimleri her adımda görünür tutar.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">2</span>
+              <div class="ck-step-text">
+                <strong>Otomatik Operasyon Filtresi:</strong> Sistem yalnızca ürettiğiniz ürünün ait olduğu müşteriye özel operasyonları listeler; yanlış bir işlem seçme ihtimali ortadan kalkar. Yapacağınız operasyona dokunun.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">3</span>
+              <div class="ck-step-text">
+                <strong><code>← Geri</code> ve <code>İleri →</code>:</strong> Gerekirse önceki adıma dönün veya son adım olan operatör seçimine geçin.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="kta-doc-info success" style="margin-top: 12px;">
+          <strong>Hangi İş Emirleri Kabul Edilir?</strong> Devam eden, durdurulmuş, henüz başlamamış veya izin verilen süre içindeki tamamlanmış iş emirleri için kart açılabilir. İptal edilmiş iş emirlerinde kart açılmaz.
+        </div>
+        <div class="kta-doc-info warning" style="margin-top: 10px;">
+          <strong>Mükerrer Kart Açılmaz — Doğrudan Mevcut Karta Gider:</strong> Aynı iş kartı, operasyon ve operatör için hâlihazırda açık (tamamlanmamış) bir çalışma kartı varsa sistem ikinci bir kart oluşturmaz; sizi doğrudan açık olan mevcut karta yönlendirir.
+        </div>
+      </div>
+
+      <div class="ck-screens-stack">
+        <div class="ck-phone-card">
+          <div class="ck-phone-frame ck-zoom-trigger" data-caption="Ekran 1.1 · Başlatma Yolu ve Barkod Adımı">
+            <img src="/assets/erpnextkta/docs/calisma-karti/02-create-wo.png" alt="Başlatma Yolu ve Barkod" loading="lazy" />
+            <span class="ck-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="ck-screen-caption">Ekran 1.1 · İş Emri / Barkod Adımı</span>
+        </div>
+        <div class="ck-phone-card">
+          <div class="ck-phone-frame ck-zoom-trigger" data-caption="Ekran 1.2 · Müşteriye Özel Operasyon Seçimi">
+            <img src="/assets/erpnextkta/docs/calisma-karti/03-create-op.png" alt="Operasyon Seçimi" loading="lazy" />
+            <span class="ck-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="ck-screen-caption">Ekran 1.2 · Operasyon Seçimi</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 3: Bölüm 2 - Operatör Seçimi ve Kart Oluşturma -->
+  <section class="ck-slide" data-slide="3" id="bolum-2">
+    <div class="ck-slide-header">
+      <div>
+        <span class="ck-slide-kicker">Bölüm 2</span>
+        <h2>Operatör Seçimi, Departman Filtresi ve Onay</h2>
+        <p class="ck-slide-lead">Son adımda aktif çalışan listesinden kendi adınızı seçin ve yeşil oluşturma butonuyla kartı açın.</p>
+      </div>
+    </div>
+
+    <div class="ck-module-grid">
+      <div>
+        <div class="ck-steps-group">
+          <h3 class="ck-steps-subtitle">Operatör Listesi, Departman Filtresi ve Onay (Ekran 2.1)</h3>
+          <ul class="ck-step-list">
+            <li class="callout-item ck-step-item">
+              <span class="ck-badge-num">1</span>
+              <div class="ck-step-text">
+                <strong>Son Aşama Göstergesi:</strong> <code>Aşama 3 / 3 · Operatör</code> (veya İş Emri yolunda <code>5 / 5</code>) çubuğu son adımda olduğunuzu gösterir.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">2</span>
+              <div class="ck-step-text">
+                <strong>Departman Filtreleri ve Çalışan Kartı:</strong> Listede yalnızca <strong>aktif ve sisteme bağlı çalışanlar</strong> görünür. Üstteki departman butonları (<em>Tümü</em>, <em>Kesim &amp; Hazırlık</em>, <em>Montaj Hattı</em>) veya isim/e-posta arama kutusuyla kendi adınızı kolayca bulup <code>Seç</code> butonuna dokunun (<code>Seçili</code> olur).
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">3</span>
+              <div class="ck-step-text">
+                <strong><code>Çalışma Kartını Oluştur</code> Onayı:</strong> Alt kutudaki seçili operatör bilgisini kontrol edip yeşil butona basın. Kart açılır ve detay ekranına geçilir.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="kta-doc-info" style="margin-top: 14px;">
+          <strong>Otomatik Departman Etiketi:</strong> Kart oluşturulduğunda seçtiğiniz operatörün veya istasyonun departman bilgisi karta otomatik eklenir; sorumlular liste ekranında kartları departmana göre kolayca filtreleyebilir.
+        </div>
+        <div class="kta-doc-info success" style="margin-top: 10px;">
+          <strong>İlk Açılışta Sayaç Başlamaz:</strong> Yeni oluşturulan kart <code>Hazır</code> durumunda açılır. Üretime fiilen başlarken kart detay ekranındaki yeşil <code>Başlat</code> butonuna basmayı unutmayın.
+        </div>
+      </div>
+
+      <div class="ck-screens-stack">
+        <div class="ck-phone-card">
+          <div class="ck-phone-frame ck-zoom-trigger" data-caption="Ekran 2.1 · Operatör Seçimi ve Çalışma Kartını Oluştur">
+            <img src="/assets/erpnextkta/docs/calisma-karti/03b-create-operator.png" alt="Operatör Seçimi ve Oluşturma" loading="lazy" />
+            <span class="ck-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="ck-screen-caption">Ekran 2.1 · Operatör Seçimi &amp; Oluştur</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 4: Sık Karşılaşılan Durumlar Tablosu -->
+  <section class="ck-slide" data-slide="4" id="sorun-cozum">
+    <div class="ck-slide-header">
+      <div>
+        <span class="ck-slide-kicker">Sorun Giderme</span>
+        <h2>Kart Oluştururken Sık Karşılaşılan Durumlar Tablosu</h2>
+        <p class="ck-slide-lead">Belge bulunamama, eksik operasyon, operatör listesi veya mükerrer yönlendirme durumlarında ne yapmanız gerektiğini hemen görün.</p>
+      </div>
+    </div>
+
+    <div class="kta-doc-table-wrap" style="margin-top: 4px;">
+      <table class="kta-doc-table">
+        <thead>
+          <tr>
+            <th>Karşılaşılan Durum / Uyarı</th>
+            <th>Neden Olur?</th>
+            <th>Ne Yapmalısınız?</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Aranan İş Emri veya İş Kartı bulunamıyor</strong></td>
+            <td>Barkod hatalı okunmuş veya belge iptal edilmiş / kapatılma süresi geçmiş olabilir.</td>
+            <td>Kısa numarayı (ör. <code>2026-04120</code>) elle yazıp tekrar deneyin; sorun sürerse hat sorumlusuna İş Emri durumunu sorun.</td>
+          </tr>
+          <tr>
+            <td><strong>Beklediğim operasyon listede yok</strong></td>
+            <td>Sistem yalnızca bu ürünün müşterisine tanımlı geçerli operasyonları gösterir.</td>
+            <td>Doğru İş Kartını veya İş Emrini seçtiğinizden emin olun; eksik operasyon varsa kalite/üretim sorumlusuna bildirin.</td>
+          </tr>
+          <tr>
+            <td><strong>Kendi adım operatör listesinde görünmüyor</strong></td>
+            <td>Listede yalnızca aktif ve kullanıcı hesabı tanımlı çalışanlar yer alır.</td>
+            <td>Departman filtresini <code>Tümü</code> yapıp adınızla arayın; hâlâ yoksa vardiya amirinizden kullanıcı eşleştirmesi isteyin.</td>
+          </tr>
+          <tr>
+            <td><strong>Yeni kart açmak istedim ama eski karta yönlendirdi</strong></td>
+            <td>Aynı İş Kartı, operasyon ve operatör için zaten açık bir çalışma kartınız var.</td>
+            <td>Sistem mükerrer kart açılmasını önlemiştir; yönlendirildiğiniz açık karttan işinize devam edin veya önce onu bitirin.</td>
+          </tr>
+          <tr>
+            <td><strong>Kart açıldı ama sayaç henüz başlamadı</strong></td>
+            <td>Oluşturulan kart ilk anda <code>Hazır</code> durumunda bekler.</td>
+            <td>Açılan kart detay ekranında yeşil <code>Başlat</code> butonuna basarak çalışma süresini başlatın.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SLAYT 5: 1 Sayfalık Kart Oluşturma Hızlı Referans Kartı & Diğer Kılavuzlar -->
+  <section class="ck-slide" data-slide="5" id="hizli-referans">
+    <div class="ck-slide-header">
+      <div>
+        <span class="ck-slide-kicker">Tek Sayfalık İstasyon Özeti</span>
+        <h2>Kart Oluşturma Hızlı Referans Kartı &amp; İlgili Kılavuzlar</h2>
+        <p class="ck-slide-lead">Yeni kart açan operatörler ve hat sorumluları için 3 aşamalı özet ve rolünüze göre devam kılavuzları.</p>
+      </div>
+    </div>
+
+    <div class="ck-ref-grid">
+      <div class="ck-ref-card">
+        <h3>1. Başlatma Yolunu Seç ve Barkodu Okut</h3>
+        <ol class="ck-ref-steps">
+          <li><strong>Hızlı Yol (3 Adım):</strong> İş Kartı barkodun varsa <code>İş Kartı ile</code> seç; istasyon otomatik gelir.</li>
+          <li><strong>Tam Yol (5 Adım):</strong> Yalnızca İş Emri varsa <code>İş Emri ile</code> seçip sırayla İş Kartı ve İstasyon belirle.</li>
+          <li><strong>Kısa Numara:</strong> <code>2026-04120</code> veya <code>JOB08415</code> yazsan da sistem tam belgeyi bulur.</li>
+        </ol>
+      </div>
+      <div class="ck-ref-card">
+        <h3>2. Operasyon ve Operatörü Belirle</h3>
+        <ol class="ck-ref-steps">
+          <li><strong>Operasyonu Seç:</strong> Yalnızca müşteriye özel uygun operasyonlar listelenir; yapacağın işleme dokun.</li>
+          <li><strong>Operatörü Bul:</strong> Departman filtresini veya arama kutusunu kullanarak aktif çalışan adını seç.</li>
+          <li><strong>Kartı Oluştur:</strong> Alttaki özeti kontrol et ve yeşil <code>Çalışma Kartını Oluştur</code> butonuna bas.</li>
+        </ol>
+      </div>
+      <div class="ck-ref-card">
+        <h3>3. Kart Açıldıktan Sonraki İlk Adım</h3>
+        <ol class="ck-ref-steps">
+          <li><strong>Mükerrer Kontrolü:</strong> Açık kartın varsa sistem seni otomatik olarak o mevcut karta yönlendirir.</li>
+          <li><strong>Süreyi Başlat:</strong> Kart <code>Hazır</code> açılır; üretime başlarken detay ekranından <code>Başlat</code> butonuna bas.</li>
+          <li><strong>Kesim Formunu Gör:</strong> İşleme başlamadan <code>Bilgiler</code> sekmesindeki Kesim Formu PDF'ini kontrol et.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="ck-golden-grid" style="margin-top: 16px;">
+      <div class="ck-golden-card">
+        <h3>Altın Kural 1 · Varsa İş Kartı ile Başla</h3>
+        <p>İş Kartı barkodunu kullanırsan istasyon otomatik seçilir ve 3 adımda hemen kart açarsın.</p>
+      </div>
+      <div class="ck-golden-card">
+        <h3>Altın Kural 2 · Mevcut Açık Karta Dön</h3>
+        <p>Aynı iş için ikinci kart açmaya çalışma; sistem yönlendirdiğinde açık kartı tamamla.</p>
+      </div>
+      <div class="ck-golden-card">
+        <h3>Altın Kural 3 · Kendi Adınla Aç</h3>
+        <p>Çalışma saatlerinin doğru işlenmesi için mutlaka kendi operatör kaydını seç.</p>
+      </div>
+    </div>
+
+    <h3 style="margin: 22px 0 6px; font-size: 16px; font-weight: 800; color: #0f172a;">
+      Devam Etmek İçin İlgili Kılavuzlar
+    </h3>
+    <div class="ck-related-grid">
+      <a href="/docs/calisma-karti" class="ck-related-card">
+        <strong>👷 Operatör Kullanım Kılavuzu</strong>
+        <span>Kart açtıktan sonra Başlat, Duruş, Alt İşlem, Hurda, Bakım ve Bitir adımları.</span>
+      </a>
+      <a href="/docs/calisma-karti-kalite" class="ck-related-card">
+        <strong>✅ Kalite İşlemleri Kılavuzu</strong>
+        <span>Sağ kenar kalite renkleri, alt operasyon onayları ve Krimp / Enjeksiyon ölçümleri.</span>
+      </a>
+      <a href="/docs/calisma-karti-ayarlar" class="ck-related-card">
+        <strong>⚙️ Sistem Ayarları (Yönetici)</strong>
+        <span>Sistem yöneticileri ve üst düzey yöneticiler için kurallar ve ortam ayarları rehberi.</span>
+      </a>
+    </div>
+  </section>
+</div>
+
+<!-- Fixed Presentation Slide Control Bar -->
+<div class="ck-present-bar" id="ck-present-bar" role="region" aria-label="Sunum Kontrolleri">
+  <button type="button" class="ck-present-nav-btn" id="ck-slide-prev">← Önceki</button>
+  <span class="ck-present-counter" id="ck-slide-counter">1 / 5</span>
+  <button type="button" class="ck-present-nav-btn" id="ck-slide-next">Sonraki →</button>
+  <button type="button" class="ck-present-exit-btn" id="ck-present-exit">✕ Sunumdan Çık (Esc)</button>
+</div>
+
+<!-- Lightbox Modal -->
+<div class="ck-lightbox" id="ck-lightbox" role="dialog" aria-modal="true" aria-labelledby="ck-lightbox-caption">
+  <div class="ck-lightbox-dialog">
+    <button type="button" class="ck-lightbox-close" id="ck-lightbox-close" aria-label="Önizlemeyi Kapat">✕</button>
+    <img src="" alt="" class="ck-lightbox-img" id="ck-lightbox-img" />
+    <div class="ck-lightbox-caption" id="ck-lightbox-caption"></div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const root = document.getElementById('ck-guide-root');
+    const toggleBtn = document.getElementById('ck-present-toggle');
+    const prevBtn = document.getElementById('ck-slide-prev');
+    const nextBtn = document.getElementById('ck-slide-next');
+    const exitBtn = document.getElementById('ck-present-exit');
+    const counterEl = document.getElementById('ck-slide-counter');
+    const slides = Array.from(document.querySelectorAll('.ck-slide'));
+    const totalSlides = slides.length;
+
+    const lightbox = document.getElementById('ck-lightbox');
+    const lightboxImg = document.getElementById('ck-lightbox-img');
+    const lightboxCaption = document.getElementById('ck-lightbox-caption');
+    const lightboxClose = document.getElementById('ck-lightbox-close');
+
+    let currentIndex = 0;
+
+    function renderSlide(idx) {
+      currentIndex = Math.max(0, Math.min(totalSlides - 1, idx));
+      slides.forEach(function (slide, i) {
+        slide.classList.toggle('is-active-slide', i === currentIndex);
+      });
+      if (counterEl) {
+        counterEl.textContent = (currentIndex + 1) + ' / ' + totalSlides;
+      }
+      if (prevBtn) prevBtn.disabled = currentIndex === 0;
+      if (nextBtn) nextBtn.disabled = currentIndex === totalSlides - 1;
+    }
+
+    function setPresentationMode(active) {
+      document.body.classList.toggle('ck-present-mode', active);
+      if (root) root.classList.toggle('ck-present-mode', active);
+      if (toggleBtn) toggleBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) {
+        renderSlide(currentIndex);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+    }
+
+    function isPresentationActive() {
+      return document.body.classList.contains('ck-present-mode');
+    }
+
+    function openLightbox(src, alt, caption) {
+      if (!lightbox || !lightboxImg) return;
+      lightboxImg.src = src;
+      lightboxImg.alt = alt || caption || 'Çalışma Kartı Oluşturma Ekran Görüntüsü';
+      if (lightboxCaption) lightboxCaption.textContent = caption || alt || '';
+      lightbox.classList.add('open');
+    }
+
+    function closeLightbox() {
+      if (!lightbox) return;
+      lightbox.classList.remove('open');
+      if (lightboxImg) lightboxImg.src = '';
+    }
+
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', function () {
+        setPresentationMode(!isPresentationActive());
+      });
+    }
+    if (exitBtn) {
+      exitBtn.addEventListener('click', function () {
+        setPresentationMode(false);
+      });
+    }
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function () {
+        renderSlide(currentIndex - 1);
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function () {
+        renderSlide(currentIndex + 1);
+      });
+    }
+
+    document.querySelectorAll('.ck-zoom-trigger').forEach(function (frame) {
+      frame.addEventListener('click', function () {
+        const img = frame.querySelector('img');
+        if (!img) return;
+        openLightbox(img.src, img.alt, frame.getAttribute('data-caption'));
+      });
+    });
+
+    if (lightboxClose) lightboxClose.addEventListener('click', closeLightbox);
+    if (lightbox) {
+      lightbox.addEventListener('click', function (ev) {
+        if (ev.target === lightbox) closeLightbox();
+      });
+    }
+
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        if (lightbox && lightbox.classList.contains('open')) {
+          ev.preventDefault();
+          closeLightbox();
+          return;
+        }
+        if (isPresentationActive()) {
+          ev.preventDefault();
+          setPresentationMode(false);
+        }
+        return;
+      }
+      if (!isPresentationActive()) return;
+      if (lightbox && lightbox.classList.contains('open')) return;
+      if (ev.key === 'ArrowRight' || ev.key === 'PageDown') {
+        ev.preventDefault();
+        renderSlide(currentIndex + 1);
+      } else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') {
+        ev.preventDefault();
+        renderSlide(currentIndex - 1);
+      }
+    });
+
+    renderSlide(0);
+  })();
+</script>
+{% endblock %}

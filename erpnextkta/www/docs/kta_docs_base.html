@@ -63,7 +63,7 @@
       </div>
 
       <!-- ÇALIŞMA KARTI VE ÜRETİM TEYİT -->
-      {% set work_pages = ['calisma-karti', 'shopfloor-hub', 'calisma-karti-ayarlar', 'calisma-karti-mimarisi'] %}
+      {% set work_pages = ['calisma-karti-olusturma', 'calisma-karti', 'calisma-karti-kalite', 'shopfloor-hub', 'calisma-karti-ayarlar', 'calisma-karti-mimarisi'] %}
       <div class="kta-docs-nav-group {% if active_page in work_pages %}open{% endif %}">
         <div class="kta-docs-nav-group-title" onclick="this.parentElement.classList.toggle('open')">
           <div style="display: flex; align-items: center; gap: 8px;">
@@ -73,14 +73,20 @@
           <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
         </div>
         <div class="kta-docs-nav-items">
+          <a href="/docs/calisma-karti-olusturma" class="kta-docs-nav-item {% if active_page == 'calisma-karti-olusturma' %}active{% endif %}">
+            <span class="kta-docs-nav-icon">🆕</span>Kart Oluşturma
+          </a>
           <a href="/docs/calisma-karti" class="kta-docs-nav-item {% if active_page == 'calisma-karti' %}active{% endif %}">
-            <span class="kta-docs-nav-icon">📋</span>Çalışma Kartı (Genel)
+            <span class="kta-docs-nav-icon">👷</span>Operatör Kullanımı
+          </a>
+          <a href="/docs/calisma-karti-kalite" class="kta-docs-nav-item {% if active_page == 'calisma-karti-kalite' %}active{% endif %}">
+            <span class="kta-docs-nav-icon">✅</span>Kalite İşlemleri (Kart)
           </a>
           <a href="/docs/shopfloor-hub" class="kta-docs-nav-item {% if active_page == 'shopfloor-hub' %}active{% endif %}">
             <span class="kta-docs-nav-icon">⚡</span>Shopfloor Hub (Teyit)
           </a>
           <a href="/docs/calisma-karti-ayarlar" class="kta-docs-nav-item {% if active_page == 'calisma-karti-ayarlar' %}active{% endif %}">
-            <span class="kta-docs-nav-icon">⚙️</span>Çalışma Kartı Ayarları
+            <span class="kta-docs-nav-icon">⚙️</span>Sistem Ayarları (Yönetici)
           </a>
           <a href="/docs/calisma-karti-mimarisi" class="kta-docs-nav-item {% if active_page == 'calisma-karti-mimarisi' %}active{% endif %}">
             <span class="kta-docs-nav-icon">📐</span>Mimari & Algoritma Akışı

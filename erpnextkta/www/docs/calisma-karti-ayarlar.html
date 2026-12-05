@@ -5,12 +5,22 @@
 <div class="kta-doc-hero">
   <span class="kta-doc-hero-icon">⚙️</span>
   <h1>KTA Çalışma Kartı Konfigürasyon ve Ayarlar Rehberi</h1>
+  <p>Sistem yöneticileri ve üst düzey yöneticiler için Çalışma Kartı parametreleri, cron otomasyonları, ERPNext bağımlılıkları ve ortam ayarları teknik kılavuzu.</p>
 </div>
 
 <div class="kta-doc-section">
 
+<div class="kta-doc-info" style="margin-top: 0; margin-bottom: 20px;">
+  <strong>Sade Son Kullanıcı Kılavuzlarına Hızlı Geçiş:</strong>
+  Saha personeline yönelik teknik terimlerden arındırılmış eğitim dokümanları için:
+  <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">
+    <a href="/docs/calisma-karti-olusturma" style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;background:#1d4ed8;color:#fff;font-weight:700;font-size:13px;text-decoration:none;">🆕 Kart Oluşturma Kılavuzu</a>
+    <a href="/docs/calisma-karti" style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;background:#0f766e;color:#fff;font-weight:700;font-size:13px;text-decoration:none;">👷 Operatör Kullanım Kılavuzu</a>
+    <a href="/docs/calisma-karti-kalite" style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;background:#7c3aed;color:#fff;font-weight:700;font-size:13px;text-decoration:none;">✅ Kalite İşlemleri Kılavuzu</a>
+  </div>
+</div>
 
-<p>KTA Çalışma Kartı uygulamasının davranışı, yöneticiler tarafından 3 farklı noktadan dinamik olarak yönetilir. Uygulamanın esnekliğini sağlayan tüm ayarlar, bunların ne işe yaradığı ve hangi modüllere etki ettiği aşağıda detaylandırılmıştır.</p>
+<p>KTA Çalışma Kartı uygulamasının davranışı, yöneticiler tarafından 3 farklı noktadan dinamik olarak yönetilir. Uygulamanın esnekliğini sağlayan tüm ayarlar, zamanlanmış görevler (cron) ve hangi modüllere etki ettiği aşağıda detaylandırılmıştır.</p>
 
 <hr />
 
@@ -23,7 +33,7 @@
 <ul>
 <li><strong>Vardiya Kapasite Sınırını Devre Dışı Bırak (<code>vardiya_kapasite_sinirini_devre_disi_birak</code>):</strong> İşaretlenirse operatörün vardiya içindeki toplam net çalışma süresi Maksimum Çalışma Kartı Süresi ile sınırlandırılmaz; kartlara fiili net süre yazılır. Bu seçenek aktif edildiğinde formdaki <code>Maksimum Çalışma Kartı Süresi (DK)</code> alanı dinamik olarak gizlenir.</li>
 <li><strong>Maksimum Çalışma Kartı Süresi (DK) (<code>max_kart_suresi_dk</code>):</strong> Bir kartın en fazla kaç dakika açık (Çalışıyor) kalabileceğini belirler (Standart: 430). Bu süreyi aşan kartlar sistem (cron) tarafından otomatik duraklatılır veya kapatılır. <em>Not: Vardiya Kapasite Sınırını Devre Dışı Bırak seçeneği işaretliyken bu sınır uygulanmaz ve alan form üzerinde gizlenir.</em></li>
-<li><strong>Vardiya Sonu Otomatik Kapatmayı Devre Dışı Bırak (<code>vardiya_sonu_otomatik_kapatmayi_devre_disi_birak</code>):</strong> İşaretlenirse vardiya bitimlerinde (16:15 ve 00:15) açık kalan kartlar arka plan cron görevi tarafından otomatik kapatılmaz; kart kapatma kontrolü tamamen operatörde kalır.</li>
+<li><strong>Vardiya Sonu Otomatik Kapatmayı Devre Dışı Bırak (<code>vardiya_sonu_otomatik_kapatmayi_devre_disi_birak</code>):</strong> İşaretlenirse vardiya bitimlerinde (<strong>16:00</strong> ve <strong>00:00</strong>) açık kalan kartlar arka plan cron görevi (<code>auto_close_timed_out_cards</code>) tarafından otomatik kapatılmaz; kart kapatma kontrolü tamamen operatörde kalır. İşaretli değilken cron görevi her gün <code>00:15</code> ve <code>16:15</code>'te tetiklenerek vardiya bitimlerini esas alır: <code>Duruşta</code> durumundaki kartları <strong>son duruş başlangıç saatinde</strong>, <code>Çalışıyor</code> durumundaki kartları ise <strong>vardiya bitiş saatinde (16:00 / 00:00)</strong> kapatır ve <code>Job Card</code> süre senkronizasyonunu çalıştırır.</li>
 <li><strong>Kart Uyarı Süresi (DK) (<code>kart_uyari_suresi_dk</code>):</strong> Operatörün ekranında kırmızı renkli <em>"Vardiya Sonuna Yaklaşıyor"</em> uyarısının (Banner) çıkacağı dakikadır (Standart: 400).</li>
 <li><strong>Tamamlanmış İE Tolerans Süresi (Saat) (<code>tolerans_saat</code>):</strong> ERPNext tarafında bir İş Emri kapatılsa bile, son stok hareketinin üzerinden bu kadar saat geçene kadar sahadaki operatör o iş emrine Çalışma Kartı başlatabilir.</li>
 </ul>
@@ -39,10 +49,14 @@
 <ul>
 <li><strong>Kart Geçiş Modu (<code>kart_gecis_modu</code>):</strong>
 <ul>
-<li><strong>Sıkı (Hard):</strong> Operatör mevcut kartına bir alt işlem vb. girmediyse yeni bir karta geçmesine <strong>asla izin verilmez.</strong></li>
-<li><strong>Esnek (Soft):</strong> Operatöre uyarı verilir ancak sorumluluk onda kalmak üzere geçişine izin verilir.</li>
+<li><strong>Sıkı / Katı (Hard — Varsayılan):</strong> Operatörün başka bir <code>Çalışıyor</code> kartında eksik veri (hiç <code>Alt İşlem</code> girilmemişse) varsa yeni bir karta geçmesi veya başka bir kartta <code>Devam Et</code> yapması <strong>kesin olarak engellenir</strong> ve sistem operatörü eksik verili açık karta yönlendirir.</li>
+<li><strong>Esnek (Soft):</strong> Operatöre uyarı gösterilir; onay vermesi hâlinde mevcut açık kart otomatik duraklatılır (<code>auto_pause_durus_nedeni</code> ile). Yeni kart <code>Bitir</code> ile kapatıldığında (ve başka <code>Çalışıyor</code> kart yoksa) askıdaki kartları hatırlatan <code>AutoPausedModal</code> (<em>Bekleyen Çalışma Kartınız Var</em>) penceresi açılır.</li>
 </ul></li>
-<li><strong>Arıza Devam Modu (<code>ariza_devam_modu</code>):</strong> Makine arızası bildirildiğinde, bakım ekibi arızayı kapatmadan operatörün üretime devam edip edemeyeceğini belirler.</li>
+<li><strong>Arıza Devam Modu (<code>ariza_devam_modu</code>):</strong>
+<ul>
+<li><strong>Otomatik Arıza Duruşu ve Çift Kayıt Engeli:</strong> Yalnızca <code>Çalışıyor</code> veya <code>Duruşta</code> kartlardan arıza açılabilir; aynı kart üzerinde ikinci bir açık arıza kaydı açılması engellenir ve kart otomatik olarak <code>"Arıza"</code> duruşuna alınır (<code>DURUŞTA (ARIZA)</code>).</li>
+<li><strong>Katı (Hard) vs Esnek (Soft):</strong> <strong>Katı (Hard)</strong> mod seçiliyse bakım ekibi ilgili <code>Asset Maintenance Log</code> kaydını kapatıp tamamlamadan operatör <code>Devam Et</code> yapamaz. <strong>Esnek (Soft)</strong> modda operatör inisiyatif alarak üretime devam edebilir.</li>
+</ul></li>
 <li><strong>Otomatik Duraklatma / Zaman Aşımı Nedeni:</strong> Bir operatör açık bir kartı varken başka bir kartı başlattığında veya gece vardiya kapanışlarında önceki kartlar sistem tarafından durdurulur. Bu duruşlara atanacak "Duruş Sebepleri" buradan seçilir (Örn: <em>Zaman Aşımı</em> veya <em>Sistem Tarafından Otomatik Duraklatıldı</em>).</li>
 </ul>
 
@@ -50,7 +64,12 @@
 
 <ul>
 <li><strong>Mükerrer Kalite Kontrolü Yap:</strong> Aynı Kalite Muayene (QI) belgesinin birden fazla çalışma kartına bağlanmasını (kilit mekanizmasıyla) engeller.</li>
-<li><strong>Günlük Hata Raporu Aktif:</strong> Dün 5 saatin altında çalışan (verimsiz) operatörleri her sabah ilgili e-postalara ileten arka plan görevini (cron) açıp kapatır.</li>
+<li><strong>Günlük Hata Raporu Aktif:</strong> Dün 5 saatin altında çalışan (verimsiz) veya hatalı kart işlemlerini her sabah <code>08:30</code>'da ilgili e-postalara ileten arka plan görevini (<code>send_daily_calisma_karti_error_report</code>) açıp kapatır.</li>
+<li><strong>Başlatılmamış Eski Kart Temizliği ve Haftalık Taslak Submit Cron'ları (<code>hooks.py</code>):</strong>
+<ul>
+<li><strong>Gece Temizliği (<code>04:00</code> — <code>delete_old_unstarted_cards</code>):</strong> Oluşturulmuş ancak üzerinden 1 günden fazla zaman geçmesine rağmen hiç başlatılmamış (<code>Hazır</code> durumunda bekleyen) çalışma kartlarını veritabanından otomatik olarak siler.</li>
+<li><strong>Haftalık Taslak Submit (<code>Pazar 01:30</code> — <code>submit_draft_calisma_kartlari</code>):</strong> Taslak (<code>docstatus = 0</code>) durumunda kalmış ancak bitiş saati dolu (kapatılmış) Çalışma Kartlarını otomatik olarak <code>submit</code> (<code>docstatus = 1</code>) eder.</li>
+</ul></li>
 <li><strong>Job Card Süre Senkronizasyon Modu (<code>job_card_time_log_sync_modu</code>):</strong> Çalışma Kartındaki net çalışma sürelerinin ERPNext <code>Job Card.time_logs</code> tablosuna aktarılırken hangi modda çalışacağını belirler:
 <ul>
 <li><strong>Kapalı:</strong> Çalışma Kartı süreleri ERPNext <code>Job Card.time_logs</code> tablosuna aktarılmaz ve miktar dağıtımı yapılmaz.</li>
@@ -76,11 +95,14 @@
 
 <h3>🧩 Kalite ve Ekran Arayüzleri (Form Görünürlükleri)</h3>
 
-<p>Bir operasyonun içine girdiğinizde arayüzde hangi sekmelerin görüneceğini buradan açıp kapatabilirsiniz:
-- <strong>Krimp Formu Aktif:</strong> O operasyonda <em>Krimp (Sıkma)</em> sekmesini aktif eder.
-- <strong>IDC Formu Aktif:</strong> O operasyonda <em>IDC</em> ölçüm sekmesini aktif eder.
-- <strong>Enjeksiyon Formu Aktif:</strong> Plastik <em>Enjeksiyon</em> ölçüm formunu aktif eder.
-- <strong>Ekran Tipi (<code>ekran_tipi</code>):</strong> Operatörün hammadde giriş tarzını belirler. <em>Çoklu Hammadde</em> seçilirse, alt operasyon ekranında tek işlemde birden fazla hammadde kullanılmasına izin veren geniş form açılır.</p>
+<p>Bir operasyonun içine girdiğinizde arayüzde hangi sekmelerin görüneceğini buradan açıp kapatabilirsiniz:</p>
+<ul>
+<li><strong>Krimp Formu Aktif (<code>has_krimp</code>):</strong> O operasyonda <em>Krimp (Sıkma)</em> sekmesini aktif eder.</li>
+<li><strong>IDC Formu Aktif (<code>has_idc</code>):</strong> O operasyonda <em>IDC</em> ölçüm sekmesini aktif eder.</li>
+<li><strong>Barkod Kaydı Aktif (<code>has_barkod</code>):</strong> O operasyonda etiket ve ürün barkod doğrulama sekmesini aktif eder.</li>
+<li><strong>Enjeksiyon Formu Aktif (<code>has_enjeksiyon</code>):</strong> Plastik <em>Enjeksiyon</em> ölçüm formunu aktif eder. Girilen boyut/tolerans değerleri <code>KTA Enjeksiyon Toleranslari</code> tablosundan doğrulanır; 3 periyodun (<code>Başlangıç</code>, <code>Ara</code>, <code>Bitiş</code>) tamamı eksiksiz girildiğinde <strong><code>Enjeksiyon 3/3 Ölçüm Tamamlama</code></strong> kuralı ile <strong><code>+3 Energy Point</code></strong> ödülü verilir.</li>
+<li><strong>Ekran Tipi (<code>ekran_tipi</code>):</strong> Operatörün hammadde giriş tarzını belirler: <code>Tekli Hammadde</code> (varsayılan) veya <code>Çoklu Hammadde</code> (aynı alt işlem satırında en fazla <strong>3 hammadde</strong> tüketimi girişine izin verir).</li>
+</ul>
 
 <h3>🧪 Kalite ve Kontrol Mekanizmaları</h3>
 
@@ -118,8 +140,7 @@
 <h2>4. ERPNext Çekirdek (Core) Bağımlılıkları</h2>
 
 <blockquote>
-  <p>[!IMPORTANT]
-  <strong>Bu ayarlar KTA menüsünde veya kodlarında bulunmaz!</strong> Bunlar ERPNext'in standart modül ayarlarıdır. Eğer operatörler sahada <em>"Kapasite Aşıldı"</em> veya <em>"Stok Yetersiz"</em> gibi sistem hataları alıyorsa, bunun sebebi KTA Çalışma Kartı kodu değil, aşağıdaki ERPNext standart kısıtlamalarıdır.</p>
+  <p><strong>Önemli:</strong> <strong>Bu ayarlar KTA menüsünde veya kodlarında bulunmaz!</strong> Bunlar ERPNext'in standart modül ayarlarıdır. Eğer operatörler sahada <em>"Kapasite Aşıldı"</em> veya <em>"Stok Yetersiz"</em> gibi sistem hataları alıyorsa, bunun sebebi KTA Çalışma Kartı kodu değil, aşağıdaki ERPNext standart kısıtlamalarıdır.</p>
 </blockquote>
 
 <p>KTA Çalışma Kartı, ERPNext'in üretim ve stok altyapısı üzerine inşa edildiği için standart ERPNext ayarlarından da doğrudan etkilenir.</p>
@@ -161,7 +182,7 @@
   <td style="text-align:left;"><code>vardiya_kapasite_sinirini_devre_disi_birak</code> kutucuğunu işaretleyin (Maksimum süre alanı gizlenir).</td>
 </tr>
 <tr>
-  <td style="text-align:left;">Vardiya sonunda (16:15 / 00:15) kartların otomatik kapatılmasını engellemek</td>
+  <td style="text-align:left;">Vardiya sonunda (16:00 / 00:00) kartların otomatik kapatılmasını engellemek</td>
   <td style="text-align:left;"><strong>KTA Calisma Karti Settings</strong></td>
   <td style="text-align:left;"><code>vardiya_sonu_otomatik_kapatmayi_devre_disi_birak</code> kutucuğunu işaretleyin.</td>
 </tr>
@@ -188,7 +209,27 @@
 </tbody>
 </table></div>
 
+<hr />
 
+<h2>🔗 İlgili Kılavuzlar</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:12px;">
+  <a href="/docs/calisma-karti-olusturma" style="display:block;padding:14px 16px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;text-decoration:none;color:#0f172a;">
+    <strong style="display:block;margin-bottom:4px;">🆕 Kart Oluşturma Kılavuzu</strong>
+    <span style="font-size:12.5px;color:#475569;">İş Emri / İş Kartı ile kart açma adımları.</span>
+  </a>
+  <a href="/docs/calisma-karti" style="display:block;padding:14px 16px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;text-decoration:none;color:#0f172a;">
+    <strong style="display:block;margin-bottom:4px;">👷 Operatör Kullanım Kılavuzu</strong>
+    <span style="font-size:12.5px;color:#475569;">Başlat, Duruş, Alt İşlem, Hurda, Bakım ve Bitir.</span>
+  </a>
+  <a href="/docs/calisma-karti-kalite" style="display:block;padding:14px 16px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;text-decoration:none;color:#0f172a;">
+    <strong style="display:block;margin-bottom:4px;">✅ Kalite İşlemleri Kılavuzu</strong>
+    <span style="font-size:12.5px;color:#475569;">Alt operasyon onayları ve Krimp / Enjeksiyon ölçümleri.</span>
+  </a>
+  <a href="/docs/calisma-karti-mimarisi" style="display:block;padding:14px 16px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;text-decoration:none;color:#0f172a;">
+    <strong style="display:block;margin-bottom:4px;">📐 Mimari &amp; Algoritma Akışı</strong>
+    <span style="font-size:12.5px;color:#475569;">Geliştirici ve sistem mimarisi detayları.</span>
+  </a>
+</div>
 
 </div>
 {% endblock %}
