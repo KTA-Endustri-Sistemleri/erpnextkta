@@ -1,0 +1,1292 @@
+{% extends "erpnextkta/www/docs/kta_docs_base.html" %}
+{% set active_page = "calisma-karti-kalite" %}
+
+{% block doc_content %}
+<style>
+  /* ─── KTA Çalışma Kartı Kalite Kontrol Kılavuzu Stilleri ─── */
+  .ck-guide-root {
+    --ck-navy: #0f172a;
+    --ck-accent: #7c3aed;
+    --ck-accent-dark: #5b21b6;
+    --ck-accent-tint: #f5f3ff;
+    --ck-red-badge: #dc2626;
+    --ck-slate: #475569;
+    --ck-border: #e2e8f0;
+  }
+
+  .ck-toolbar {
+    position: sticky;
+    top: 12px;
+    z-index: 60;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  }
+  .ck-toolbar-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ck-navy);
+  }
+  .ck-toolbar-tag {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #ede9fe;
+    color: #6d28d9;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .ck-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .ck-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none !important;
+    transition: all 0.18s ease;
+    line-height: 1.2;
+  }
+  .ck-btn-primary {
+    background: #7c3aed;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(124, 58, 237, 0.28);
+  }
+  .ck-btn-primary:hover {
+    background: #6d28d9;
+    transform: translateY(-1px);
+  }
+  .ck-btn-success {
+    background: #0f766e;
+    color: #ffffff !important;
+  }
+  .ck-btn-success:hover {
+    background: #115e59;
+    transform: translateY(-1px);
+  }
+  .ck-btn-outline {
+    background: #f8fafc;
+    color: #1e293b !important;
+    border-color: #cbd5e1;
+  }
+  .ck-btn-outline:hover {
+    background: #e2e8f0;
+  }
+
+  .ck-jumpbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 24px;
+    padding: 12px 14px;
+    background: #ffffff;
+    border: 1px solid var(--ck-border);
+    border-radius: 12px;
+  }
+  .ck-jump-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155 !important;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    text-decoration: none !important;
+    transition: all 0.15s ease;
+  }
+  .ck-jump-pill:hover {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+    color: #6d28d9 !important;
+  }
+
+  .ck-slide {
+    background: #ffffff;
+    border: 1px solid var(--ck-border);
+    border-radius: 18px;
+    padding: 28px 30px;
+    margin-bottom: 28px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    scroll-margin-top: 90px;
+  }
+  .ck-slide-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 2px solid #f1f5f9;
+  }
+  .ck-slide-kicker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #6d28d9;
+    background: #ede9fe;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 6px;
+  }
+  .ck-slide-header h2 {
+    margin: 0;
+    padding: 0;
+    border: none;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--ck-navy);
+    line-height: 1.25;
+  }
+  .ck-slide-lead {
+    margin: 6px 0 0;
+    font-size: 14.5px;
+    color: var(--ck-slate);
+    line-height: 1.55;
+  }
+
+  .ck-hero-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-top: 20px;
+  }
+  .ck-hero-stat {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .ck-hero-stat-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: rgba(255, 255, 255, 0.78);
+    display: block;
+    margin-bottom: 4px;
+  }
+  .ck-hero-stat-val {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .ck-golden-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+  }
+  .ck-golden-card {
+    background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+    border: 1px solid #fcd34d;
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .ck-golden-card h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 800;
+    color: #92400e;
+  }
+  .ck-golden-card p {
+    margin: 0;
+    font-size: 13.5px;
+    color: #78350f;
+    line-height: 1.5;
+  }
+
+  .ck-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+  }
+  .ck-chip-blue { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
+  .ck-chip-red { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+  .ck-chip-green { background: #dcfce7; color: #15803d; border-color: #86efac; }
+  .ck-chip-purple { background: #f3e8ff; color: #6d28d9; border-color: #c4b5fd; }
+  .ck-chip-slate { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+
+  .ck-module-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.9fr);
+    gap: 28px;
+    align-items: start;
+  }
+  .ck-screens-stack {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+
+  .ck-phone-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .ck-phone-frame {
+    position: relative;
+    width: 100%;
+    max-width: 270px;
+    background: #0f172a;
+    padding: 10px;
+    border-radius: 24px;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    cursor: zoom-in;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .ck-phone-frame:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 18px 36px rgba(124, 58, 237, 0.24), inset 0 0 0 2px #a78bfa;
+  }
+  .ck-phone-frame img {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: contain;
+    border-radius: 16px;
+    background: #ffffff;
+  }
+  .ck-zoom-hint {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    background: rgba(15, 23, 42, 0.82);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 8px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+  .ck-screen-caption {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #334155;
+    text-align: center;
+  }
+
+  .ck-steps-group {
+    margin-bottom: 18px;
+  }
+  .ck-steps-group:last-child {
+    margin-bottom: 0;
+  }
+  .ck-steps-subtitle {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--ck-navy);
+    margin: 0 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ck-step-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ck-step-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+  }
+  .ck-badge-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    border-radius: 50%;
+    background: var(--ck-red-badge);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 800;
+    box-shadow: 0 2px 6px rgba(220, 38, 38, 0.28);
+    margin-top: 1px;
+  }
+  .ck-step-text {
+    font-size: 14px;
+    color: #334155;
+    line-height: 1.55;
+  }
+  .ck-step-text strong {
+    color: #0f172a;
+  }
+
+  .ck-rule-ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .ck-rule-ul li {
+    margin-bottom: 5px;
+  }
+
+  .ck-two-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .ck-mini-panel {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .ck-mini-panel.purple {
+    border-left: 4px solid #7c3aed;
+  }
+  .ck-mini-panel.green {
+    border-left: 4px solid #16a34a;
+  }
+  .ck-mini-panel h3 {
+    margin: 0 0 8px;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .ck-ref-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    margin-top: 12px;
+  }
+  .ck-ref-card {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .ck-ref-card h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    font-weight: 800;
+    color: #5b21b6;
+  }
+  .ck-ref-steps {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    color: #334155;
+    line-height: 1.55;
+  }
+  .ck-ref-steps li {
+    margin-bottom: 6px;
+  }
+
+  .ck-related-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .ck-related-card {
+    display: block;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-decoration: none !important;
+    transition: all 0.16s ease;
+  }
+  .ck-related-card:hover {
+    border-color: #7c3aed;
+    background: #f5f3ff;
+    transform: translateY(-2px);
+  }
+  .ck-related-card strong {
+    display: block;
+    font-size: 14px;
+    color: #0f172a;
+    margin-bottom: 4px;
+  }
+  .ck-related-card span {
+    display: block;
+    font-size: 12.5px;
+    color: #475569;
+    line-height: 1.45;
+  }
+
+  /* ─── Lightbox Modal ─── */
+  .ck-lightbox {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(15, 23, 42, 0.88);
+    backdrop-filter: blur(4px);
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .ck-lightbox.open {
+    display: flex;
+  }
+  .ck-lightbox-dialog {
+    position: relative;
+    max-width: 92vw;
+    max-height: 92vh;
+    background: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 20px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+  .ck-lightbox-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(15, 23, 42, 0.9);
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ck-lightbox-close:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+  }
+  .ck-lightbox-img {
+    max-width: 100%;
+    max-height: calc(92vh - 90px);
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 14px;
+    background: #ffffff;
+  }
+  .ck-lightbox-caption {
+    color: #e2e8f0;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  /* ─── Presentation Mode ─── */
+  .ck-present-bar {
+    display: none;
+  }
+  body.ck-present-mode header,
+  body.ck-present-mode footer,
+  body.ck-present-mode .navbar,
+  body.ck-present-mode .web-footer,
+  body.ck-present-mode .kta-docs-sidebar,
+  body.ck-present-mode .kta-docs-mobile-toggle,
+  body.ck-present-mode .kta-docs-overlay,
+  body.ck-present-mode .ck-jumpbar {
+    display: none !important;
+  }
+  body.ck-present-mode {
+    background: #020617 !important;
+    overflow: hidden;
+  }
+  body.ck-present-mode .kta-docs-layout {
+    background: #020617;
+    min-height: 100vh;
+  }
+  body.ck-present-mode .kta-docs-main {
+    max-width: 100% !important;
+    width: 100% !important;
+    padding: 16px 28px 86px !important;
+    margin: 0 auto !important;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  body.ck-present-mode .ck-toolbar {
+    display: none !important;
+  }
+  body.ck-present-mode .ck-guide-root {
+    width: 100%;
+    max-width: 1520px;
+    aspect-ratio: 16 / 9;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  body.ck-present-mode .ck-slide {
+    display: none !important;
+    margin: 0;
+    max-height: calc(100vh - 110px);
+    overflow-y: auto;
+    border: 2px solid #334155;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    padding: 28px 34px;
+  }
+  body.ck-present-mode .ck-slide.is-active-slide {
+    display: block !important;
+  }
+  body.ck-present-mode .ck-slide-header h2 {
+    font-size: 26px;
+  }
+  body.ck-present-mode .ck-step-text {
+    font-size: 15.5px;
+  }
+  body.ck-present-mode .ck-phone-frame {
+    max-width: 245px;
+  }
+  body.ck-present-mode .ck-present-bar {
+    display: flex;
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 9500;
+    align-items: center;
+    gap: 12px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 999px;
+    padding: 8px 16px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+  .ck-present-nav-btn {
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #475569;
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .ck-present-nav-btn:hover:not(:disabled) {
+    background: #7c3aed;
+    border-color: #a78bfa;
+  }
+  .ck-present-nav-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .ck-present-exit-btn {
+    background: #b91c1c;
+    color: #ffffff;
+    border: 1px solid #ef4444;
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ck-present-exit-btn:hover {
+    background: #991b1b;
+  }
+  .ck-present-counter {
+    color: #f8fafc;
+    font-size: 13.5px;
+    font-weight: 800;
+    min-width: 66px;
+    text-align: center;
+  }
+
+  @media (max-width: 1050px) {
+    .ck-module-grid {
+      grid-template-columns: 1fr;
+    }
+    .ck-phone-frame {
+      max-width: 260px;
+    }
+  }
+  @media (max-width: 680px) {
+    .ck-slide {
+      padding: 20px 18px;
+    }
+    .ck-toolbar {
+      position: static;
+    }
+    body.ck-present-mode .kta-docs-main {
+      padding: 10px 10px 76px !important;
+    }
+    body.ck-present-mode .ck-guide-root {
+      aspect-ratio: auto;
+    }
+    body.ck-present-mode .ck-present-bar {
+      width: calc(100% - 20px);
+      justify-content: space-between;
+      padding: 6px 10px;
+      gap: 6px;
+    }
+    .ck-present-nav-btn,
+    .ck-present-exit-btn {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+  }
+
+  @media print {
+    header,
+    footer,
+    .navbar,
+    .web-footer,
+    .kta-docs-sidebar,
+    .kta-docs-mobile-toggle,
+    .kta-docs-overlay,
+    .ck-toolbar,
+    .ck-jumpbar,
+    .ck-present-bar,
+    .ck-lightbox,
+    .ck-zoom-hint {
+      display: none !important;
+    }
+    body,
+    .kta-docs-layout,
+    .kta-docs-main {
+      background: #ffffff !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      max-width: 100% !important;
+    }
+    .ck-slide {
+      display: block !important;
+      border: 1px solid #cbd5e1;
+      box-shadow: none !important;
+      margin-bottom: 16px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .ck-slide:not(:first-child) {
+      page-break-before: always;
+      break-before: page;
+    }
+    .ck-phone-frame {
+      max-width: 210px;
+      box-shadow: none !important;
+      border: 1px solid #334155;
+    }
+  }
+</style>
+
+<div class="ck-guide-root" id="ck-guide-root">
+  <!-- Sticky Top Action Toolbar -->
+  <div class="ck-toolbar" role="region" aria-label="Kılavuz Araç Çubuğu">
+    <div class="ck-toolbar-title">
+      <span>✅ KTA Çalışma Kartı Kalite Kontrol Kılavuzu</span>
+      <span class="ck-toolbar-tag">Sürüm 2.1 · 6 Slayt</span>
+    </div>
+    <div class="ck-toolbar-actions">
+      <button type="button" class="ck-btn ck-btn-primary" id="ck-present-toggle" aria-pressed="false">
+        📽️ Projeksiyon (Sunum) Modu
+      </button>
+      <a
+        href="/assets/erpnextkta/docs/calisma-karti/KTA-Calisma-Karti-Kalite-Kilavuzu.pdf"
+        download="KTA-Calisma-Karti-Kalite-Kilavuzu.pdf"
+        target="_blank"
+        rel="noopener"
+        class="ck-btn ck-btn-success"
+      >
+        📥 A4 PDF İndir
+      </a>
+      <button type="button" class="ck-btn ck-btn-outline" onclick="window.print()">
+        🖨️ Yazdır
+      </button>
+    </div>
+  </div>
+
+  <!-- Quick Section Jump Bar -->
+  <nav class="ck-jumpbar" aria-label="Bölüm Atlama Çubuğu">
+    <a href="#kapak" class="ck-jump-pill">0. Kapak &amp; 3 Kalite Kuralı</a>
+    <a href="#bolum-1" class="ck-jump-pill">1. Kalite Renklerini Okuma</a>
+    <a href="#bolum-2" class="ck-jump-pill">2. Alt Op Onay &amp; Kapanış</a>
+    <a href="#bolum-3" class="ck-jump-pill">3. Ölçüm Formları &amp; Protokol</a>
+    <a href="#sorun-cozum" class="ck-jump-pill">⚠️ Kalite Hata Çözümleri</a>
+    <a href="#hizli-referans" class="ck-jump-pill">⚡ Hızlı Referans Kartı</a>
+  </nav>
+
+  <!-- SLAYT 1: Kapak & 3 Kalite Altın Kuralı -->
+  <section class="ck-slide is-active-slide" data-slide="1" id="kapak">
+    <div class="kta-doc-hero" style="margin-bottom: 18px; background: linear-gradient(135deg, #0f172a 0%, #5b21b6 100%);">
+      <span class="kta-doc-hero-icon">✅</span>
+      <h1>Çalışma Kartı Kalite Kontrol Kılavuzu</h1>
+      <p>
+        Kalite kontrol teknisyenleri ve sorumluları için kalite renkleri, alt operasyon onayları, Krimp / IDC / Enjeksiyon / Barkod ölçümleri ve Protokol çıktısı rehberi.
+      </p>
+      <div class="ck-hero-meta">
+        <div class="ck-hero-stat">
+          <span class="ck-hero-stat-label">Hedef Kitle</span>
+          <span class="ck-hero-stat-val">Kalite Kontrol Teknisyenleri &amp; Sorumluları</span>
+        </div>
+        <div class="ck-hero-stat">
+          <span class="ck-hero-stat-label">Kapsam</span>
+          <span class="ck-hero-stat-val">Renk Okuma, Onay/Red, Ölçüm Formları &amp; Protokol</span>
+        </div>
+        <div class="ck-hero-stat">
+          <span class="ck-hero-stat-label">Yakın İnceleme</span>
+          <span class="ck-hero-stat-val">Büyütmek için telefon ekranlarına tıklayın</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="kta-doc-info" style="margin-top: 0;">
+      <strong>Kılavuz Hakkında:</strong> Bu kılavuz, kalite kontrol ekiplerinin çalışma kartlarını listeden nasıl takip edeceğini, genel kart onayı ile alt operasyon bazlı onay arasındaki farkları ve Krimp, IDC, Enjeksiyon ve Barkod ölçüm kayıtlarını nasıl yöneteceğini sade bir dille açıklar. Örnek görsellerde anonim demo verileri (<code>40.07.601</code>, <code>10025510</code>, <code>10031042</code>, <code>PRS-012 / KLP-048</code>) kullanılmıştır.
+    </div>
+
+    <h3 style="margin: 18px 0 8px; font-size: 16px; font-weight: 800; color: #0f172a;">
+      Kalite Kontrol Ekibinin 3 Altın Kuralı
+    </h3>
+    <div class="ck-golden-grid">
+      <div class="ck-golden-card">
+        <h3>1. Satır Durumunu Sağ Şeritten Takip Et</h3>
+        <p>Listede mavi ve mor geçişli kartlar bekleyen kontrolü gösterir. Alt operasyonlu kartlarda her satırı tek tek değerlendirin.</p>
+      </div>
+      <div class="ck-golden-card">
+        <h3>2. Onay Sonrası Kilitlendiğini Bil</h3>
+        <p>Bir satıra kalite onayı verildiğinde o satır operatöre kilitlenir; operatör onaylı üretimi sonradan değiştiremez veya silemez.</p>
+      </div>
+      <div class="ck-golden-card">
+        <h3>3. Ölçüm Periyotlarını ve Toleransı Doğrula</h3>
+        <p>Krimp çubuğunda kırmızı uyarılara, Enjeksiyon formunda ise <code>Başlangıç</code>, <code>Ara</code> ve <code>Bitiş</code> periyotlarının tamamlanmasına dikkat edin.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 2: Bölüm 1 - Kart Listesinde Kalite Renklerini Okuma -->
+  <section class="ck-slide" data-slide="2" id="bolum-1">
+    <div class="ck-slide-header">
+      <div>
+        <span class="ck-slide-kicker">Bölüm 1</span>
+        <h2>Kart Listesinde Kalite Renklerini Okuma</h2>
+        <p class="ck-slide-lead">Çalışma Kartları listesinde kartların sağ kenarındaki renk geçişleri ve filtreler sayesinde bekleyen kalite işlemlerini saniyeler içinde bulun.</p>
+      </div>
+    </div>
+
+    <div class="ck-module-grid">
+      <div>
+        <div class="ck-steps-group">
+          <h3 class="ck-steps-subtitle">Kalite Filtresi ve Sağ Kenar Renk Geçişleri (Ekran 1.1)</h3>
+          <ul class="ck-step-list">
+            <li class="ck-step-item">
+              <span class="ck-badge-num">1</span>
+              <div class="ck-step-text">
+                <strong>Hızlı Arama:</strong> Ürün kodu, İş Emri veya operasyon adıyla bekleyen kartı doğrudan arayın.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">2</span>
+              <div class="ck-step-text">
+                <strong>Kalite Filtresi:</strong> <code>Filtreler</code> alanından yalnızca <em>Onay Bekliyor</em> veya <em>Kısmi Kabul Edildi</em> durumundaki kartları listeleyin.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">3</span>
+              <div class="ck-step-text">
+                <strong>Sol Şerit (Üretim) vs Sağ Şerit (Kalite):</strong> Sol şerit operatörün çalışma/duruş durumunu, <strong>sağ kenardaki geniş renk geçişi ise kalite durumunu</strong> gösterir.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">4</span>
+              <div class="ck-step-text">
+                <strong>Çoklu Satır Renk Geçişleri:</strong> Alt operasyon bazlı kartlarda birden fazla satır farklı durumdaysa (örneğin bir satır onaylı yeşil, diğer satır onay bekliyor mavi ise) sağ kenarda bu renkler alt alta yumuşak bir geçişle birlikte görünür.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <h3 class="ck-steps-subtitle" style="margin-top: 14px;">Sağ Kenar Kalite Renk Kodları Tablosu</h3>
+        <div class="kta-doc-table-wrap" style="margin: 6px 0 0;">
+          <table class="kta-doc-table">
+            <thead>
+              <tr>
+                <th>Kalite Durumu</th>
+                <th>Sağ Kenar Rengi</th>
+                <th>Kalite Ekibi İçin Anlamı</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="ck-chip ck-chip-green">Onaylandı</span></td>
+                <td><strong>Yeşil Geçiş</strong></td>
+                <td>Kartın kendisi veya tüm alt operasyon satırları kalite kontrol tarafından onaylanmıştır.</td>
+              </tr>
+              <tr>
+                <td><span class="ck-chip ck-chip-blue">Onay Bekliyor</span></td>
+                <td><strong>Mavi Geçiş</strong></td>
+                <td>Henüz değerlendirilmemiş kart veya onay bekleyen alt işlem satırı mevcuttur; kontrol sırasındadır.</td>
+              </tr>
+              <tr>
+                <td><span class="ck-chip ck-chip-purple">Kısmi Kabul Edildi</span></td>
+                <td><strong>Mor Geçiş</strong></td>
+                <td>Örnekleme kontrolü düzeninde en az 1 onaylı satır ile kart kapanmıştır veya bazı satırlar onaylanıp bazıları reddedilmiştir.</td>
+              </tr>
+              <tr>
+                <td><span class="ck-chip ck-chip-red">Reddedildi</span></td>
+                <td><strong>Kırmızı Geçiş</strong></td>
+                <td>Genel kart reddedilmiştir veya alt operasyonların tamamı reddedilerek kart kapatılmıştır.</td>
+              </tr>
+              <tr>
+                <td><span class="ck-chip ck-chip-slate">Satır Bazlı Çoklu Renk</span></td>
+                <td><strong>Katmanlı Geçiş</strong></td>
+                <td>Kart açıkken satırların her biri kendi rengini (ör. yeşil + mavi + kırmızı) kart üzerinde aynı anda yansıtır.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="ck-screens-stack">
+        <div class="ck-phone-card">
+          <div class="ck-phone-frame ck-zoom-trigger" data-caption="Ekran 1.1 · Liste ve Sağ Kenar Kalite Renkleri">
+            <img src="/assets/erpnextkta/docs/calisma-karti/01-card-list.png" alt="Kart Listesinde Kalite Renkleri" loading="lazy" />
+            <span class="ck-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="ck-screen-caption">Ekran 1.1 · Liste ve Kalite Renkleri</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 3: Bölüm 2 - Alt Operasyon Bazlı Kalite ve Genel Kalite Onayı -->
+  <section class="ck-slide" data-slide="3" id="bolum-2">
+    <div class="ck-slide-header">
+      <div>
+        <span class="ck-slide-kicker">Bölüm 2</span>
+        <h2>Alt Operasyon Bazlı Kalite ve Genel Kalite Onayı</h2>
+        <p class="ck-slide-lead"><code>Kalite</code> sekmesinde satır bazlı onay veya red verin; oluşan kalite belgesini açın ve kapanış kurallarını yönetin.</p>
+      </div>
+    </div>
+
+    <div class="ck-module-grid">
+      <div>
+        <div class="ck-steps-group">
+          <h3 class="ck-steps-subtitle"><code>Kalite</code> Sekmesi Kullanımı (Ekran 2.1)</h3>
+          <ul class="ck-step-list">
+            <li class="ck-step-item">
+              <span class="ck-badge-num">1</span>
+              <div class="ck-step-text">
+                <strong><code>Alt Operasyon Kalite Onayları</code>:</strong> Kartta yapılan her alt işlem satırı burada ayrı bir kutu olarak listelenir.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">2</span>
+              <div class="ck-step-text">
+                <strong>Bekleyen Satır (<code>ONAY BEKLİYOR</code>):</strong> Kalite yetkisine sahip kullanıcılar onay bekleyen satırlarda <code>Kalite Onayı Ver</code> veya <code>Reddet</code> butonlarını kullanır.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">3</span>
+              <div class="ck-step-text">
+                <strong>Onaylı Satır (<code>ONAYLANDI</code>) &amp; <code>Görüntüle ↗</code>:</strong> İşlem yapıldığında oluşan kalite belgesi satıra bağlanır ve <code>Görüntüle ↗</code> butonuyla doğrudan açılır. <strong>Onay verilen satır operatöre kilitlenir</strong>; operatör bu satırı artık değiştiremez veya silemez.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="ck-two-cards">
+          <div class="ck-mini-panel purple">
+            <h3>Genel Onay vs Alt Operasyon Bazlı Onay</h3>
+            <ul class="ck-rule-ul">
+              <li><strong>Genel Kart Kalite Onayı:</strong> Tüm kart için tek bir karar verilir. Kart reddedildiğinde çalışma kartı anında kilitlenir ve üretime devam edilmez.</li>
+              <li><strong>Alt Operasyon Bazlı Onay:</strong> Tek bir alt işlem satırı reddedilse bile <strong>açık olan çalışma kartı tamamen kilitlenmez</strong>; operatör diğer doğru satırlarla üretime devam edebilir.</li>
+              <li><strong>Tamamı Reddedilirse:</strong> Alt işlem satırlarının tamamı reddedilmiş olarak kart bitirilirse, kartın genel sonucu <code>Reddedildi</code> olur.</li>
+            </ul>
+          </div>
+          <div class="ck-mini-panel green">
+            <h3>%100 Kontrol vs Örnekleme Kapanış Farkı</h3>
+            <ul class="ck-rule-ul">
+              <li><strong>%100 Kalite Kontrolünde:</strong> Kartta <code>ONAY BEKLİYOR</code> durumunda tek bir satır bile varsa operatör kartı <code>Bitir</code> ile kapatamaz; tüm satırların onaylanması veya reddedilmesi gerekir.</li>
+              <li><strong>Örnekleme Kontrolünde:</strong> Tüm satırların tek tek incelenmesi zorunlu değildir; en az 1 onaylı satır varsa kart <strong><code>Kısmi Kabul Edildi</code></strong> olarak kapanabilir.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="kta-doc-info" style="margin-top: 12px;">
+          <strong>Mükerrer Kalite Belgesi Koruması:</strong> Aynı alt işlem satırına zaten bir kalite belgesi oluşturulmuşsa ikinci bir belge açılması sistem tarafından engellenir; mevcut belgeyi <code>Görüntüle ↗</code> bağlantısından inceleyebilirsiniz.
+        </div>
+      </div>
+
+      <div class="ck-screens-stack">
+        <div class="ck-phone-card">
+          <div class="ck-phone-frame ck-zoom-trigger" data-caption="Ekran 2.1 · Alt Operasyon Kalite Onayları">
+            <img src="/assets/erpnextkta/docs/calisma-karti/08-view-kalite-subop.png" alt="Alt Operasyon Kalite Onayları" loading="lazy" />
+            <span class="ck-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="ck-screen-caption">Ekran 2.1 · Alt Operasyon Kalite Onayları</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 4: Bölüm 3 - Ölçüm Formları & Protokol Çıktısı -->
+  <section class="ck-slide" data-slide="4" id="bolum-3">
+    <div class="ck-slide-header">
+      <div>
+        <span class="ck-slide-kicker">Bölüm 3</span>
+        <h2>Ölçüm Formları ve Protokol Çıktısı</h2>
+        <p class="ck-slide-lead">Krimp, IDC, Enjeksiyon ve Barkod ölçümlerini kaydedin, canlı tolerans çubuğunu okuyun ve Protokol çıktısı alın.</p>
+      </div>
+    </div>
+
+    <div class="ck-module-grid">
+      <div>
+        <div class="ck-steps-group">
+          <h3 class="ck-steps-subtitle">Ölçüm Formları ve <code>Protokol</code> Çıktısı (Ekran 3.1)</h3>
+          <ul class="ck-step-list">
+            <li class="ck-step-item">
+              <span class="ck-badge-num">1</span>
+              <div class="ck-step-text">
+                <strong><code>Krimp Ölçümleri</code> &amp; <code>Protokol</code> Butonu:</strong> Ölçüm sonuçlarını girdikten sonra sağ üstteki <code>Protokol</code> butonuna basarak resmi ölçüm protokolü çıktısı alabilirsiniz.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">2</span>
+              <div class="ck-step-text">
+                <strong>Tek / Çift Taraflı Terminal ve Makine Bilgisi:</strong> Kablo kodu (<code>10025510</code>), tek taraflı (<code>T1</code>) veya çift taraflı (<code>T1 / T2</code>) terminal kodları, kesit (<code>0,75 mm²</code>) ve makine/kalıp bilgisi (<code>PRS-012 / KLP-048</code>) otomatik gelir.
+              </div>
+            </li>
+            <li class="ck-step-item">
+              <span class="ck-badge-num">3</span>
+              <div class="ck-step-text">
+                <strong>Canlı Tolerans Çubuğu Okuması:</strong> Girilen kablo boyu, sıyırma boyu, krimp yüksekliği ve çekme kuvveti hedef aralığındaysa çubuk <strong>yeşil</strong> (<em>Hedef karşılandı</em>), sınır dışındaysa <strong>kırmızı</strong> uyarı verir.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="kta-doc-info" style="margin-top: 14px;">
+          <strong>Diğer Ölçüm Modülleri: IDC, Enjeksiyon ve Barkod Kayıtları</strong>
+          <ul class="ck-rule-ul">
+            <li><strong>IDC Ölçümleri:</strong> IDC konnektör basma ve kesit doğrulama değerleri kaydedilir.</li>
+            <li><strong>Enjeksiyon Ölçümleri:</strong> Üretim boyunca <strong><code>Başlangıç</code></strong>, <strong><code>Ara</code></strong> ve <strong><code>Bitiş</code></strong> olmak üzere 3 periyodun tamamı girilir; değerler tanımlı ürün toleranslarıyla otomatik doğrulanır.</li>
+            <li><strong>Barkod Kayıtları:</strong> Etiket ve ürün barkod okutma doğrulama kayıtları kart altında saklanır.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="ck-screens-stack">
+        <div class="ck-phone-card">
+          <div class="ck-phone-frame ck-zoom-trigger" data-caption="Ekran 3.1 · Krimp Ölçümleri ve Protokol">
+            <img src="/assets/erpnextkta/docs/calisma-karti/09-view-kalite-krimp.png" alt="Krimp Ölçümleri ve Protokol" loading="lazy" />
+            <span class="ck-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="ck-screen-caption">Ekran 3.1 · Krimp Ölçüm &amp; Protokol</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 5: Kalite Ekibi Hata & Çözüm Tablosu -->
+  <section class="ck-slide" data-slide="5" id="sorun-cozum">
+    <div class="ck-slide-header">
+      <div>
+        <span class="ck-slide-kicker">Sorun Giderme</span>
+        <h2>Kalite Ekibi Hata &amp; Çözüm Tablosu</h2>
+        <p class="ck-slide-lead">Onay bekleyen satırlar, kısmi kabul kapanışı, kırmızı tolerans ve enjeksiyon periyot eksikleri için hızlı çözümler.</p>
+      </div>
+    </div>
+
+    <div class="kta-doc-table-wrap" style="margin-top: 4px;">
+      <table class="kta-doc-table">
+        <thead>
+          <tr>
+            <th>Karşılaşılan Durum / Uyarı</th>
+            <th>Olası Neden</th>
+            <th>Çözüm Adımı</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Operatör kartı bitiremiyor (Onay bekleyen satır)</strong></td>
+            <td><code>%100</code> kontrol devredeyken hâlâ <code>ONAY BEKLİYOR</code> satır var.</td>
+            <td><code>Kalite</code> sekmesinden bekleyen satırları inceleyip onaylayın veya reddedin; ardından operatör kartı bitirebilir.</td>
+          </tr>
+          <tr>
+            <td><strong>Satır reddedildi ama kart kapanmadı</strong></td>
+            <td>Alt operasyon bazlı düzende tek satır reddi açık kartı kilitlemez.</td>
+            <td>Operatör uygun satırlarla devam edebilir; tüm satırlar reddedilip bitirilirse kart <code>Reddedildi</code> olarak kapanır.</td>
+          </tr>
+          <tr>
+            <td><strong>Kart "Kısmi Kabul Edildi" (Mor) kapandı</strong></td>
+            <td>Örnekleme kontrolünde bazı satırlar onaylı, bazı satırlar beklerken/redliyken kart bitirilmiş.</td>
+            <td>Bu normal bir örnekleme sonucudur; onaylı satırlar <code>Görüntüle ↗</code> üzerinden belgeleriyle takip edilebilir.</td>
+          </tr>
+          <tr>
+            <td><strong>Canlı tolerans çubuğu kırmızı gösteriyor</strong></td>
+            <td>Ölçülen krimp veya kablo değeri belirlenen alt/üst tolerans sınırının dışında.</td>
+            <td>Makine/kalıp ayarını kontrol ettirin; ölçüm tekrarında sınır dışı sürerse ilgili satırı reddedip düzeltme başlatın.</td>
+          </tr>
+          <tr>
+            <td><strong>Enjeksiyon ölçümü tamamlanamıyor</strong></td>
+            <td><code>Başlangıç</code>, <code>Ara</code> ve <code>Bitiş</code> periyotlarından biri eksik veya değer tolerans dışında.</td>
+            <td>3 periyodun tamamını eksiksiz doldurun ve tolerans dışı değerleri onaylamadan inceleyin.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SLAYT 6: 1 Sayfalık Kalite Kontrol Hızlı Referans Kartı & Bağlantılar -->
+  <section class="ck-slide" data-slide="6" id="hizli-referans">
+    <div class="ck-slide-header">
+      <div>
+        <span class="ck-slide-kicker">Tek Sayfalık Kalite Masası Özeti</span>
+        <h2>Kalite Kontrol Hızlı Referans Kartı &amp; İlgili Kılavuzlar</h2>
+        <p class="ck-slide-lead">Kalite kontrol istasyonları ve gezici kalite ekipleri için 3 adımlı özet ve ilgili portal rehberleri.</p>
+      </div>
+    </div>
+
+    <div class="ck-ref-grid">
+      <div class="ck-ref-card">
+        <h3>1. Listede Kalite Durumunu Hızlı Okuma</h3>
+        <ol class="ck-ref-steps">
+          <li><strong>Filtrele:</strong> <code>Filtreler</code> bölümünden bekleyen kartları bul; sağ kenardaki renklere bak.</li>
+          <li><strong>Renkleri Ayırt Et:</strong> Yeşil = Onaylandı, Mavi = Onay Bekliyor, Mor = Kısmi Kabul, Kırmızı = Reddedildi.</li>
+          <li><strong>Çoklu Geçiş:</strong> Birden fazla renk varsa kart içindeki satırların farklı kalite durumları vardır.</li>
+        </ol>
+      </div>
+      <div class="ck-ref-card">
+        <h3>2. Alt Operasyon Kalite Onayı ve Red İşlemleri</h3>
+        <ol class="ck-ref-steps">
+          <li><strong>Karar Ver:</strong> <code>Kalite</code> sekmesinde <code>ONAY BEKLİYOR</code> satırları için <code>Kalite Onayı Ver</code> veya <code>Reddet</code> kullan.</li>
+          <li><strong>Belgeyi Aç:</strong> İşlem sonrası oluşan kalite belgesini <code>Görüntüle ↗</code> bağlantısıyla görüntüle.</li>
+          <li><strong>Satır Kilidi:</strong> Onaylanan satır operatöre kilitlenir; <code>%100</code> modda bekleyen satır kalmadan kart kapanır.</li>
+        </ol>
+      </div>
+      <div class="ck-ref-card">
+        <h3>3. Ölçüm Formları ve Protokol Çıktısı</h3>
+        <ol class="ck-ref-steps">
+          <li><strong>Krimp &amp; IDC:</strong> Tek/çift taraflı (<code>T1/T2</code>) ölçüm gir; canlı çubukta yeşil rengi doğrula.</li>
+          <li><strong>Enjeksiyon &amp; Barkod:</strong> Enjeksiyonda <code>Başlangıç / Ara / Bitiş</code> 3 periyodu ve toleransları tamamla.</li>
+          <li><strong>Protokol:</strong> Ölçüm kartının sağ üstündeki <code>Protokol</code> butonuyla resmi ölçüm çıktısı al.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="ck-golden-grid" style="margin-top: 16px;">
+      <div class="ck-golden-card">
+        <h3>Altın Kural 1 · Bekleyen Satır Bırakma</h3>
+        <p><code>%100</code> kontrol gereken işlerde tüm satırları zamanında değerlendir ki operatör kartı kapatabilsin.</p>
+      </div>
+      <div class="ck-golden-card">
+        <h3>Altın Kural 2 · Tek Satır Reddi Kartı Kilitlemez</h3>
+        <p>Alt operasyon bazlı kartta hatalı satırı reddet; yalnızca tüm satırlar reddedilirse kart reddedilmiş sayılır.</p>
+      </div>
+      <div class="ck-golden-card">
+        <h3>Altın Kural 3 · Kırmızı Toleransı Onaylama</h3>
+        <p>Canlı tolerans çubuğunda veya enjeksiyon ölçümünde kırmızı uyarı varsa kök nedeni kontrol etmeden onay verme.</p>
+      </div>
+    </div>
+
+    <h3 style="margin: 22px 0 6px; font-size: 16px; font-weight: 800; color: #0f172a;">
+      İlgili Kılavuz Bağlantıları
+    </h3>
+    <div class="ck-related-grid">
+      <a href="/docs/kalite-yonetimi" class="ck-related-card">
+        <strong>✅ Kalite Yönetimi (Krimp Book &amp; Test)</strong>
+        <span>Krimp Book parametreleri, test masası doğrulama kayıtları ve GKK süreçleri.</span>
+      </a>
+      <a href="/docs/calisma-karti" class="ck-related-card">
+        <strong>👷 Operatör Kullanım Kılavuzu</strong>
+        <span>Kart başlatma, duruş, alt işlem, hurda ve bakım/arıza günlük akışı.</span>
+      </a>
+      <a href="/docs/calisma-karti-olusturma" class="ck-related-card">
+        <strong>🆕 Kart Oluşturma Kılavuzu</strong>
+        <span>İş Emri ve İş Kartı ile yeni çalışma kartı açma adımları.</span>
+      </a>
+      <a href="/docs/calisma-karti-ayarlar" class="ck-related-card">
+        <strong>⚙️ Sistem Ayarları (Yönetici)</strong>
+        <span>Kalite rolleri, %100 kontrol, alt operasyon onayları ve ortam ayarları rehberi.</span>
+      </a>
+    </div>
+  </section>
+</div>
+
+<!-- Fixed Presentation Slide Control Bar -->
+<div class="ck-present-bar" id="ck-present-bar" role="region" aria-label="Sunum Kontrolleri">
+  <button type="button" class="ck-present-nav-btn" id="ck-slide-prev">← Önceki</button>
+  <span class="ck-present-counter" id="ck-slide-counter">1 / 6</span>
+  <button type="button" class="ck-present-nav-btn" id="ck-slide-next">Sonraki →</button>
+  <button type="button" class="ck-present-exit-btn" id="ck-present-exit">✕ Sunumdan Çık (Esc)</button>
+</div>
+
+<!-- Lightbox Modal -->
+<div class="ck-lightbox" id="ck-lightbox" role="dialog" aria-modal="true" aria-labelledby="ck-lightbox-caption">
+  <div class="ck-lightbox-dialog">
+    <button type="button" class="ck-lightbox-close" id="ck-lightbox-close" aria-label="Önizlemeyi Kapat">✕</button>
+    <img src="" alt="" class="ck-lightbox-img" id="ck-lightbox-img" />
+    <div class="ck-lightbox-caption" id="ck-lightbox-caption"></div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const root = document.getElementById('ck-guide-root');
+    const toggleBtn = document.getElementById('ck-present-toggle');
+    const prevBtn = document.getElementById('ck-slide-prev');
+    const nextBtn = document.getElementById('ck-slide-next');
+    const exitBtn = document.getElementById('ck-present-exit');
+    const counterEl = document.getElementById('ck-slide-counter');
+    const slides = Array.from(document.querySelectorAll('.ck-slide'));
+    const totalSlides = slides.length;
+
+    const lightbox = document.getElementById('ck-lightbox');
+    const lightboxImg = document.getElementById('ck-lightbox-img');
+    const lightboxCaption = document.getElementById('ck-lightbox-caption');
+    const lightboxClose = document.getElementById('ck-lightbox-close');
+
+    let currentIndex = 0;
+
+    function renderSlide(idx) {
+      currentIndex = Math.max(0, Math.min(totalSlides - 1, idx));
+      slides.forEach(function (slide, i) {
+        slide.classList.toggle('is-active-slide', i === currentIndex);
+      });
+      if (counterEl) {
+        counterEl.textContent = (currentIndex + 1) + ' / ' + totalSlides;
+      }
+      if (prevBtn) prevBtn.disabled = currentIndex === 0;
+      if (nextBtn) nextBtn.disabled = currentIndex === totalSlides - 1;
+    }
+
+    function setPresentationMode(active) {
+      document.body.classList.toggle('ck-present-mode', active);
+      if (root) root.classList.toggle('ck-present-mode', active);
+      if (toggleBtn) toggleBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) {
+        renderSlide(currentIndex);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+    }
+
+    function isPresentationActive() {
+      return document.body.classList.contains('ck-present-mode');
+    }
+
+    function openLightbox(src, alt, caption) {
+      if (!lightbox || !lightboxImg) return;
+      lightboxImg.src = src;
+      lightboxImg.alt = alt || caption || 'Çalışma Kartı Kalite Ekran Görüntüsü';
+      if (lightboxCaption) lightboxCaption.textContent = caption || alt || '';
+      lightbox.classList.add('open');
+    }
+
+    function closeLightbox() {
+      if (!lightbox) return;
+      lightbox.classList.remove('open');
+      if (lightboxImg) lightboxImg.src = '';
+    }
+
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', function () {
+        setPresentationMode(!isPresentationActive());
+      });
+    }
+    if (exitBtn) {
+      exitBtn.addEventListener('click', function () {
+        setPresentationMode(false);
+      });
+    }
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function () {
+        renderSlide(currentIndex - 1);
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function () {
+        renderSlide(currentIndex + 1);
+      });
+    }
+
+    document.querySelectorAll('.ck-zoom-trigger').forEach(function (frame) {
+      frame.addEventListener('click', function () {
+        const img = frame.querySelector('img');
+        if (!img) return;
+        openLightbox(img.src, img.alt, frame.getAttribute('data-caption'));
+      });
+    });
+
+    if (lightboxClose) lightboxClose.addEventListener('click', closeLightbox);
+    if (lightbox) {
+      lightbox.addEventListener('click', function (ev) {
+        if (ev.target === lightbox) closeLightbox();
+      });
+    }
+
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        if (lightbox && lightbox.classList.contains('open')) {
+          ev.preventDefault();
+          closeLightbox();
+          return;
+        }
+        if (isPresentationActive()) {
+          ev.preventDefault();
+          setPresentationMode(false);
+        }
+        return;
+      }
+      if (!isPresentationActive()) return;
+      if (lightbox && lightbox.classList.contains('open')) return;
+      if (ev.key === 'ArrowRight' || ev.key === 'PageDown') {
+        ev.preventDefault();
+        renderSlide(currentIndex + 1);
+      } else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') {
+        ev.preventDefault();
+        renderSlide(currentIndex - 1);
+      }
+    });
+
+    renderSlide(0);
+  })();
+</script>
+{% endblock %}
