@@ -4,14 +4,15 @@
 import re
 
 import frappe
+from frappe import _
+from frappe.utils import cint, flt
+
 from erpnextkta.kta_stock.line_replenishment_service import (
     _PICKING_ALLOWED_ROLES,
     _SKIP_ALLOWED_ROLES,
     _require_replenishment_picking_access,
 )
 from erpnextkta.kta_stock.services.relabeling_service import get_batch_ledger_balances
-from frappe import _
-from frappe.utils import cint, flt
 
 _BALANCE_EPSILON = 1e-6
 
@@ -261,6 +262,20 @@ def _enrich_barcode_with_live_balances(
     }
 
 
+def _resolve_effective_label_batch(label: dict) -> tuple[str | None, str | None]:
+    """Resolve effective (batch_no, item_code) preferring sut_barcode when it matches a Batch."""
+    sut_code = (label.get("sut_barcode") or "").strip()
+    if sut_code:
+        sut_batch = frappe.db.get_value(
+            "Batch", sut_code, ["name", "item"], as_dict=True
+        )
+        if sut_batch and (
+            not label.get("item_code") or sut_batch.item == label.get("item_code")
+        ):
+            return sut_batch.name, label.get("item_code") or sut_batch.item
+    return label.get("batch"), label.get("item_code")
+
+
 @frappe.whitelist()
 def resolve_scanned_barcode(
     barcode: str | None = None,
@@ -292,25 +307,27 @@ def resolve_scanned_barcode(
         )
 
     # 2. KTA Stock Label lookup
+    label_fields = ["name", "item_code", "batch", "sut_barcode", "qty"]
     label = frappe.db.get_value(
         "KTA Stock Label",
         {"sut_barcode": clean_code},
-        ["name", "item_code", "batch", "qty"],
+        label_fields,
         as_dict=True,
     )
     if not label:
         label = frappe.db.get_value(
             "KTA Stock Label",
             {"name": clean_code},
-            ["name", "item_code", "batch", "qty"],
+            label_fields,
             as_dict=True,
         )
 
     if label:
+        effective_batch, effective_item = _resolve_effective_label_batch(label)
         return _enrich_barcode_with_live_balances(
             {
-                "item_code": label.item_code,
-                "batch_no": label.batch,
+                "item_code": effective_item,
+                "batch_no": effective_batch,
                 "qty": flt(label.qty),
                 "label_name": label.name,
                 "source": "KTA Stock Label",

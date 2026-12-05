@@ -699,3 +699,142 @@ class TestLineReplenishmentPickingPage(FrappeTestCase):
         self.assertIsNone(res_in_target["warehouse"])
         self.assertEqual(flt(res_in_target["qty"]), 0.0)
         self.assertEqual(res_in_target["available_balances"], [])
+
+    def test_resolve_scanned_barcode_resolves_work_order_label_box_batch_from_sut_barcode(
+        self,
+    ):
+        from erpnextkta.tests.test_utils import (
+            create_test_company,
+            create_test_item_group,
+        )
+
+        uid = frappe.generate_hash("", 5).upper()
+        company = (
+            "_Test Company"
+            if frappe.db.exists("Company", "_Test Company")
+            else create_test_company("_Test Company")
+        )
+        abbr = frappe.db.get_value("Company", company, "abbr") or "_TC"
+        parent_wh = frappe.db.get_value(
+            "Warehouse", {"company": company, "is_group": 1}, "name"
+        )
+
+        def ensure_leaf(label: str) -> str:
+            wh_name = f"{label} - {abbr}"
+            if not frappe.db.exists("Warehouse", wh_name):
+                wh_doc = frappe.get_doc(
+                    {
+                        "doctype": "Warehouse",
+                        "warehouse_name": label,
+                        "company": company,
+                        "parent_warehouse": parent_wh,
+                        "is_group": 0,
+                    }
+                ).insert(ignore_permissions=True)
+                return wh_doc.name
+            return wh_name
+
+        wh_source = ensure_leaf(f"_Test WO Pick Src {uid}")
+        wh_target = ensure_leaf(f"_Test WO Pick Tgt {uid}")
+
+        item_group = create_test_item_group()
+        item_code = f"_TEST-WO-PICK-{uid}"
+        frappe.get_doc(
+            {
+                "doctype": "Item",
+                "item_code": item_code,
+                "item_name": item_code,
+                "item_group": item_group,
+                "is_stock_item": 1,
+                "stock_uom": "Nos",
+                "has_batch_no": 1,
+                "create_new_batch": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+        base_lot = f"W{frappe.generate_hash('', 6).upper()}"
+        box_batch = f"{base_lot}0001"
+        for batch_id in (base_lot, box_batch):
+            b_doc = frappe.get_doc(
+                {
+                    "doctype": "Batch",
+                    "batch_id": batch_id,
+                    "item": item_code,
+                    "batch_qty": 0,
+                }
+            )
+            b_doc.flags.ignore_links = True
+            b_doc.insert(ignore_permissions=True)
+
+        receipt = frappe.get_doc(
+            {
+                "doctype": "Stock Entry",
+                "stock_entry_type": "Material Receipt",
+                "purpose": "Material Receipt",
+                "company": company,
+                "posting_date": nowdate(),
+                "posting_time": nowtime(),
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "t_warehouse": wh_source,
+                        "qty": 120.0,
+                        "allow_zero_valuation_rate": 1,
+                        "batch_no": box_batch,
+                        "use_serial_batch_fields": 1,
+                    }
+                ],
+            }
+        )
+        receipt.insert(ignore_permissions=True)
+        receipt.submit()
+
+        lbl = frappe.get_doc(
+            {
+                "doctype": "KTA Stock Label",
+                "label_type": "İş Emri Etiketi",
+                "reference_doctype": "Work Order",
+                "reference_name": f"WO-{uid}",
+                "item_code": item_code,
+                "qty": 120.0,
+                "uom": "Nos",
+                "batch": base_lot,
+                "sut_barcode": box_batch,
+                "target_warehouse": wh_source,
+                "quality_ref": "WO-TEST",
+                "gr_posting_date": nowdate(),
+            }
+        )
+        lbl.flags.ignore_links = True
+        lbl.insert(ignore_permissions=True)
+
+        order = frappe.get_doc(
+            {
+                "doctype": "KTA Line Replenishment Order",
+                "target_warehouse": wh_target,
+                "company": company,
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "deficit_qty": 120.0,
+                        "suggested_source_warehouse": wh_source,
+                        "suggested_batch_no": box_batch,
+                        "uom": "Nos",
+                    }
+                ],
+            }
+        )
+        order.flags.ignore_mandatory = True
+        order.insert(ignore_permissions=True)
+
+        for barcode in (box_batch, str(lbl.name)):
+            res = resolve_scanned_barcode(barcode, order_name=order.name)
+            self.assertEqual(res["item_code"], item_code)
+            self.assertEqual(res["batch_no"], box_batch)
+            self.assertEqual(res["warehouse"], wh_source)
+            self.assertEqual(flt(res["qty"]), 120.0)
+            self.assertEqual(res["label_name"], lbl.name)
+            self.assertEqual(res["source"], "KTA Stock Label")
+            self.assertEqual(
+                res["available_balances"], [{"warehouse": wh_source, "qty": 120.0}]
+            )

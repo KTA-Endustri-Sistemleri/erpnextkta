@@ -1516,3 +1516,23 @@ FIFO Override,FIFO Sapması
 {0} Raf,{0} Raf
 Gizle,Gizle
 +{0} koli daha,+{0} koli daha
+Bu koli zaten transfer listesine eklendi.,Bu koli zaten transfer listesine eklendi.
+{0}. koli sepete eklendi. Sıradaki koliyi veya hedef rafı okutun.,{0}. koli sepete eklendi. Sıradaki koliyi veya hedef rafı okutun.
+{0} koli başarıyla transfer edildi. Yeni koliler okutabilirsiniz.,{0} koli başarıyla transfer edildi. Yeni koliler okutabilirsiniz.
+Transfer Sepeti,Transfer Sepeti
+{0} Koliyi Transfer Et,{0} Koliyi Transfer Et
+Adım 1: Kolileri Okutun,Adım 1: Kolileri Okutun
+Aynı rafa taşınacak bir veya birden fazla koliyi okutup ardından hedef raf barkodunu okutun.,Aynı rafa taşınacak bir veya birden fazla koliyi okutup ardından hedef raf barkodunu okutun.
+Tek veya birden fazla koliyi okutup tek hedef rafa taşı,Tek veya birden fazla koliyi okutup tek hedef rafa taşı
+Geçersiz transfer koli listesi biçimi.,Geçersiz transfer koli listesi biçimi.
+Transfer için en az 1 koli seçilmelidir.,Transfer için en az 1 koli seçilmelidir.
+Geçersiz transfer koli girdisi.,Geçersiz transfer koli girdisi.
+"Her transfer kolisi için ürün, parti ve kaynak depo bilgisi zorunludur.","Her transfer kolisi için ürün, parti ve kaynak depo bilgisi zorunludur."
+Aynı parti ve kaynak depo birden fazla kez transfer edilemez: {0} ({1}),Aynı parti ve kaynak depo birden fazla kez transfer edilemez: {0} ({1})
+Farklı şirketlere ait koliler aynı transferde birleştirilemez.,Farklı şirketlere ait koliler aynı transferde birleştirilemez.
+Hedef depo kaynak depo ile aynı olamaz: {0},Hedef depo kaynak depo ile aynı olamaz: {0}
+PDA depolar arası transfer işleminde kolinin tamamı ({0}) transfer edilmelidir: {1},PDA depolar arası transfer işleminde kolinin tamamı ({0}) transfer edilmelidir: {1}
+PDA Toplu Depo Transferi ({0} Koli -> {1}): {2},PDA Toplu Depo Transferi ({0} Koli -> {1}): {2}
+Aktif Koli Sayısı,Aktif Koli Sayısı
+Alt Koliler,Alt Koliler
+Bu parti için aktif stok bakiyesi bulunmamaktadır: {0},Bu parti için aktif stok bakiyesi bulunmamaktadır: {0}

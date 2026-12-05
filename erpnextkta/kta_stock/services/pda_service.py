@@ -29,6 +29,18 @@ from erpnextkta.kta_stock.services.relabeling_service import (
 from erpnextkta.kta_stock.setup import PDA_ROLE_STOCK_USER
 
 _SAP_PREFIXED_WAREHOUSE_RE = re.compile(r"^(\d{2,4})-(.+)$")
+_BASE_LOT_PREFIX_RE = re.compile(r"^[0-9A-Za-z]{7}$")
+_NATURAL_CHUNK_RE = re.compile(r"(\d+)")
+_DEPOT_GROUP_CODE_RE = re.compile(r"^(\d{2,3})(?:[\s\-]|$)")
+_DEPOT_KEYWORD_RANKS = (
+    ("hammadde", 110),
+    ("üretim", 150),
+    ("uretim", 150),
+    ("bitmiş", 170),
+    ("bitmis", 170),
+    ("sevkiyat", 175),
+    ("karantina", 190),
+)
 
 PDA_STOCK_ROLES = {PDA_ROLE_STOCK_USER, "Stock Manager", "System Manager"}
 PDA_MODULE_REGISTRY = [
@@ -65,7 +77,7 @@ PDA_MODULE_REGISTRY = [
             {
                 "key": "transfer",
                 "title": "Depo Raf Transferi",
-                "subtitle": "Koli ve hedef raf okutarak raflar arası tam kutu taşı",
+                "subtitle": "Tek veya birden fazla koliyi okutup tek hedef rafa taşı",
                 "icon": "🔄",
                 "accent": "accent-green",
                 "allowed_roles": PDA_STOCK_ROLES,
@@ -718,6 +730,26 @@ def resolve_warehouse_barcode(barcode: str, company: str | None = None) -> dict:
     }
 
 
+def _resolve_effective_label_batch(label: dict) -> tuple[str | None, str | None]:
+    """Resolve effective box (batch_no, item_code) preferring sut_barcode when it matches a Batch."""
+    sut_code = (label.get("sut_barcode") or "").strip()
+    if sut_code:
+        sut_batch = frappe.db.get_value(
+            "Batch", sut_code, ["name", "item"], as_dict=True
+        )
+        if sut_batch and (
+            not label.get("item_code") or sut_batch.item == label.get("item_code")
+        ):
+            return sut_batch.name, label.get("item_code") or sut_batch.item
+
+    batch_no = (label.get("batch") or "").strip() or None
+    if batch_no:
+        return batch_no, label.get("item_code") or frappe.db.get_value(
+            "Batch", batch_no, "item"
+        )
+    return None, None
+
+
 def _resolve_box_label_and_batch(
     barcode: str,
     fallback_label_name: bool = False,
@@ -743,9 +775,10 @@ def _resolve_box_label_and_batch(
         as_dict=True,
         order_by="modified desc",
     )
-    if label and label.batch:
-        item_code = label.item_code or frappe.db.get_value("Batch", label.batch, "item")
-        return label, label.batch, item_code
+    if label:
+        batch_no, item_code = _resolve_effective_label_batch(label)
+        if batch_no:
+            return label, batch_no, item_code
 
     batch_doc = frappe.db.get_value(
         "Batch",
@@ -754,17 +787,21 @@ def _resolve_box_label_and_batch(
         as_dict=True,
     )
     if batch_doc:
-        linked_label = frappe.db.get_value(
+        linked_labels = frappe.get_all(
             "KTA Stock Label",
-            {
-                "batch": batch_doc.name,
+            filters={
                 "item_code": batch_doc.item,
                 "label_type": ["in", list(_LABEL_TYPES)],
             },
-            label_fields,
-            as_dict=True,
+            or_filters=[
+                ["sut_barcode", "=", batch_doc.name],
+                ["batch", "=", batch_doc.name],
+            ],
+            fields=label_fields,
             order_by="modified desc",
+            limit_page_length=1,
         )
+        linked_label = linked_labels[0] if linked_labels else None
         return linked_label, batch_doc.name, batch_doc.item
 
     if (
@@ -779,11 +816,10 @@ def _resolve_box_label_and_batch(
             label_fields,
             as_dict=True,
         )
-        if by_name and str(by_name.name) == code and by_name.batch:
-            item_code = by_name.item_code or frappe.db.get_value(
-                "Batch", by_name.batch, "item"
-            )
-            return by_name, by_name.batch, item_code
+        if by_name and str(by_name.name) == code:
+            batch_no, item_code = _resolve_effective_label_batch(by_name)
+            if batch_no:
+                return by_name, batch_no, item_code
 
     return None, None, None
 
@@ -821,12 +857,14 @@ def _build_batch_scan_payload(
         if is_standard_kta_box_batch(batch_no)
         else batch_no,
         "is_standard_batch": is_standard_kta_box_batch(batch_no),
+        "is_base_lot": False,
         "label_name": str(label.name) if label else None,
         "label_type": label.get("label_type") if label else None,
         "sut_barcode": label.get("sut_barcode") if label else None,
         "expiry_date": str(expiry_raw) if expiry_raw else None,
         "total_qty": total_qty,
         "balances": clean_balances,
+        "child_boxes": [],
     }
     if kind:
         payload["kind"] = kind
@@ -1126,150 +1164,453 @@ def _resolve_transfer_rate(
     return rate
 
 
+def _parse_transfer_boxes(
+    boxes: list[dict] | str | None,
+    item_code: str | None = None,
+    batch_no: str | None = None,
+    source_warehouse: str | None = None,
+    qty: float | None = None,
+) -> list[dict]:
+    """Parse and validate 1+ transfer box dicts from batch list or legacy singular kwargs."""
+    if boxes is not None:
+        raw = boxes
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except ValueError:
+                frappe.throw(
+                    _("Geçersiz transfer koli listesi biçimi."),
+                    frappe.ValidationError,
+                )
+
+        if not isinstance(raw, (list, tuple)) or len(raw) < 1:
+            frappe.throw(
+                _("Transfer için en az 1 koli seçilmelidir."),
+                frappe.ValidationError,
+            )
+
+        parsed: list[dict] = []
+        for entry in raw:
+            if not isinstance(entry, dict):
+                frappe.throw(
+                    _("Geçersiz transfer koli girdisi."),
+                    frappe.ValidationError,
+                )
+            clean_item = str(entry.get("item_code") or "").strip()
+            clean_batch = str(entry.get("batch_no") or "").strip()
+            clean_source_wh = str(
+                entry.get("source_warehouse") or entry.get("warehouse") or ""
+            ).strip()
+            if not (clean_item and clean_batch and clean_source_wh):
+                frappe.throw(
+                    _(
+                        "Her transfer kolisi için ürün, parti ve kaynak depo bilgisi zorunludur."
+                    ),
+                    frappe.ValidationError,
+                )
+            parsed_entry: dict[str, object] = {
+                "item_code": clean_item,
+                "batch_no": clean_batch,
+                "source_warehouse": clean_source_wh,
+            }
+            if (
+                "qty" in entry
+                and entry.get("qty") is not None
+                and entry.get("qty") != ""
+            ):
+                parsed_entry["qty"] = entry.get("qty")
+            parsed.append(parsed_entry)
+    else:
+        clean_item = (item_code or "").strip()
+        clean_batch = (batch_no or "").strip()
+        clean_source_wh = (source_warehouse or "").strip()
+        if not (clean_item and clean_batch and clean_source_wh):
+            frappe.throw(
+                _("Ürün, parti, kaynak depo ve hedef depo bilgileri zorunludur."),
+                frappe.ValidationError,
+            )
+        single_entry: dict[str, object] = {
+            "item_code": clean_item,
+            "batch_no": clean_batch,
+            "source_warehouse": clean_source_wh,
+        }
+        if qty is not None and qty != "":
+            single_entry["qty"] = qty
+        parsed = [single_entry]
+
+    seen_pairs: set[tuple[str, str]] = set()
+    for entry in parsed:
+        pair = (str(entry["batch_no"]), str(entry["source_warehouse"]))
+        if pair in seen_pairs:
+            frappe.throw(
+                _(
+                    "Aynı parti ve kaynak depo birden fazla kez transfer edilemez: {0} ({1})"
+                ).format(pair[0], pair[1]),
+                frappe.ValidationError,
+            )
+        seen_pairs.add(pair)
+
+    return parsed
+
+
+def _get_valid_source_warehouse_meta(
+    source_warehouse: str, wh_cache: dict[str, dict]
+) -> dict:
+    """Resolve and validate active non-group source warehouse using local cache."""
+    if source_warehouse not in wh_cache:
+        meta = frappe.db.get_value(
+            "Warehouse",
+            source_warehouse,
+            ["name", "company", "is_group", "disabled"],
+            as_dict=True,
+        )
+        if not meta:
+            frappe.throw(
+                _("Kaynak depo bulunamadı: {0}").format(source_warehouse),
+                frappe.ValidationError,
+            )
+        if cint(meta.is_group) or cint(meta.disabled):
+            frappe.throw(
+                _("Kaynak depo işlem için uygun değil: {0}").format(source_warehouse),
+                frappe.ValidationError,
+            )
+        wh_cache[source_warehouse] = meta
+    return wh_cache[source_warehouse]
+
+
+def _validate_and_resolve_transfer_rows(
+    parsed_boxes: list[dict], target_warehouse_barcode: str
+) -> tuple[str, dict, list[dict]]:
+    """Validate source warehouses, single company, target shelf, and full-box qtys."""
+    wh_cache: dict[str, dict] = {}
+    company: str | None = None
+
+    for entry in parsed_boxes:
+        meta = _get_valid_source_warehouse_meta(entry["source_warehouse"], wh_cache)
+        if company is None:
+            company = meta.company
+        elif meta.company != company:
+            frappe.throw(
+                _("Farklı şirketlere ait koliler aynı transferde birleştirilemez."),
+                frappe.ValidationError,
+            )
+
+    target_wh = resolve_warehouse_barcode(target_warehouse_barcode, company=company)
+    target_warehouse = target_wh["name"]
+    resolved_rows: list[dict] = []
+
+    for entry in parsed_boxes:
+        clean_item = entry["item_code"]
+        clean_batch = entry["batch_no"]
+        clean_source_wh = entry["source_warehouse"]
+
+        if target_warehouse == clean_source_wh:
+            frappe.throw(
+                _("Hedef depo kaynak depo ile aynı olamaz: {0}").format(clean_batch),
+                frappe.ValidationError,
+            )
+
+        balances = get_batch_ledger_balances(clean_item, clean_batch)
+        available_qty = flt(
+            next(
+                (
+                    b.get("qty")
+                    for b in balances
+                    if b.get("warehouse") == clean_source_wh
+                ),
+                0.0,
+            )
+        )
+        if available_qty <= _EPSILON:
+            frappe.throw(
+                _(
+                    "Kaynak depoda bu parti için kullanılabilir stok bulunmamaktadır: {0}"
+                ).format(clean_batch),
+                frappe.ValidationError,
+            )
+
+        raw_qty = entry.get("qty")
+        if raw_qty is None or raw_qty == "":
+            transfer_qty = available_qty
+        else:
+            transfer_qty = flt(raw_qty)
+            if transfer_qty <= _EPSILON:
+                frappe.throw(
+                    _("Transfer miktarı sıfırdan büyük olmalıdır."),
+                    frappe.ValidationError,
+                )
+            if abs(transfer_qty - available_qty) > _EPSILON:
+                frappe.throw(
+                    _(
+                        "PDA depolar arası transfer işleminde kolinin tamamı ({0}) transfer edilmelidir: {1}"
+                    ).format(available_qty, clean_batch),
+                    frappe.ValidationError,
+                )
+
+        resolved_rows.append(
+            {
+                "item_code": clean_item,
+                "batch_no": clean_batch,
+                "source_warehouse": clean_source_wh,
+                "qty": transfer_qty,
+            }
+        )
+
+    return company or "", target_wh, resolved_rows
+
+
+def _sync_transferred_box_labels(
+    resolved_rows: list[dict], target_warehouse: str
+) -> None:
+    """Sync ledger balance and source/target warehouses on transferred KTA Stock Labels."""
+    for row in resolved_rows:
+        sync_batch_label_to_ledger_balance(row["item_code"], row["batch_no"])
+        label_names = frappe.get_all(
+            "KTA Stock Label",
+            filters={
+                "item_code": row["item_code"],
+                "label_type": ["in", list(_LABEL_TYPES)],
+            },
+            or_filters=[
+                ["batch", "=", row["batch_no"]],
+                ["sut_barcode", "=", row["batch_no"]],
+            ],
+            pluck="name",
+        )
+        for label_name in label_names:
+            frappe.db.set_value(
+                "KTA Stock Label",
+                label_name,
+                {
+                    "source_warehouse": row["source_warehouse"],
+                    "target_warehouse": target_warehouse,
+                },
+                update_modified=False,
+            )
+
+
 @frappe.whitelist(methods=["POST"])
 def pda_material_transfer(
-    item_code: str,
-    batch_no: str,
-    source_warehouse: str,
-    target_warehouse_barcode: str,
+    item_code: str | None = None,
+    batch_no: str | None = None,
+    source_warehouse: str | None = None,
+    target_warehouse_barcode: str | None = None,
     qty: float | None = None,
+    boxes: list[dict] | str | None = None,
 ) -> dict:
-    """Transfer an entire box batch between warehouses and synchronize its stock label."""
+    """Transfer one or multiple entire box batches to a target shelf in one Stock Entry."""
     _require_pda_screen_access("transfer")
-    clean_item = (item_code or "").strip()
-    clean_batch = (batch_no or "").strip()
-    clean_source_wh = (source_warehouse or "").strip()
     clean_target_code = (target_warehouse_barcode or "").strip()
-    if not (clean_item and clean_batch and clean_source_wh and clean_target_code):
+    if not clean_target_code:
         frappe.throw(
             _("Ürün, parti, kaynak depo ve hedef depo bilgileri zorunludur."),
             frappe.ValidationError,
         )
 
-    source_wh_meta = frappe.db.get_value(
-        "Warehouse",
-        clean_source_wh,
-        ["name", "company", "is_group", "disabled"],
-        as_dict=True,
+    parsed_boxes = _parse_transfer_boxes(
+        boxes,
+        item_code=item_code,
+        batch_no=batch_no,
+        source_warehouse=source_warehouse,
+        qty=qty,
     )
-    if not source_wh_meta:
-        frappe.throw(
-            _("Kaynak depo bulunamadı: {0}").format(clean_source_wh),
-            frappe.ValidationError,
-        )
-    if cint(source_wh_meta.is_group) or cint(source_wh_meta.disabled):
-        frappe.throw(
-            _("Kaynak depo işlem için uygun değil: {0}").format(clean_source_wh),
-            frappe.ValidationError,
-        )
-
-    target_wh = resolve_warehouse_barcode(
-        clean_target_code, company=source_wh_meta.company
+    company, target_wh, resolved_rows = _validate_and_resolve_transfer_rows(
+        parsed_boxes, clean_target_code
     )
     target_warehouse = target_wh["name"]
-    if target_warehouse == clean_source_wh:
-        frappe.throw(
-            _("Hedef depo kaynak depo ile aynı olamaz."), frappe.ValidationError
-        )
-
-    balances = get_batch_ledger_balances(clean_item, clean_batch)
-    available_qty = flt(
-        next(
-            (b.get("qty") for b in balances if b.get("warehouse") == clean_source_wh),
-            0.0,
-        )
-    )
-    if available_qty <= _EPSILON:
-        frappe.throw(
-            _("Kaynak depoda bu parti için kullanılabilir stok bulunmamaktadır."),
-            frappe.ValidationError,
-        )
-
-    if qty is None or qty == "":
-        transfer_qty = available_qty
-    else:
-        transfer_qty = flt(qty)
-        if transfer_qty <= _EPSILON:
-            frappe.throw(
-                _("Transfer miktarı sıfırdan büyük olmalıdır."), frappe.ValidationError
-            )
-        if abs(transfer_qty - available_qty) > _EPSILON:
-            frappe.throw(
-                _(
-                    "PDA depolar arası transfer işleminde kolinin tamamı ({0}) transfer edilmelidir."
-                ).format(available_qty),
-                frappe.ValidationError,
-            )
 
     posting_date = nowdate()
     posting_time = nowtime()
-    rate = _resolve_transfer_rate(
-        item_code=clean_item,
-        warehouse=clean_source_wh,
-        posting_date=posting_date,
-        posting_time=posting_time,
-        company=source_wh_meta.company,
-        qty=transfer_qty,
-        batch_no=clean_batch,
-    )
+    se_items = []
+    for row in resolved_rows:
+        rate = _resolve_transfer_rate(
+            item_code=row["item_code"],
+            warehouse=row["source_warehouse"],
+            posting_date=posting_date,
+            posting_time=posting_time,
+            company=company,
+            qty=row["qty"],
+            batch_no=row["batch_no"],
+        )
+        se_items.append(
+            {
+                "item_code": row["item_code"],
+                "s_warehouse": row["source_warehouse"],
+                "t_warehouse": target_warehouse,
+                "qty": row["qty"],
+                "batch_no": row["batch_no"],
+                "use_serial_batch_fields": 1,
+                "basic_rate": rate,
+                "allow_zero_valuation_rate": 1 if rate <= 0 else 0,
+            }
+        )
 
-    se = frappe.get_doc(
-        {
-            "doctype": "Stock Entry",
-            "stock_entry_type": "Material Transfer",
-            "company": source_wh_meta.company,
-            "posting_date": posting_date,
-            "posting_time": posting_time,
-            "from_warehouse": clean_source_wh,
-            "to_warehouse": target_warehouse,
-            "remarks": _("PDA Depo Transferi: {0} ({1} -> {2})").format(
-                clean_batch, clean_source_wh, target_warehouse
-            ),
-            "items": [
-                {
-                    "item_code": clean_item,
-                    "s_warehouse": clean_source_wh,
-                    "t_warehouse": target_warehouse,
-                    "qty": transfer_qty,
-                    "batch_no": clean_batch,
-                    "use_serial_batch_fields": 1,
-                    "basic_rate": rate,
-                    "allow_zero_valuation_rate": 1 if rate <= 0 else 0,
-                }
-            ],
-        }
-    )
+    distinct_sources = list(dict.fromkeys(r["source_warehouse"] for r in resolved_rows))
+    header_from_wh = distinct_sources[0] if len(distinct_sources) == 1 else None
+    if len(resolved_rows) == 1:
+        r0 = resolved_rows[0]
+        remarks = _("PDA Depo Transferi: {0} ({1} -> {2})").format(
+            r0["batch_no"], r0["source_warehouse"], target_warehouse
+        )
+    else:
+        batch_list = ", ".join(r["batch_no"] for r in resolved_rows)
+        remarks = _("PDA Toplu Depo Transferi ({0} Koli -> {1}): {2}").format(
+            len(resolved_rows), target_warehouse, batch_list
+        )
+
+    se_payload: dict[str, object] = {
+        "doctype": "Stock Entry",
+        "stock_entry_type": "Material Transfer",
+        "company": company,
+        "posting_date": posting_date,
+        "posting_time": posting_time,
+        "to_warehouse": target_warehouse,
+        "remarks": remarks,
+        "items": se_items,
+    }
+    if header_from_wh:
+        se_payload["from_warehouse"] = header_from_wh
+
+    se = frappe.get_doc(se_payload)
     se.insert(ignore_permissions=True)
     se.submit()
 
-    sync_batch_label_to_ledger_balance(clean_item, clean_batch)
-    label_names = frappe.get_all(
-        "KTA Stock Label",
-        filters={
-            "item_code": clean_item,
-            "batch": clean_batch,
-            "label_type": ["in", list(_LABEL_TYPES)],
-        },
-        pluck="name",
-    )
-    for label_name in label_names:
-        frappe.db.set_value(
-            "KTA Stock Label",
-            label_name,
-            {"source_warehouse": clean_source_wh, "target_warehouse": target_warehouse},
-            update_modified=False,
-        )
+    _sync_transferred_box_labels(resolved_rows, target_warehouse)
 
+    total_qty = flt(sum(r["qty"] for r in resolved_rows))
     return {
         "ok": True,
         "stock_entry": se.name,
-        "item_code": clean_item,
-        "batch_no": clean_batch,
-        "qty": flt(transfer_qty),
-        "source_warehouse": clean_source_wh,
         "target_warehouse": target_warehouse,
+        "transferred_count": len(resolved_rows),
+        "total_qty": total_qty,
+        "items": [
+            {
+                "item_code": r["item_code"],
+                "batch_no": r["batch_no"],
+                "source_warehouse": r["source_warehouse"],
+                "target_warehouse": target_warehouse,
+                "qty": flt(r["qty"]),
+            }
+            for r in resolved_rows
+        ],
         "owner": se.owner,
+        "item_code": resolved_rows[0]["item_code"],
+        "batch_no": resolved_rows[0]["batch_no"],
+        "qty": flt(resolved_rows[0]["qty"]) if len(resolved_rows) == 1 else total_qty,
+        "source_warehouse": header_from_wh or resolved_rows[0]["source_warehouse"],
     }
+
+
+def _natural_sort_key(text: str | None) -> tuple:
+    """Split text into numeric and case-folded chunks for natural ascending sort."""
+    raw = str(text or "").strip()
+    if not raw:
+        return ()
+    return tuple(
+        (0, int(part)) if part.isdecimal() else (1, part.lower())
+        for part in _NATURAL_CHUNK_RE.split(raw)
+        if part
+    )
+
+
+def _extract_depot_rank_from_group_name(name: str | None) -> tuple[int, int] | None:
+    """Extract (0, code) rank from a depot group prefix or Turkish depot keyword."""
+    cleaned = str(name or "").strip()
+    if not cleaned:
+        return None
+    match = _DEPOT_GROUP_CODE_RE.match(cleaned)
+    if match:
+        return (0, int(match.group(1)))
+    normalized = cleaned.lower().replace("\u0307", "")
+    for keyword, rank in _DEPOT_KEYWORD_RANKS:
+        if keyword in normalized:
+            return (0, rank)
+    return None
+
+
+def _fallback_warehouse_sort_key(wh_name: str) -> tuple:
+    """Return fallback warehouse sort key when no depot group rank is resolved."""
+    return (1, 0, _natural_sort_key(wh_name), (wh_name or "").lower())
+
+
+def _resolve_warehouse_depot_rank(
+    wh: dict | None,
+    wh_name: str,
+    group_rows: list[dict],
+    group_by_name: dict[str, dict],
+) -> tuple[int, int]:
+    """Resolve depot rank from non-root ancestor groups or warehouse_name fallback."""
+    if not wh:
+        return _extract_depot_rank_from_group_name(wh_name) or (1, 0)
+
+    lft = cint(wh.get("lft"))
+    rgt = cint(wh.get("rgt"))
+    company = wh.get("company")
+    if lft > 0 and rgt >= lft:
+        for group in group_rows:
+            if not group.get("parent_warehouse"):
+                continue
+            if company and group.get("company") != company:
+                continue
+            if cint(group.get("lft")) < lft and cint(group.get("rgt")) > rgt:
+                rank = _extract_depot_rank_from_group_name(group.get("warehouse_name"))
+                if rank:
+                    return rank
+    else:
+        ancestors: list[dict] = []
+        visited: set[str] = set()
+        parent = wh.get("parent_warehouse")
+        while parent and parent not in visited:
+            visited.add(parent)
+            parent_doc = group_by_name.get(parent)
+            if not parent_doc:
+                break
+            if parent_doc.get("parent_warehouse"):
+                ancestors.append(parent_doc)
+            parent = parent_doc.get("parent_warehouse")
+
+        for group in reversed(ancestors):
+            rank = _extract_depot_rank_from_group_name(group.get("warehouse_name"))
+            if rank:
+                return rank
+
+    return _extract_depot_rank_from_group_name(wh.get("warehouse_name")) or (1, 0)
+
+
+def _build_warehouse_sort_key_map(warehouse_names: list[str]) -> dict[str, tuple]:
+    """Build deterministic depot-rank + natural-order sort keys for warehouses."""
+    unique_names = list(dict.fromkeys(w for w in warehouse_names if w))
+    if not unique_names:
+        return {}
+
+    wh_rows = frappe.get_all(
+        "Warehouse",
+        filters={"name": ["in", unique_names]},
+        fields=["name", "warehouse_name", "parent_warehouse", "lft", "rgt", "company"],
+        limit_page_length=len(unique_names),
+    )
+    wh_by_name = {row.name: row for row in wh_rows}
+
+    companies = list({row.company for row in wh_rows if row.get("company")})
+    group_filters: dict[str, object] = {"is_group": 1}
+    if companies:
+        group_filters["company"] = ["in", companies]
+    group_rows = frappe.get_all(
+        "Warehouse",
+        filters=group_filters,
+        fields=["name", "warehouse_name", "parent_warehouse", "lft", "rgt", "company"],
+        order_by="lft asc",
+    )
+    group_by_name = {row.name: row for row in group_rows}
+
+    result: dict[str, tuple] = {}
+    for wh_name in unique_names:
+        wh = wh_by_name.get(wh_name)
+        rank = _resolve_warehouse_depot_rank(wh, wh_name, group_rows, group_by_name)
+        label = (wh.get("warehouse_name") if wh else None) or wh_name
+        result[wh_name] = (rank[0], rank[1], _natural_sort_key(label), wh_name.lower())
+    return result
 
 
 def _lookup_warehouse_stock(wh: dict) -> dict:
@@ -1307,6 +1648,7 @@ def _lookup_warehouse_stock(wh: dict) -> dict:
         }
         for b in bins
     ]
+    items.sort(key=lambda item: _natural_sort_key(item["item_code"]))
     return {
         "kind": "warehouse",
         "warehouse": wh.name,
@@ -1392,6 +1734,22 @@ def _lookup_item_stock(item_code: str) -> dict:
         for b in bins
     ]
     batches = _get_item_batch_balances(item_code)
+    wh_sort_keys = _build_warehouse_sort_key_map(
+        [w["warehouse"] for w in warehouses] + [b["warehouse"] for b in batches]
+    )
+    warehouses.sort(
+        key=lambda w: wh_sort_keys.get(
+            w["warehouse"], _fallback_warehouse_sort_key(w["warehouse"])
+        )
+    )
+    batches.sort(
+        key=lambda b: (
+            wh_sort_keys.get(
+                b["warehouse"], _fallback_warehouse_sort_key(b["warehouse"])
+            ),
+            _natural_sort_key(b["batch_no"]),
+        )
+    )
     total_qty = flt(sum(w["qty"] for w in warehouses))
     return {
         "kind": "item",
@@ -1403,6 +1761,183 @@ def _lookup_item_stock(item_code: str) -> dict:
         "warehouses": warehouses,
         "batches": batches,
     }
+
+
+def _summarize_child_box_balances(
+    child_boxes: list[dict],
+    wh_sort_keys: dict[str, tuple] | None = None,
+) -> list[dict]:
+    """Aggregate child box quantities and box counts per warehouse."""
+    wh_totals: dict[str, float] = {}
+    wh_counts: dict[str, int] = {}
+    for box in child_boxes:
+        wh = box["warehouse"]
+        wh_totals[wh] = flt(wh_totals.get(wh, 0.0) + flt(box["qty"]))
+        wh_counts[wh] = wh_counts.get(wh, 0) + 1
+    balances = [
+        {
+            "warehouse": wh,
+            "qty": flt(wh_qty),
+            "box_count": wh_counts[wh],
+        }
+        for wh, wh_qty in wh_totals.items()
+    ]
+    sort_keys = wh_sort_keys
+    if sort_keys is None:
+        sort_keys = _build_warehouse_sort_key_map([b["warehouse"] for b in balances])
+    balances.sort(
+        key=lambda b: sort_keys.get(
+            b["warehouse"], _fallback_warehouse_sort_key(b["warehouse"])
+        )
+    )
+    return balances
+
+
+def _lookup_base_lot_stock(
+    base_lot: str,
+    item_code: str,
+    direct_balances: list[dict] | None = None,
+) -> dict | None:
+    """Aggregate active 7+4 child box balances for a 7-char base lot."""
+    normalized_lot = (base_lot or "").strip().upper()
+    if not normalized_lot:
+        return None
+
+    child_boxes = [
+        {
+            "batch_no": r["batch_no"],
+            "warehouse": r["warehouse"],
+            "qty": flt(r["qty"]),
+        }
+        for r in _get_item_batch_balances(item_code)
+        if extract_base_lot(r.get("batch_no")) == normalized_lot
+        and flt(r.get("qty")) > _EPSILON
+    ]
+    if not child_boxes:
+        return None
+
+    for b in direct_balances or ():
+        qty = flt(b.get("qty"))
+        if qty > _EPSILON and b.get("warehouse"):
+            child_boxes.append(
+                {
+                    "batch_no": normalized_lot,
+                    "warehouse": b["warehouse"],
+                    "qty": qty,
+                }
+            )
+    wh_sort_keys = _build_warehouse_sort_key_map([c["warehouse"] for c in child_boxes])
+    child_boxes.sort(
+        key=lambda c: (
+            wh_sort_keys.get(
+                c["warehouse"], _fallback_warehouse_sort_key(c["warehouse"])
+            ),
+            _natural_sort_key(c["batch_no"]),
+        )
+    )
+
+    balances = _summarize_child_box_balances(child_boxes, wh_sort_keys=wh_sort_keys)
+    total_qty = flt(sum(c["qty"] for c in child_boxes))
+    item_meta = (
+        frappe.db.get_value("Item", item_code, ["item_name", "stock_uom"], as_dict=True)
+        or {}
+    )
+    batch_meta = frappe.db.get_value(
+        "Batch", normalized_lot, ["expiry_date", "stock_uom"], as_dict=True
+    )
+    if not batch_meta:
+        batch_meta = frappe.db.get_value(
+            "Batch",
+            child_boxes[0]["batch_no"],
+            ["expiry_date", "stock_uom"],
+            as_dict=True,
+        )
+    batch_meta = batch_meta or {}
+    expiry_raw = batch_meta.get("expiry_date")
+
+    return {
+        "kind": "batch",
+        "is_base_lot": True,
+        "item_code": item_code,
+        "item_name": item_meta.get("item_name"),
+        "stock_uom": item_meta.get("stock_uom") or batch_meta.get("stock_uom"),
+        "batch_no": normalized_lot,
+        "base_lot": normalized_lot,
+        "is_standard_batch": False,
+        "label_name": None,
+        "label_type": None,
+        "sut_barcode": None,
+        "expiry_date": str(expiry_raw) if expiry_raw else None,
+        "total_qty": total_qty,
+        "balances": balances,
+        "child_boxes": child_boxes,
+    }
+
+
+def _find_base_lot_item_from_children(code: str) -> str | None:
+    """Find the single (or first active) item_code owning 7+4 child batches for code."""
+    if not _BASE_LOT_PREFIX_RE.fullmatch(code or ""):
+        return None
+    prefix = code.upper()
+    rows = frappe.get_all(
+        "Batch",
+        filters={"name": ["like", f"{prefix}%"]},
+        fields=["name", "item"],
+        limit_page_length=50,
+    )
+    items = [
+        row.item
+        for row in rows
+        if row.get("item")
+        and is_standard_kta_box_batch(row.get("name"))
+        and extract_base_lot(row.get("name")) == prefix
+    ]
+    if not items:
+        return None
+    unique_items = list(dict.fromkeys(items))
+    if len(unique_items) == 1:
+        return unique_items[0]
+    for candidate_item in unique_items:
+        if _lookup_base_lot_stock(prefix, candidate_item):
+            return candidate_item
+    return unique_items[0]
+
+
+def _lookup_resolved_batch_or_lot(
+    label: dict | None,
+    batch_no: str,
+    item_code: str,
+) -> dict:
+    """Resolve a matched Batch/label into either a base-lot rollup or single-box payload."""
+    balances = get_batch_ledger_balances(item_code, batch_no)
+    if not is_standard_kta_box_batch(batch_no):
+        lot_payload = _lookup_base_lot_stock(
+            batch_no, item_code, direct_balances=balances
+        )
+        if lot_payload:
+            return lot_payload
+
+    total_qty = flt(sum(flt(b.get("qty")) for b in balances))
+    if not balances or total_qty <= _EPSILON:
+        frappe.throw(
+            _("Bu parti için aktif stok bakiyesi bulunmamaktadır: {0}").format(
+                batch_no
+            ),
+            frappe.ValidationError,
+        )
+
+    wh_sort_keys = _build_warehouse_sort_key_map(
+        [b["warehouse"] for b in balances if b.get("warehouse")]
+    )
+    sorted_balances = sorted(
+        balances,
+        key=lambda b: wh_sort_keys.get(
+            b["warehouse"], _fallback_warehouse_sort_key(b["warehouse"])
+        ),
+    )
+    return _build_batch_scan_payload(
+        label, batch_no, item_code, sorted_balances, kind="batch"
+    )
 
 
 @frappe.whitelist()
@@ -1417,10 +1952,7 @@ def pda_stock_lookup(barcode: str) -> dict:
         code, fallback_label_name=False
     )
     if batch_no and item_code:
-        balances = get_batch_ledger_balances(item_code, batch_no)
-        return _build_batch_scan_payload(
-            label, batch_no, item_code, balances, kind="batch"
-        )
+        return _lookup_resolved_batch_or_lot(label, batch_no, item_code)
 
     wh = _lookup_warehouse_record(code)
     if wh:
@@ -1435,10 +1967,20 @@ def pda_stock_lookup(barcode: str) -> dict:
         code, fallback_label_name=True
     )
     if batch_no and item_code:
-        balances = get_batch_ledger_balances(item_code, batch_no)
-        return _build_batch_scan_payload(
-            label, batch_no, item_code, balances, kind="batch"
-        )
+        return _lookup_resolved_batch_or_lot(label, batch_no, item_code)
+
+    if _BASE_LOT_PREFIX_RE.fullmatch(code):
+        child_item = _find_base_lot_item_from_children(code)
+        if child_item:
+            lot_payload = _lookup_base_lot_stock(code, child_item)
+            if lot_payload:
+                return lot_payload
+            frappe.throw(
+                _("Bu parti için aktif stok bakiyesi bulunmamaktadır: {0}").format(
+                    code
+                ),
+                frappe.ValidationError,
+            )
 
     frappe.throw(
         _("Barkod sistemde bulunamadı: {0}").format(code), frappe.ValidationError

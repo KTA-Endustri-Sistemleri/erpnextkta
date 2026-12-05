@@ -1,3 +1,4 @@
+import json
 import time
 from unittest.mock import MagicMock, patch
 
@@ -168,6 +169,39 @@ class TestPdaService(KTABaseTestCase):
                         "qty": flt(qty),
                         "basic_rate": flt(rate),
                         "allow_zero_valuation_rate": 1 if flt(rate) <= 0 else 0,
+                        "batch_no": batch_no,
+                        "use_serial_batch_fields": 1,
+                    }
+                ],
+            }
+        )
+        se.insert(ignore_permissions=True)
+        se.submit()
+        return se
+
+    def _issue_batch_stock(
+        self,
+        item_code: str,
+        warehouse: str,
+        batch_no: str,
+        qty: float,
+        company: str | None = None,
+    ):
+        resolved_company = company or self._get_test_company()
+        se = frappe.get_doc(
+            {
+                "doctype": "Stock Entry",
+                "stock_entry_type": "Material Issue",
+                "purpose": "Material Issue",
+                "company": resolved_company,
+                "posting_date": nowdate(),
+                "posting_time": nowtime(),
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "s_warehouse": warehouse,
+                        "qty": flt(qty),
+                        "allow_zero_valuation_rate": 1,
                         "batch_no": batch_no,
                         "use_serial_batch_fields": 1,
                     }
@@ -1418,6 +1452,257 @@ class TestPdaService(KTABaseTestCase):
             frappe.db.count("Stock Ledger Entry", {"item_code": item_code}), sle_before
         )
 
+    def test_pda_material_transfer_batch_moves_multiple_items_and_sources_in_single_stock_entry(
+        self,
+    ):
+        from erpnextkta.kta_stock.services.pda_service import pda_material_transfer
+
+        uid = frappe.generate_hash("", 5)
+        company, _, wh_src_1, _, wh_src_2, _ = self._ensure_pda_test_warehouses(
+            f"bxfer_s_{uid}"
+        )
+        _, _, wh_target, wh_target_label, _, _ = self._ensure_pda_test_warehouses(
+            f"bxfer_t_{uid}"
+        )
+        item_1 = self._ensure_pda_batch_item(f"_TEST-PDA-BXFER-1-{uid}")
+        item_2 = self._ensure_pda_batch_item(f"_TEST-PDA-BXFER-2-{uid}")
+
+        emp_name = self._ensure_test_pda_operator(
+            email=f"pda_op_bxfer_{uid}@example.com",
+            first_name=f"_Test PDA BXfer {uid}",
+            department="Sevk",
+            pin="4455",
+        )
+        device_token = issue_pda_device_token(f"pda-bxfer-device-{uid}")
+        self._set_request_with_cookie(token=device_token)
+        frappe.set_user("Guest")
+        verify_pda_pin(emp_name, "4455")
+        session_user = frappe.session.user
+        self.assertEqual(session_user, f"pda_op_bxfer_{uid}@example.com")
+
+        batch_1 = f"B1{frappe.generate_hash('', 5).upper()}0001"
+        batch_2 = f"B2{frappe.generate_hash('', 5).upper()}0002"
+        batch_3 = f"B3{frappe.generate_hash('', 5).upper()}0003"
+        self._ensure_batch(batch_1, item_1)
+        self._ensure_batch(batch_2, item_1)
+        self._ensure_batch(batch_3, item_2)
+
+        self._receive_batch_stock(item_1, wh_src_1, batch_1, 40.0, company=company)
+        self._receive_batch_stock(item_1, wh_src_2, batch_2, 25.0, company=company)
+        self._receive_batch_stock(item_2, wh_src_1, batch_3, 15.0, company=company)
+
+        lbl_1 = self._create_box_label(item_1, batch_1, 40.0, wh_src_1)
+        lbl_2 = self._create_box_label(item_1, batch_2, 25.0, wh_src_2)
+        lbl_3 = self._create_box_label(item_2, batch_3, 15.0, wh_src_1)
+
+        boxes_payload = json.dumps(
+            [
+                {
+                    "item_code": item_1,
+                    "batch_no": batch_1,
+                    "source_warehouse": wh_src_1,
+                },
+                {
+                    "item_code": item_1,
+                    "batch_no": batch_2,
+                    "source_warehouse": wh_src_2,
+                    "qty": 25.0,
+                },
+                {"item_code": item_2, "batch_no": batch_3, "warehouse": wh_src_1},
+            ]
+        )
+        res = pda_material_transfer(
+            target_warehouse_barcode=wh_target_label,
+            boxes=boxes_payload,
+        )
+
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["owner"], session_user)
+        self.assertEqual(res["target_warehouse"], wh_target)
+        self.assertEqual(res["transferred_count"], 3)
+        self.assertEqual(flt(res["total_qty"]), 80.0)
+        self.assertEqual(len(res["items"]), 3)
+
+        se = frappe.get_doc("Stock Entry", res["stock_entry"])
+        self.assertEqual(se.docstatus, 1)
+        self.assertEqual(se.stock_entry_type, "Material Transfer")
+        self.assertEqual(se.owner, session_user)
+        self.assertEqual(len(se.items), 3)
+        self.assertFalse(se.from_warehouse)
+        self.assertEqual(se.to_warehouse, wh_target)
+
+        self.assertEqual(
+            get_batch_ledger_balances(item_1, batch_1),
+            [{"warehouse": wh_target, "qty": 40.0}],
+        )
+        self.assertEqual(
+            get_batch_ledger_balances(item_1, batch_2),
+            [{"warehouse": wh_target, "qty": 25.0}],
+        )
+        self.assertEqual(
+            get_batch_ledger_balances(item_2, batch_3),
+            [{"warehouse": wh_target, "qty": 15.0}],
+        )
+
+        for lbl, expected_src, expected_qty in (
+            (lbl_1, wh_src_1, 40.0),
+            (lbl_2, wh_src_2, 25.0),
+            (lbl_3, wh_src_1, 15.0),
+        ):
+            lbl.reload()
+            self.assertEqual(lbl.source_warehouse, expected_src)
+            self.assertEqual(lbl.target_warehouse, wh_target)
+            self.assertEqual(flt(lbl.qty), expected_qty)
+
+    def test_pda_material_transfer_batch_rejects_atomically_on_duplicate_same_wh_partial_or_locked_target(
+        self,
+    ):
+        from erpnextkta.kta_stock.services.pda_service import pda_material_transfer
+
+        uid = frappe.generate_hash("", 5)
+        company, _, wh_a, _, wh_b, wh_b_label = self._ensure_pda_test_warehouses(
+            f"bxfer_rej_{uid}"
+        )
+        item_code = self._ensure_pda_batch_item(f"_TEST-PDA-BXFER-REJ-{uid}")
+        self._ensure_test_pda_operator(
+            email=f"pda_op_bxfer_rej_{uid}@example.com",
+            first_name=f"_Test PDA BXfer Rej {uid}",
+            department="AMBAR - KTA",
+            pin="6677",
+            roles=[PDA_ROLE_STOCK_USER],
+        )
+        frappe.set_user(f"pda_op_bxfer_rej_{uid}@example.com")
+
+        batch_1 = f"R1{frappe.generate_hash('', 5).upper()}0001"
+        batch_2 = f"R2{frappe.generate_hash('', 5).upper()}0002"
+        batch_3 = f"R3{frappe.generate_hash('', 5).upper()}0003"
+        self._ensure_batch(batch_1, item_code)
+        self._ensure_batch(batch_2, item_code)
+        self._ensure_batch(batch_3, item_code)
+
+        self._receive_batch_stock(item_code, wh_a, batch_1, 50.0, company=company)
+        self._receive_batch_stock(item_code, wh_a, batch_2, 30.0, company=company)
+        self._receive_batch_stock(item_code, wh_b, batch_3, 20.0, company=company)
+        sle_before = frappe.db.count("Stock Ledger Entry", {"item_code": item_code})
+
+        # 1. Duplicate (batch_no, source_warehouse)
+        with self.assertRaises(frappe.ValidationError):
+            pda_material_transfer(
+                target_warehouse_barcode=wh_b_label,
+                boxes=[
+                    {
+                        "item_code": item_code,
+                        "batch_no": batch_1,
+                        "source_warehouse": wh_a,
+                    },
+                    {
+                        "item_code": item_code,
+                        "batch_no": batch_1,
+                        "source_warehouse": wh_a,
+                    },
+                ],
+            )
+
+        # 2. Empty boxes list
+        with self.assertRaises(frappe.ValidationError):
+            pda_material_transfer(
+                target_warehouse_barcode=wh_b_label,
+                boxes=[],
+            )
+
+        # 3. 2nd box already in target warehouse -> 1st box untouched
+        with self.assertRaises(frappe.ValidationError):
+            pda_material_transfer(
+                target_warehouse_barcode=wh_b_label,
+                boxes=[
+                    {
+                        "item_code": item_code,
+                        "batch_no": batch_1,
+                        "source_warehouse": wh_a,
+                    },
+                    {
+                        "item_code": item_code,
+                        "batch_no": batch_3,
+                        "source_warehouse": wh_b,
+                    },
+                ],
+            )
+
+        # 4. 2nd box has partial qty -> 1st box untouched
+        with self.assertRaises(frappe.ValidationError):
+            pda_material_transfer(
+                target_warehouse_barcode=wh_b_label,
+                boxes=[
+                    {
+                        "item_code": item_code,
+                        "batch_no": batch_1,
+                        "source_warehouse": wh_a,
+                    },
+                    {
+                        "item_code": item_code,
+                        "batch_no": batch_2,
+                        "source_warehouse": wh_a,
+                        "qty": 10.0,
+                    },
+                ],
+            )
+
+        # 5. Draft Stock Reconciliation lock on target warehouse
+        reco_name = None
+        try:
+            reco = frappe.get_doc(
+                {
+                    "doctype": "Stock Reconciliation",
+                    "company": company,
+                    "purpose": "Stock Reconciliation",
+                    "posting_date": nowdate(),
+                    "posting_time": nowtime(),
+                    "set_warehouse": wh_b,
+                    "items": [
+                        {
+                            "item_code": item_code,
+                            "warehouse": wh_b,
+                            "batch_no": batch_1,
+                            "qty": 1.0,
+                            "valuation_rate": 10.0,
+                            "use_serial_batch_fields": 1,
+                        }
+                    ],
+                }
+            ).insert(ignore_permissions=True)
+            reco_name = reco.name
+
+            with self.assertRaises(frappe.ValidationError):
+                pda_material_transfer(
+                    target_warehouse_barcode=wh_b_label,
+                    boxes=[
+                        {
+                            "item_code": item_code,
+                            "batch_no": batch_1,
+                            "source_warehouse": wh_a,
+                        },
+                        {
+                            "item_code": item_code,
+                            "batch_no": batch_2,
+                            "source_warehouse": wh_a,
+                        },
+                    ],
+                )
+        finally:
+            if reco_name and frappe.db.exists("Stock Reconciliation", reco_name):
+                frappe.set_user("Administrator")
+                frappe.delete_doc(
+                    "Stock Reconciliation", reco_name, force=1, ignore_permissions=True
+                )
+
+        self.assertEqual(
+            frappe.db.count("Stock Ledger Entry", {"item_code": item_code}), sle_before
+        )
+        self.assertEqual(
+            get_batch_ledger_balances(item_code, batch_1),
+            [{"warehouse": wh_a, "qty": 50.0}],
+        )
+
     def test_pda_stock_lookup_resolves_batch_warehouse_and_item(self):
         from erpnextkta.kta_stock.services.pda_service import pda_stock_lookup
 
@@ -1685,3 +1970,278 @@ class TestPdaService(KTABaseTestCase):
         self.assertEqual(lookup_res["kind"], "batch")
         self.assertEqual(lookup_res["label_name"], label_id)
         self.assertEqual(lookup_res["batch_no"], std_batch)
+
+    def test_pda_lookup_scan_and_transfer_resolve_work_order_label_where_sut_barcode_is_box_batch(
+        self,
+    ):
+        from erpnextkta.kta_stock.services.pda_service import (
+            pda_material_transfer,
+            pda_scan_box,
+            pda_stock_lookup,
+        )
+
+        uid = frappe.generate_hash("", 5)
+        company, _, wh_a, _, wh_b, wh_b_label = self._ensure_pda_test_warehouses(
+            f"wo_lbl_{uid}"
+        )
+        item_code = self._ensure_pda_batch_item(f"_TEST-PDA-WO-LBL-{uid}")
+
+        # 1) İş Emri Etiketi: label.batch = 7-char base_lot (0 stock), label.sut_barcode = 11-char box_batch (200 in wh_a)
+        base_lot = f"W{frappe.generate_hash('', 6).upper()}"
+        box_batch = f"{base_lot}0001"
+        self._ensure_batch(base_lot, item_code)
+        self._ensure_batch(box_batch, item_code)
+        self._receive_batch_stock(item_code, wh_a, box_batch, 200.0, company=company)
+        lbl = self._create_box_label(
+            item_code,
+            base_lot,
+            200.0,
+            wh_a,
+            label_type="İş Emri Etiketi",
+            sut_barcode=box_batch,
+        )
+
+        lookup_res = pda_stock_lookup(box_batch)
+        self.assertEqual(lookup_res["kind"], "batch")
+        self.assertEqual(lookup_res["batch_no"], box_batch)
+        self.assertEqual(lookup_res["base_lot"], base_lot)
+        self.assertEqual(flt(lookup_res["total_qty"]), 200.0)
+        self.assertEqual(lookup_res["balances"], [{"warehouse": wh_a, "qty": 200.0}])
+        self.assertEqual(lookup_res["label_name"], str(lbl.name))
+
+        scan_by_sut = pda_scan_box(box_batch)
+        self.assertEqual(scan_by_sut["batch_no"], box_batch)
+        self.assertEqual(flt(scan_by_sut["total_qty"]), 200.0)
+        self.assertEqual(scan_by_sut["balances"], [{"warehouse": wh_a, "qty": 200.0}])
+        self.assertEqual(scan_by_sut["label_name"], str(lbl.name))
+
+        scan_by_name = pda_scan_box(str(lbl.name))
+        self.assertEqual(scan_by_name["batch_no"], box_batch)
+        self.assertEqual(flt(scan_by_name["total_qty"]), 200.0)
+        self.assertEqual(scan_by_name["balances"], [{"warehouse": wh_a, "qty": 200.0}])
+        self.assertEqual(scan_by_name["label_name"], str(lbl.name))
+
+        xfer_res = pda_material_transfer(
+            item_code=item_code,
+            batch_no=box_batch,
+            source_warehouse=wh_a,
+            target_warehouse_barcode=wh_b_label,
+        )
+        self.assertTrue(xfer_res["ok"])
+        self.assertEqual(xfer_res["target_warehouse"], wh_b)
+        lbl.reload()
+        self.assertEqual(lbl.target_warehouse, wh_b)
+        self.assertEqual(lbl.source_warehouse, wh_a)
+        self.assertEqual(flt(lbl.qty), 200.0)
+
+        # 2) Classic Depo Giriş Etiketi where sut_barcode is NOT a Batch still resolves to label.batch
+        classic_batch = f"D{frappe.generate_hash('', 6).upper()}0001"
+        classic_sut = f"SUT-{classic_batch}"
+        self._ensure_batch(classic_batch, item_code)
+        self._receive_batch_stock(item_code, wh_a, classic_batch, 50.0, company=company)
+        classic_lbl = self._create_box_label(
+            item_code,
+            classic_batch,
+            50.0,
+            wh_a,
+            label_type="Depo Giriş Etiketi",
+            sut_barcode=classic_sut,
+        )
+
+        classic_lookup = pda_stock_lookup(classic_sut)
+        self.assertEqual(classic_lookup["batch_no"], classic_batch)
+        self.assertEqual(flt(classic_lookup["total_qty"]), 50.0)
+        self.assertEqual(classic_lookup["label_name"], str(classic_lbl.name))
+
+        classic_scan = pda_scan_box(classic_sut)
+        self.assertEqual(classic_scan["batch_no"], classic_batch)
+        self.assertEqual(flt(classic_scan["total_qty"]), 50.0)
+
+    def test_pda_stock_lookup_expands_base_lot_into_active_child_boxes_and_rejects_zero_stock(
+        self,
+    ):
+        from erpnextkta.kta_stock.services.pda_service import (
+            pda_scan_box,
+            pda_stock_lookup,
+        )
+
+        uid = frappe.generate_hash("", 5).upper()
+        company, _, wh_a, _, wh_b, _ = self._ensure_pda_test_warehouses(f"lot_{uid}")
+        item_code = self._ensure_pda_batch_item(f"_TEST-PDA-BASELOT-{uid}")
+
+        base_lot = f"B{frappe.generate_hash('', 6).upper()}"
+        box1 = f"{base_lot}0001"
+        box2 = f"{base_lot}0002"
+        box3 = f"{base_lot}0003"
+
+        self._ensure_batch(base_lot, item_code, disabled=1, expiry_date="2028-09-15")
+        for box in (box1, box2, box3):
+            self._ensure_batch(box, item_code, expiry_date="2028-09-15")
+
+        self._receive_batch_stock(item_code, wh_a, box1, 120.0, company=company)
+        self._receive_batch_stock(item_code, wh_b, box2, 80.0, company=company)
+        self._receive_batch_stock(item_code, wh_a, box3, 50.0, company=company)
+        self._issue_batch_stock(item_code, wh_a, box3, 50.0, company=company)
+
+        lot_res = pda_stock_lookup(base_lot)
+        self.assertEqual(lot_res["kind"], "batch")
+        self.assertTrue(lot_res["is_base_lot"])
+        self.assertFalse(lot_res["is_standard_batch"])
+        self.assertEqual(lot_res["item_code"], item_code)
+        self.assertEqual(lot_res["batch_no"], base_lot)
+        self.assertEqual(lot_res["base_lot"], base_lot)
+        self.assertEqual(lot_res["expiry_date"], "2028-09-15")
+        self.assertEqual(flt(lot_res["total_qty"]), 200.0)
+        self.assertEqual(
+            lot_res["balances"],
+            [
+                {"warehouse": wh_a, "qty": 120.0, "box_count": 1},
+                {"warehouse": wh_b, "qty": 80.0, "box_count": 1},
+            ],
+        )
+        self.assertEqual(
+            lot_res["child_boxes"],
+            [
+                {"batch_no": box1, "warehouse": wh_a, "qty": 120.0},
+                {"batch_no": box2, "warehouse": wh_b, "qty": 80.0},
+            ],
+        )
+
+        box1_res = pda_stock_lookup(box1)
+        self.assertFalse(box1_res["is_base_lot"])
+        self.assertEqual(box1_res["child_boxes"], [])
+
+        with self.assertRaises(frappe.ValidationError):
+            pda_stock_lookup(box3)
+
+        empty_lot = f"E{frappe.generate_hash('', 6).upper()}"
+        empty_box = f"{empty_lot}0001"
+        self._ensure_batch(empty_lot, item_code, disabled=1)
+        self._ensure_batch(empty_box, item_code)
+        self._receive_batch_stock(item_code, wh_a, empty_box, 25.0, company=company)
+        self._issue_batch_stock(item_code, wh_a, empty_box, 25.0, company=company)
+
+        with self.assertRaises(frappe.ValidationError):
+            pda_stock_lookup(empty_lot)
+
+        with self.assertRaises(frappe.ValidationError):
+            pda_scan_box(base_lot)
+
+    def test_pda_stock_lookup_sorts_raw_material_before_production_and_natural_ascending(
+        self,
+    ):
+        from erpnextkta.kta_stock.services.pda_service import pda_stock_lookup
+
+        uid = frappe.generate_hash("", 5).upper()
+        company = self._get_test_company()
+        root_wh = frappe.db.get_value(
+            "Warehouse",
+            {"company": company, "is_group": 1, "parent_warehouse": ["in", ["", None]]},
+            "name",
+        ) or frappe.db.get_value(
+            "Warehouse", {"company": company, "is_group": 1}, "name"
+        )
+
+        grp_170 = self._create_sap_test_warehouse(
+            f"170 BİTMİŞ ÜRÜN {uid}", company, root_wh, is_group=1
+        )
+        grp_150 = self._create_sap_test_warehouse(
+            f"150 ÜRETİM {uid}", company, root_wh, is_group=1
+        )
+        grp_110 = self._create_sap_test_warehouse(
+            f"110 HAMMADDE {uid}", company, root_wh, is_group=1
+        )
+
+        wh_170 = self._create_sap_test_warehouse(
+            f"170-W1F-12-01-{uid}", company, grp_170
+        )
+        wh_1510 = self._create_sap_test_warehouse(f"1510 AKIS {uid}", company, grp_150)
+        wh_1502 = self._create_sap_test_warehouse(f"1502 JK {uid}", company, grp_150)
+        wh_1501 = self._create_sap_test_warehouse(
+            f"1501 KESMELER {uid}", company, grp_150
+        )
+        wh_w1a_10 = self._create_sap_test_warehouse(
+            f"W1A-10-01-{uid}", company, grp_110
+        )
+        wh_w1a_02 = self._create_sap_test_warehouse(
+            f"W1A-02-01-{uid}", company, grp_110
+        )
+
+        item_code = self._ensure_pda_batch_item(f"_TEST-PDA-SORT-{uid}")
+        base_lot = f"S{frappe.generate_hash('', 6).upper()}"
+        self._ensure_batch(base_lot, item_code, disabled=1)
+
+        stock_plan = [
+            (wh_170, f"{base_lot}0006", 500.0),
+            (wh_1510, f"{base_lot}0005", 400.0),
+            (wh_1502, f"{base_lot}0004", 300.0),
+            (wh_1501, f"{base_lot}0003", 200.0),
+            (wh_w1a_10, f"{base_lot}0002", 100.0),
+            (wh_w1a_02, f"{base_lot}0001", 50.0),
+        ]
+        for wh, box_batch, qty in stock_plan:
+            self._ensure_batch(box_batch, item_code)
+            self._receive_batch_stock(item_code, wh, box_batch, qty, company=company)
+
+        expected_wh_order = [
+            wh_w1a_02,
+            wh_w1a_10,
+            wh_1501,
+            wh_1502,
+            wh_1510,
+            wh_170,
+        ]
+
+        item_res = pda_stock_lookup(item_code)
+        self.assertEqual(item_res["kind"], "item")
+        self.assertEqual(
+            [row["warehouse"] for row in item_res["warehouses"]], expected_wh_order
+        )
+        self.assertEqual(
+            [row["warehouse"] for row in item_res["batches"]], expected_wh_order
+        )
+
+        lot_res = pda_stock_lookup(base_lot)
+        self.assertEqual(lot_res["kind"], "batch")
+        self.assertTrue(lot_res["is_base_lot"])
+        self.assertEqual(
+            [row["warehouse"] for row in lot_res["balances"]], expected_wh_order
+        )
+        self.assertEqual(
+            [row["warehouse"] for row in lot_res["child_boxes"]], expected_wh_order
+        )
+
+        # Single batch across multiple depots sorts balances by depot rank + natural order
+        multi_wh_box = f"M{frappe.generate_hash('', 6).upper()}0001"
+        self._ensure_batch(multi_wh_box, item_code)
+        self._receive_batch_stock(
+            item_code, wh_170, multi_wh_box, 90.0, company=company
+        )
+        self._receive_batch_stock(
+            item_code, wh_w1a_02, multi_wh_box, 10.0, company=company
+        )
+        single_box_res = pda_stock_lookup(multi_wh_box)
+        self.assertEqual(
+            [row["warehouse"] for row in single_box_res["balances"]],
+            [wh_w1a_02, wh_170],
+        )
+
+        # Warehouse/shelf lookup sorts items naturally by item_code ascending
+        item_10 = self._ensure_pda_batch_item(f"_TEST-SORT-{uid}-10")
+        item_2 = self._ensure_pda_batch_item(f"_TEST-SORT-{uid}-2")
+        item_1 = self._ensure_pda_batch_item(f"_TEST-SORT-{uid}-1")
+        for idx, (code_i, qty_i) in enumerate(
+            ((item_10, 80.0), (item_2, 40.0), (item_1, 15.0)), start=1
+        ):
+            batch_i = f"W{frappe.generate_hash('', 6).upper()}000{idx}"
+            self._ensure_batch(batch_i, code_i)
+            self._receive_batch_stock(
+                code_i, wh_w1a_02, batch_i, qty_i, company=company
+            )
+
+        wh_res = pda_stock_lookup(wh_w1a_02)
+        self.assertEqual(wh_res["kind"], "warehouse")
+        self.assertEqual(
+            [row["item_code"] for row in wh_res["items"]],
+            [item_code, item_1, item_2, item_10],
+        )

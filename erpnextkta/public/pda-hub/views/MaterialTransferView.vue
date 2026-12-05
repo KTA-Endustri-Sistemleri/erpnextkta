@@ -1,38 +1,57 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
-import type { BoxScanResult, MaterialTransferResponse } from "../types";
+import type {
+  BoxScanResult,
+  MaterialTransferBoxInput,
+  MaterialTransferResponse,
+} from "../types";
 import BarcodeScannerBar from "../../line-replenishment-pda/components/BarcodeScannerBar.vue";
 import { playBeep } from "../../line-replenishment-pda/utils/audio";
 
 const __ = (...args: any[]) => (window as any).__(...args);
+
+interface ScannedTransferEntry {
+  id: number;
+  box: BoxScanResult;
+  selectedWarehouse: string;
+}
+
+let nextEntryId = 1;
 
 const scannerBarRef = ref<InstanceType<typeof BarcodeScannerBar> | null>(null);
 const targetInputRef = ref<HTMLInputElement | null>(null);
 
 const scanning = ref(false);
 const submitting = ref(false);
-const scannedBox = ref<BoxScanResult | null>(null);
-const selectedWarehouse = ref("");
+const keepTargetFocus = ref(false);
+const scannedBoxes = ref<ScannedTransferEntry[]>([]);
 const targetWarehouseBarcode = ref("");
 const lastTransfer = ref<MaterialTransferResponse | null>(null);
 const feedbackMsg = ref("");
 const feedbackType = ref<"success" | "error" | "">("");
 
-const balances = computed(() => scannedBox.value?.balances || []);
+function selectedQty(entry: ScannedTransferEntry): number {
+  const match = entry.box.balances.find((b) => b.warehouse === entry.selectedWarehouse);
+  return Number(match?.qty || 0);
+}
 
-const availableQty = computed(() => {
-  const row = balances.value.find((b) => b.warehouse === selectedWarehouse.value);
-  return Number(row?.qty || 0);
+const hasDuplicatePair = computed(() => {
+  const pairs = new Set<string>();
+  for (const entry of scannedBoxes.value) {
+    const key = `${entry.box.batch_no}::${entry.selectedWarehouse}`;
+    if (pairs.has(key)) return true;
+    pairs.add(key);
+  }
+  return false;
 });
 
-const canSubmit = computed(() =>
-  Boolean(
-    scannedBox.value &&
-      selectedWarehouse.value &&
-      availableQty.value > 0 &&
-      targetWarehouseBarcode.value.trim() &&
-      !submitting.value,
-  ),
+const canSubmit = computed(
+  () =>
+    scannedBoxes.value.length > 0 &&
+    !hasDuplicatePair.value &&
+    scannedBoxes.value.every((e) => selectedQty(e) > 0) &&
+    Boolean(targetWarehouseBarcode.value.trim()) &&
+    !submitting.value,
 );
 
 function clearFeedback() {
@@ -44,6 +63,7 @@ async function onScanBox(code: string) {
   const cleanCode = code.trim();
   if (!cleanCode || scanning.value) return;
 
+  keepTargetFocus.value = false;
   scanning.value = true;
   clearFeedback();
   try {
@@ -58,55 +78,92 @@ async function onScanBox(code: string) {
       playBeep(false);
       feedbackMsg.value = __("Koli için kullanılabilir stok bakiyesi bulunamadı.");
       feedbackType.value = "error";
-      scannerBarRef.value?.focusInput?.(true);
       return;
     }
 
-    scannedBox.value = box;
-    selectedWarehouse.value = box.balances[0].warehouse;
-    targetWarehouseBarcode.value = "";
-    playBeep(true);
-    feedbackMsg.value = __("Koli doğrulandı. Şimdi hedef raf barkodunu okutun.");
-    feedbackType.value = "success";
+    const availableBalance = box.balances.find(
+      (b) =>
+        !scannedBoxes.value.some(
+          (e) => e.box.batch_no === box.batch_no && e.selectedWarehouse === b.warehouse,
+        ),
+    );
+    if (!availableBalance) {
+      playBeep(false);
+      feedbackMsg.value = __("Bu koli zaten transfer listesine eklendi.");
+      feedbackType.value = "error";
+      return;
+    }
 
-    await nextTick();
-    targetInputRef.value?.focus();
+    scannedBoxes.value.push({
+      id: nextEntryId++,
+      box,
+      selectedWarehouse: availableBalance.warehouse,
+    });
+    playBeep(true);
+    feedbackMsg.value = __(
+      "{0}. koli sepete eklendi. Sıradaki koliyi veya hedef rafı okutun.",
+      [scannedBoxes.value.length],
+    );
+    feedbackType.value = "success";
   } catch (err: any) {
     playBeep(false);
     feedbackMsg.value = err?.message || __("Koli barkodu çözümlenemedi.");
     feedbackType.value = "error";
-    scannerBarRef.value?.focusInput?.(true);
   } finally {
     scanning.value = false;
+    scannerBarRef.value?.focusInput?.(true);
+  }
+}
+
+function removeBox(entryId: number) {
+  scannedBoxes.value = scannedBoxes.value.filter((e) => e.id !== entryId);
+  if (scannedBoxes.value.length === 0) {
+    keepTargetFocus.value = false;
+    targetWarehouseBarcode.value = "";
+    clearFeedback();
+    scannerBarRef.value?.focusInput?.(true);
+    return;
+  }
+  if (!hasDuplicatePair.value && feedbackType.value === "error") {
+    clearFeedback();
   }
 }
 
 async function submitTransfer() {
-  if (!canSubmit.value || !scannedBox.value) return;
+  if (!canSubmit.value) return;
 
+  keepTargetFocus.value = false;
   submitting.value = true;
   clearFeedback();
   try {
+    const boxes: MaterialTransferBoxInput[] = scannedBoxes.value.map((e) => ({
+      item_code: e.box.item_code,
+      batch_no: e.box.batch_no,
+      source_warehouse: e.selectedWarehouse,
+      qty: selectedQty(e),
+    }));
     const res = await window.frappe.call({
       method: "erpnextkta.kta_stock.services.pda_service.pda_material_transfer",
       args: {
-        item_code: scannedBox.value.item_code,
-        batch_no: scannedBox.value.batch_no,
-        source_warehouse: selectedWarehouse.value,
+        boxes,
         target_warehouse_barcode: targetWarehouseBarcode.value.trim(),
-        qty: availableQty.value,
       },
       freeze: true,
       freeze_message: __("Malzeme Transfer Ediliyor..."),
       quiet: true,
     });
 
-    lastTransfer.value = res?.message as MaterialTransferResponse;
-    scannedBox.value = null;
-    selectedWarehouse.value = "";
+    const transferRes = res?.message as MaterialTransferResponse;
+    const transferredCount =
+      transferRes?.transferred_count || scannedBoxes.value.length;
+    lastTransfer.value = transferRes;
+    scannedBoxes.value = [];
     targetWarehouseBarcode.value = "";
     playBeep(true);
-    feedbackMsg.value = __("Transfer tamamlandı. Sıradaki koliyi okutabilirsiniz.");
+    feedbackMsg.value = __(
+      "{0} koli başarıyla transfer edildi. Yeni koliler okutabilirsiniz.",
+      [transferredCount],
+    );
     feedbackType.value = "success";
     window.frappe.show_alert({
       message: __("Koli transferi başarıyla tamamlandı."),
@@ -119,19 +176,15 @@ async function submitTransfer() {
     playBeep(false);
     feedbackMsg.value = err?.message || __("Transfer işlemi tamamlanamadı.");
     feedbackType.value = "error";
-    await nextTick();
-    targetInputRef.value?.focus();
+    keepTargetFocus.value = true;
   } finally {
     submitting.value = false;
   }
-}
 
-function resetBox() {
-  scannedBox.value = null;
-  selectedWarehouse.value = "";
-  targetWarehouseBarcode.value = "";
-  clearFeedback();
-  scannerBarRef.value?.focusInput?.(true);
+  if (keepTargetFocus.value) {
+    await nextTick();
+    targetInputRef.value?.focus();
+  }
 }
 </script>
 
@@ -146,85 +199,107 @@ function resetBox() {
       <div class="banner-meta">
         <span>{{ lastTransfer.stock_entry }}</span>
         <span>→ {{ lastTransfer.target_warehouse }}</span>
-        <span>({{ lastTransfer.qty }})</span>
+        <span>({{ __("{0} Koli", [lastTransfer.transferred_count || 1]) }})</span>
       </div>
     </div>
 
     <BarcodeScannerBar
       ref="scannerBarRef"
       :disabled="scanning || submitting"
-      :auto-focus-on-enable="!scannedBox"
+      :auto-focus-on-enable="!keepTargetFocus"
       :feedback-msg="feedbackMsg"
       :feedback-type="feedbackType"
       @scan="onScanBox"
       @clear="clearFeedback"
     />
 
-    <section v-if="scannedBox" class="pda-module-card" data-testid="transfer-box-card">
-      <div class="pda-box-header">
-        <div>
-          <div class="pda-item-code">{{ scannedBox.item_code }}</div>
-          <div class="pda-item-name">{{ scannedBox.item_name || scannedBox.item_code }}</div>
+    <template v-if="scannedBoxes.length > 0">
+      <section class="pda-module-card" data-testid="transfer-box-card">
+        <div class="pda-box-header transfer-card-header">
+          <div class="transfer-header-title">
+            <div class="pda-item-code">{{ __("Transfer Sepeti") }}</div>
+            <div class="pda-item-name">
+              {{ __("{0} Koli Seçildi", [scannedBoxes.length]) }}
+            </div>
+          </div>
+          <span class="rule-badge" data-testid="one-box-one-batch-badge">
+            {{ __("1 Kutu = 1 Parti") }}
+          </span>
         </div>
-        <span class="rule-badge" data-testid="one-box-one-batch-badge">
-          {{ __("1 Kutu = 1 Parti") }}
-        </span>
-      </div>
 
-      <div v-if="balances.length > 1" class="pda-field-group">
-        <label class="pda-field-label" for="transfer-source-wh">{{ __("Kaynak Depo") }}</label>
-        <select
-          id="transfer-source-wh"
-          v-model="selectedWarehouse"
-          class="pda-control-input"
-          data-testid="transfer-source-select"
-        >
-          <option v-for="b in balances" :key="b.warehouse" :value="b.warehouse">
-            {{ b.warehouse }} ({{ b.qty }} {{ scannedBox.stock_uom || "" }})
-          </option>
-        </select>
-      </div>
-
-      <div class="pda-meta-grid">
-        <div class="pda-meta-box">
-          <span class="pda-meta-label">{{ __("Parti Numarası") }}</span>
-          <strong class="pda-meta-value">{{ scannedBox.batch_no }}</strong>
+        <div class="transfer-list">
+          <div
+            v-for="(entry, idx) in scannedBoxes"
+            :key="entry.id"
+            class="transfer-box-row"
+            :data-testid="`transfer-box-row-${idx}`"
+          >
+            <div class="transfer-row-main">
+              <div class="transfer-row-top">
+                <strong class="transfer-item-code">{{ entry.box.item_code }}</strong>
+                <span class="transfer-batch-chip">{{ entry.box.batch_no }}</span>
+              </div>
+              <div class="transfer-item-name">
+                {{ entry.box.item_name || entry.box.item_code }}
+              </div>
+              <div class="transfer-row-sub">
+                <select
+                  v-if="entry.box.balances.length > 1"
+                  v-model="entry.selectedWarehouse"
+                  class="transfer-wh-select"
+                  :data-testid="`transfer-source-select-${idx}`"
+                  :disabled="submitting"
+                >
+                  <option v-for="b in entry.box.balances" :key="b.warehouse" :value="b.warehouse">
+                    {{ b.warehouse }} ({{ b.qty }} {{ entry.box.stock_uom || "" }})
+                  </option>
+                </select>
+                <span v-else class="transfer-wh-label">{{ entry.selectedWarehouse }}</span>
+                <strong class="transfer-row-qty">
+                  {{ selectedQty(entry) }} {{ entry.box.stock_uom || "" }}
+                </strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="pda-btn-outline transfer-remove-btn"
+              :data-testid="`transfer-remove-btn-${idx}`"
+              :aria-label="__('Kaldır')"
+              :disabled="submitting"
+              @click="removeBox(entry.id)"
+            >
+              ✕
+            </button>
+          </div>
         </div>
-        <div class="pda-meta-box">
-          <span class="pda-meta-label">{{ __("Kaynak Raf") }}</span>
-          <strong class="pda-meta-value">{{ selectedWarehouse }}</strong>
-        </div>
-        <div class="pda-meta-box meta-box-wide">
-          <span class="pda-meta-label">{{ __("Transfer Edilecek Tam Kutu Miktarı") }}</span>
-          <strong class="meta-qty-readonly">{{ availableQty }} {{ scannedBox.stock_uom || "" }}</strong>
-        </div>
-      </div>
 
-      <div class="pda-field-group">
-        <label class="pda-field-label" for="transfer-target-input">
-          {{ __("Adım 2: Hedef Raf Barkodu") }}
-        </label>
-        <input
-          id="transfer-target-input"
-          ref="targetInputRef"
-          v-model="targetWarehouseBarcode"
-          type="text"
-          class="pda-control-input target-input"
-          data-testid="transfer-target-input"
-          :placeholder="__('Hedef Raf Barkodu Okutun (Örn: 170-W1F-02-04)...')"
-          :disabled="submitting"
-          autocomplete="off"
-          autocapitalize="off"
-          autocorrect="off"
-          spellcheck="false"
-          @keydown.enter.prevent="submitTransfer"
-        />
-      </div>
+        <div v-if="hasDuplicatePair" class="transfer-dup-warning" data-testid="transfer-dup-warning">
+          {{ __("Aynı parti ve depo çifti birden fazla satırda seçilemez.") }}
+        </div>
+      </section>
 
-      <div class="pda-actions-row">
-        <button type="button" class="pda-btn-outline" :disabled="submitting" @click="resetBox">
-          {{ __("Vazgeç") }}
-        </button>
+      <section class="pda-module-card" data-testid="transfer-target-card">
+        <div class="pda-field-group">
+          <label class="pda-field-label" for="transfer-target-input">
+            {{ __("Adım 2: Hedef Raf Barkodu") }}
+          </label>
+          <input
+            id="transfer-target-input"
+            ref="targetInputRef"
+            v-model="targetWarehouseBarcode"
+            type="text"
+            class="pda-control-input target-input"
+            data-testid="transfer-target-input"
+            :placeholder="__('Hedef Raf Barkodu Okutun (Örn: 170-W1F-02-04)...')"
+            :disabled="submitting"
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            @keydown.enter.prevent="submitTransfer"
+          />
+        </div>
+
         <button
           type="button"
           class="pda-btn-primary-lg btn-transfer-submit"
@@ -232,16 +307,25 @@ function resetBox() {
           :disabled="!canSubmit"
           @click="submitTransfer"
         >
-          🔄 {{ __("Transferi Tamamla") }}
+          🔄
+          {{
+            scannedBoxes.length > 1
+              ? __("{0} Koliyi Transfer Et", [scannedBoxes.length])
+              : __("Transferi Tamamla")
+          }}
         </button>
-      </div>
-    </section>
+      </section>
+    </template>
 
-    <div v-else class="pda-empty-hint-card">
+    <div v-else class="pda-empty-hint-card" data-testid="transfer-empty-hint">
       <div class="pda-empty-icon">🔄</div>
-      <div class="pda-empty-title">{{ __("Adım 1: Koli Barkodu Okutun") }}</div>
+      <div class="pda-empty-title">{{ __("Adım 1: Kolileri Okutun") }}</div>
       <p class="pda-empty-desc">
-        {{ __("Tam kutu raf transferi için önce taşımak istediğiniz koliyi okutun.") }}
+        {{
+          __(
+            "Aynı rafa taşınacak bir veya birden fazla koliyi okutup ardından hedef raf barkodunu okutun.",
+          )
+        }}
       </p>
     </div>
   </div>
@@ -256,7 +340,17 @@ function resetBox() {
   color: var(--pda-success);
 }
 .banner-title { font-size: 0.9rem; font-weight: 800; }
-.banner-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; font-size: 0.82rem; font-weight: 700; }
+.banner-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  word-break: break-word;
+}
+.transfer-card-header { flex-wrap: wrap; }
+.transfer-header-title { min-width: 0; }
 .rule-badge {
   padding: 4px 10px;
   border-radius: 999px;
@@ -267,8 +361,67 @@ function resetBox() {
   white-space: nowrap;
 }
 [data-theme="dark"] .rule-badge { color: #fbbf24; }
-.meta-box-wide { grid-column: 1 / -1; }
-.meta-qty-readonly { font-size: 1.12rem; font-weight: 800; color: var(--pda-primary); }
 .target-input:focus { outline: none; border-color: var(--pda-primary); }
-.btn-transfer-submit { background: var(--pda-success); }
+.transfer-dup-warning {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--pda-danger);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.btn-transfer-submit {
+  width: 100%;
+  background: var(--pda-success);
+  min-width: 0;
+  white-space: normal;
+  word-break: break-word;
+}
+.transfer-list { display: flex; flex-direction: column; gap: 8px; }
+.transfer-box-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--pda-surface-alt);
+  border: 1px solid var(--border-color);
+}
+.transfer-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.transfer-row-top,
+.transfer-row-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.transfer-item-code { font-size: 0.92rem; word-break: break-word; }
+.transfer-item-name { font-size: 0.8rem; color: var(--text-muted); word-break: break-word; }
+.transfer-batch-chip {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--pda-primary);
+  word-break: break-word;
+}
+.transfer-wh-select {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-color);
+  color: var(--text-color);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.transfer-wh-label { font-size: 0.8rem; color: var(--text-muted); word-break: break-word; }
+.transfer-row-qty { font-size: 0.9rem; font-weight: 800; color: var(--pda-primary); white-space: nowrap; }
+.transfer-remove-btn { min-height: 38px; padding: 6px 10px; flex-shrink: 0; }
 </style>
