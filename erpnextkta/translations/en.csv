@@ -2329,3 +2329,23 @@ FIFO Override,FIFO Override
 {0} Raf,{0} Shelves
 Gizle,Hide
 +{0} koli daha,+{0} more boxes
+Bu koli zaten transfer listesine eklendi.,This box has already been added to the transfer list.
+{0}. koli sepete eklendi. Sıradaki koliyi veya hedef rafı okutun.,Box #{0} added to cart. Scan the next box or target shelf.
+{0} koli başarıyla transfer edildi. Yeni koliler okutabilirsiniz.,{0} boxes transferred successfully. You can scan new boxes.
+Transfer Sepeti,Transfer Cart
+{0} Koliyi Transfer Et,Transfer {0} Boxes
+Adım 1: Kolileri Okutun,Step 1: Scan Boxes
+Aynı rafa taşınacak bir veya birden fazla koliyi okutup ardından hedef raf barkodunu okutun.,"Scan one or more boxes to be moved to the same shelf, then scan the target shelf barcode."
+Tek veya birden fazla koliyi okutup tek hedef rafa taşı,Scan one or multiple boxes and move them to a single target shelf
+Geçersiz transfer koli listesi biçimi.,Invalid transfer box list format.
+Transfer için en az 1 koli seçilmelidir.,At least 1 box must be selected for transfer.
+Geçersiz transfer koli girdisi.,Invalid transfer box entry.
+"Her transfer kolisi için ürün, parti ve kaynak depo bilgisi zorunludur.","Item, batch, and source warehouse details are required for each transfer box."
+Aynı parti ve kaynak depo birden fazla kez transfer edilemez: {0} ({1}),The same batch and source warehouse cannot be transferred more than once: {0} ({1})
+Farklı şirketlere ait koliler aynı transferde birleştirilemez.,Boxes belonging to different companies cannot be combined in the same transfer.
+Hedef depo kaynak depo ile aynı olamaz: {0},Target warehouse cannot be the same as source warehouse: {0}
+PDA depolar arası transfer işleminde kolinin tamamı ({0}) transfer edilmelidir: {1},The entire box ({0}) must be transferred in a PDA warehouse transfer: {1}
+PDA Toplu Depo Transferi ({0} Koli -> {1}): {2},PDA Batch Warehouse Transfer ({0} Boxes -> {1}): {2}
+Aktif Koli Sayısı,Active Box Count
+Alt Koliler,Child Boxes
+Bu parti için aktif stok bakiyesi bulunmamaktadır: {0},No active stock balance found for this batch: {0}

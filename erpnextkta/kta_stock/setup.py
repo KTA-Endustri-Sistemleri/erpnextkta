@@ -10,7 +10,7 @@ PDA_STOCK_USER_DOCPERMS = {
     "Serial and Batch Bundle": ("read", "write", "create", "submit"),
     "Batch": ("read", "write", "create"),
     "Stock Ledger Entry": ("read",),
-    "Item": ("read",),
+    "Item": ("read", "select"),
     "Warehouse": ("read",),
     "KTA Stock Label": ("read", "write", "create"),
     "KTA Line Replenishment Order": ("read", "write"),
@@ -79,7 +79,7 @@ def _ensure_pda_stock_role() -> None:
 
 
 def _sync_pda_role_docperms(role: str, docperms: dict[str, tuple[str, ...]]) -> None:
-    rights_order = ("read", "write", "create", "submit")
+    rights_order = ("select", "read", "write", "create", "submit")
     for doctype, granted_rights in docperms.items():
         if not frappe.db.exists("DocType", doctype):
             continue

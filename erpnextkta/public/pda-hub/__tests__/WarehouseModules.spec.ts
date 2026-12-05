@@ -209,22 +209,51 @@ describe("Task 6 Warehouse Modules", () => {
   });
 
   describe("MaterialTransferView", () => {
-    it("focuses target rack after box scan, enforces full box qty, transfers, plays beep, and resets", async () => {
-      const box = makeBoxPayload();
+    it("supports multi-box flow across items/warehouses, keeps scanner focus, submits batch transfer, and resets", async () => {
+      const box1 = makeBoxPayload({
+        item_code: "ITEM-001",
+        item_name: "Test Kablo",
+        batch_no: "KTA26112101",
+        sut_barcode: "SUT-100",
+        total_qty: 500,
+        balances: [{ warehouse: "170-W1F-01-01 - KTA", qty: 500 }],
+      });
+      const box2 = makeBoxPayload({
+        item_code: "ITEM-002",
+        item_name: "Test Konnektör",
+        batch_no: "KTA26112205",
+        sut_barcode: "SUT-200",
+        total_qty: 250,
+        balances: [{ warehouse: "170-W1F-03-02 - KTA", qty: 250 }],
+      });
       const transferResp = {
         ok: true,
         stock_entry: "MAT-STE-2026-00025",
-        item_code: "ITEM-001",
-        batch_no: "KTA26112101",
-        qty: 500,
-        source_warehouse: "170-W1F-01-01 - KTA",
         target_warehouse: "170-W1F-02-04 - KTA",
+        transferred_count: 2,
+        total_qty: 750,
+        items: [
+          {
+            item_code: "ITEM-001",
+            batch_no: "KTA26112101",
+            source_warehouse: "170-W1F-01-01 - KTA",
+            target_warehouse: "170-W1F-02-04 - KTA",
+            qty: 500,
+          },
+          {
+            item_code: "ITEM-002",
+            batch_no: "KTA26112205",
+            source_warehouse: "170-W1F-03-02 - KTA",
+            target_warehouse: "170-W1F-02-04 - KTA",
+            qty: 250,
+          },
+        ],
         owner: "pda@example.com",
       };
 
       const callMock = vi.fn(async (opts: any) => {
         if (opts.method.endsWith("pda_scan_box")) {
-          return { message: box };
+          return { message: opts.args.barcode === "SUT-100" ? box1 : box2 };
         }
         if (opts.method.endsWith("pda_material_transfer")) {
           return { message: transferResp };
@@ -235,19 +264,42 @@ describe("Task 6 Warehouse Modules", () => {
 
       const wrapper = mount(MaterialTransferView, { attachTo: document.body });
       const scanInput = wrapper.find("#pda-barcode-input");
+
       await scanInput.setValue("SUT-100");
       await scanInput.trigger("keydown.enter");
       await flushPromises();
+      expect(document.activeElement).toBe(scanInput.element);
 
-      expect(wrapper.find('[data-testid="transfer-box-card"]').exists()).toBe(true);
+      await scanInput.setValue("SUT-200");
+      await scanInput.trigger("keydown.enter");
+      await flushPromises();
+      expect(document.activeElement).toBe(scanInput.element);
+
+      const boxCard = wrapper.find('[data-testid="transfer-box-card"]');
+      const targetCard = wrapper.find('[data-testid="transfer-target-card"]');
+      expect(boxCard.exists()).toBe(true);
+      expect(targetCard.exists()).toBe(true);
+      expect(boxCard.element).not.toBe(targetCard.element);
+      expect(
+        Boolean(
+          boxCard.element.compareDocumentPosition(targetCard.element) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      ).toBe(true);
+      expect(boxCard.find('[data-testid="transfer-box-row-0"]').exists()).toBe(true);
+      expect(targetCard.find('[data-testid="transfer-target-input"]').exists()).toBe(true);
+      expect(targetCard.find('[data-testid="transfer-submit-btn"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="transfer-clear-btn"]').exists()).toBe(false);
+
       expect(wrapper.find('[data-testid="one-box-one-batch-badge"]').text()).toContain(
         "1 Kutu = 1 Parti",
       );
-      expect(wrapper.text()).toContain("500");
+      expect(wrapper.find('[data-testid="transfer-box-row-0"]').text()).toContain("500");
+      expect(wrapper.find('[data-testid="transfer-box-row-0"]').text()).toContain("ITEM-001");
+      expect(wrapper.find('[data-testid="transfer-box-row-1"]').text()).toContain("250");
+      expect(wrapper.find('[data-testid="transfer-box-row-1"]').text()).toContain("ITEM-002");
 
       const targetInput = wrapper.find('[data-testid="transfer-target-input"]');
-      expect(document.activeElement).toBe(targetInput.element);
-
       await targetInput.setValue("170-W1F-02-04");
       await wrapper.find('[data-testid="transfer-submit-btn"]').trigger("click");
       await flushPromises();
@@ -256,20 +308,133 @@ describe("Task 6 Warehouse Modules", () => {
         expect.objectContaining({
           method: "erpnextkta.kta_stock.services.pda_service.pda_material_transfer",
           args: {
-            item_code: "ITEM-001",
-            batch_no: "KTA26112101",
-            source_warehouse: "170-W1F-01-01 - KTA",
+            boxes: [
+              {
+                item_code: "ITEM-001",
+                batch_no: "KTA26112101",
+                source_warehouse: "170-W1F-01-01 - KTA",
+                qty: 500,
+              },
+              {
+                item_code: "ITEM-002",
+                batch_no: "KTA26112205",
+                source_warehouse: "170-W1F-03-02 - KTA",
+                qty: 250,
+              },
+            ],
             target_warehouse_barcode: "170-W1F-02-04",
-            qty: 500,
           },
         }),
       );
       expect(playBeep).toHaveBeenCalledWith(true);
-      expect(wrapper.find('[data-testid="transfer-success-banner"]').exists()).toBe(true);
-      expect(wrapper.find('[data-testid="transfer-success-banner"]').text()).toContain(
-        "MAT-STE-2026-00025",
-      );
+      const banner = wrapper.find('[data-testid="transfer-success-banner"]');
+      expect(banner.exists()).toBe(true);
+      expect(banner.text()).toContain("MAT-STE-2026-00025");
+      expect(banner.text()).toContain("2 Koli");
       expect(wrapper.find('[data-testid="transfer-box-card"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="transfer-target-card"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it("rejects duplicate box scans, removes rows, and locks submit on duplicate batch/warehouse selection", async () => {
+      const singleWhBox = makeBoxPayload({
+        batch_no: "KTA26112101",
+        sut_barcode: "SUT-100",
+        balances: [{ warehouse: "WH-A - KTA", qty: 500 }],
+      });
+      const multiWhBox = makeBoxPayload({
+        item_code: "ITEM-002",
+        batch_no: "KTA26112199",
+        sut_barcode: "SUT-MULTI",
+        total_qty: 400,
+        balances: [
+          { warehouse: "WH-A - KTA", qty: 150 },
+          { warehouse: "WH-B - KTA", qty: 250 },
+        ],
+      });
+
+      window.frappe.call = vi.fn(async (opts: any) => ({
+        message: opts.args.barcode === "SUT-100" ? singleWhBox : multiWhBox,
+      }));
+
+      const wrapper = mount(MaterialTransferView, { attachTo: document.body });
+      const scanInput = wrapper.find("#pda-barcode-input");
+
+      // Scan single-warehouse box once
+      await scanInput.setValue("SUT-100");
+      await scanInput.trigger("keydown.enter");
+      await flushPromises();
+      expect(wrapper.find('[data-testid="transfer-box-row-0"]').exists()).toBe(true);
+
+      // Scan same box again -> rejected with error beep
+      await scanInput.setValue("SUT-100");
+      await scanInput.trigger("keydown.enter");
+      await flushPromises();
+      expect(playBeep).toHaveBeenLastCalledWith(false);
+      expect(wrapper.find('[data-testid="transfer-box-row-1"]').exists()).toBe(false);
+      expect(wrapper.text()).toContain("Bu koli zaten transfer listesine eklendi.");
+
+      // Set target rack value before removing last row -> resets target and closes both cards
+      await wrapper.find('[data-testid="transfer-target-input"]').setValue("170-W1F-99-99");
+      await wrapper.find('[data-testid="transfer-remove-btn-0"]').trigger("click");
+      expect(wrapper.find('[data-testid="transfer-box-card"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="transfer-target-card"]').exists()).toBe(false);
+
+      // Scan multi-warehouse box twice -> auto-selects WH-A then WH-B and target input starts empty
+      await scanInput.setValue("SUT-MULTI");
+      await scanInput.trigger("keydown.enter");
+      await flushPromises();
+      expect(
+        (wrapper.find('[data-testid="transfer-target-input"]').element as HTMLInputElement)
+          .value,
+      ).toBe("");
+      await scanInput.setValue("SUT-MULTI");
+      await scanInput.trigger("keydown.enter");
+      await flushPromises();
+
+      const select0 = wrapper.find('[data-testid="transfer-source-select-0"]');
+      const select1 = wrapper.find('[data-testid="transfer-source-select-1"]');
+      expect(select0.exists()).toBe(true);
+      expect(select1.exists()).toBe(true);
+
+      await wrapper.find('[data-testid="transfer-target-input"]').setValue("170-W1F-02-04");
+      const submitBtn = wrapper.find('[data-testid="transfer-submit-btn"]');
+      expect((submitBtn.element as HTMLButtonElement).disabled).toBe(false);
+
+      // Select same warehouse on row 1 as row 0 -> locks submit
+      await select1.setValue("WH-A - KTA");
+      expect(wrapper.find('[data-testid="transfer-dup-warning"]').exists()).toBe(true);
+      expect((submitBtn.element as HTMLButtonElement).disabled).toBe(true);
+
+      wrapper.unmount();
+    });
+
+    it("preserves scannedBoxes and plays error beep when pda_material_transfer fails", async () => {
+      const box = makeBoxPayload();
+      window.frappe.call = vi.fn(async (opts: any) => {
+        if (opts.method.endsWith("pda_scan_box")) {
+          return { message: box };
+        }
+        throw new Error("Hedef raf bulunamadı");
+      });
+
+      const wrapper = mount(MaterialTransferView, { attachTo: document.body });
+      const scanInput = wrapper.find("#pda-barcode-input");
+
+      await scanInput.setValue("SUT-100");
+      await scanInput.trigger("keydown.enter");
+      await flushPromises();
+
+      const targetInput = wrapper.find('[data-testid="transfer-target-input"]');
+      await targetInput.setValue("INVALID-RACK");
+      await wrapper.find('[data-testid="transfer-submit-btn"]').trigger("click");
+      await flushPromises();
+
+      expect(playBeep).toHaveBeenLastCalledWith(false);
+      expect(wrapper.find('[data-testid="transfer-box-card"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="transfer-box-row-0"]').exists()).toBe(true);
+      expect(wrapper.text()).toContain("Hedef raf bulunamadı");
+      expect(document.activeElement).toBe(targetInput.element);
       wrapper.unmount();
     });
   });
@@ -326,9 +491,17 @@ describe("Task 6 Warehouse Modules", () => {
       await scanInput.setValue("SUT-100");
       await scanInput.trigger("keydown.enter");
       await flushPromises();
-      expect(wrapper.find('[data-testid="lookup-batch-card"]').exists()).toBe(true);
-      expect(wrapper.text()).toContain("KTA26112101");
-      expect(wrapper.text()).toContain("LBL-0001");
+      const batchCard = wrapper.find('[data-testid="lookup-batch-card"]');
+      expect(batchCard.exists()).toBe(true);
+      expect(batchCard.text()).toContain("KTA26112101");
+      expect(batchCard.text()).toContain("Son Kullanma");
+      expect(batchCard.text()).toContain("2027-12-31");
+      expect(batchCard.text()).not.toContain("Etiket No");
+      expect(batchCard.text()).not.toContain("SUT Barkodu");
+      expect(batchCard.text()).not.toContain("Etiket Tipi");
+      expect(batchCard.text()).not.toContain("LBL-0001");
+      expect(batchCard.text()).not.toContain("SUT-100");
+      expect(batchCard.text()).not.toContain("Package");
 
       // 2. Warehouse lookup
       await scanInput.setValue("170-W1F-02-04");
@@ -345,6 +518,119 @@ describe("Task 6 Warehouse Modules", () => {
       expect(wrapper.find('[data-testid="lookup-item-card"]').exists()).toBe(true);
       expect(wrapper.text()).toContain("850");
       expect(wrapper.text()).toContain("KTA26112109");
+      wrapper.unmount();
+    });
+
+    it("renders base lot summary with warehouse box counts and clickable child boxes", async () => {
+      const baseLotResp = makeBoxPayload({
+        kind: "batch",
+        batch_no: "KTA2611",
+        base_lot: "KTA2611",
+        is_base_lot: true,
+        label_name: null,
+        label_type: null,
+        sut_barcode: null,
+        total_qty: 900,
+        balances: [
+          { warehouse: "170-W1F-01-01 - KTA", qty: 500, box_count: 2 },
+          { warehouse: "170-W1F-02-01 - KTA", qty: 400, box_count: 1 },
+        ],
+        child_boxes: [
+          {
+            batch_no: "KTA26112101",
+            warehouse: "170-W1F-01-01 - KTA",
+            qty: 300,
+          },
+          {
+            batch_no: "KTA26112102",
+            warehouse: "170-W1F-01-01 - KTA",
+            qty: 200,
+          },
+          {
+            batch_no: "KTA26112103",
+            warehouse: "170-W1F-02-01 - KTA",
+            qty: 400,
+          },
+        ],
+      });
+      const childBoxResp = makeBoxPayload({
+        kind: "batch",
+        batch_no: "KTA26112101",
+        is_base_lot: false,
+        total_qty: 300,
+        balances: [{ warehouse: "170-W1F-01-01 - KTA", qty: 300 }],
+      });
+
+      const callMock = vi
+        .fn()
+        .mockResolvedValueOnce({ message: baseLotResp })
+        .mockResolvedValueOnce({ message: childBoxResp });
+      window.frappe.call = callMock;
+
+      const wrapper = mount(StockLookupView);
+      const scanInput = wrapper.find("#pda-barcode-input");
+
+      await scanInput.setValue("KTA2611");
+      await scanInput.trigger("keydown.enter");
+      await flushPromises();
+
+      const card = wrapper.find('[data-testid="lookup-batch-card"]');
+      expect(card.exists()).toBe(true);
+      expect(card.text()).toContain("Ana Lot");
+      expect(card.text()).toContain("Aktif Koli Sayısı");
+      expect(card.text()).toContain("3");
+      expect(card.text()).toContain("2 Koli");
+      expect(card.text()).toContain("1 Koli");
+
+      const childBoxesSection = wrapper.find('[data-testid="lookup-child-boxes"]');
+      expect(childBoxesSection.exists()).toBe(true);
+      expect(childBoxesSection.text()).toContain("Alt Koliler");
+      expect(childBoxesSection.text()).toContain("KTA26112101");
+      expect(childBoxesSection.text()).toContain("KTA26112102");
+      expect(childBoxesSection.text()).toContain("KTA26112103");
+
+      const firstChildBtn = wrapper.find('[data-testid="lookup-child-box-0"]');
+      expect(firstChildBtn.exists()).toBe(true);
+      await firstChildBtn.trigger("click");
+      await flushPromises();
+
+      expect(callMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          method: "erpnextkta.kta_stock.services.pda_service.pda_stock_lookup",
+          args: { barcode: "KTA26112101" },
+        }),
+      );
+      const childBatchCard = wrapper.find('[data-testid="lookup-batch-card"]');
+      expect(childBatchCard.text()).toContain("Koli / Parti");
+      expect(childBatchCard.text()).toContain("Son Kullanma");
+      expect(childBatchCard.text()).not.toContain("Etiket No");
+      expect(childBatchCard.text()).not.toContain("SUT Barkodu");
+      expect(childBatchCard.text()).not.toContain("Etiket Tipi");
+      expect(wrapper.find('[data-testid="lookup-child-boxes"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it("hides meta grid on single box when expiry_date is empty", async () => {
+      const noExpiryResp = makeBoxPayload({
+        kind: "batch",
+        is_base_lot: false,
+        expiry_date: null,
+      });
+      window.frappe.call = vi.fn().mockResolvedValueOnce({ message: noExpiryResp });
+
+      const wrapper = mount(StockLookupView);
+      const scanInput = wrapper.find("#pda-barcode-input");
+      await scanInput.setValue("SUT-100");
+      await scanInput.trigger("keydown.enter");
+      await flushPromises();
+
+      const card = wrapper.find('[data-testid="lookup-batch-card"]');
+      expect(card.exists()).toBe(true);
+      expect(card.find(".pda-meta-grid").exists()).toBe(false);
+      expect(card.text()).not.toContain("Son Kullanma");
+      expect(card.text()).not.toContain("Etiket No");
+      expect(card.text()).not.toContain("SUT Barkodu");
+      expect(card.text()).not.toContain("Etiket Tipi");
       wrapper.unmount();
     });
   });

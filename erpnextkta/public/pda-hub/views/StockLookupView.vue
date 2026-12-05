@@ -87,8 +87,10 @@ async function onScanLookup(code: string) {
 
     <section v-if="batchResult" class="pda-module-card" data-testid="lookup-batch-card">
       <div class="card-head">
-        <div>
-          <span class="kind-pill kind-batch">{{ __("Koli / Parti") }}</span>
+        <div class="card-head-main">
+          <span class="kind-pill kind-batch">
+            {{ batchResult.is_base_lot ? __("Ana Lot") : __("Koli / Parti") }}
+          </span>
           <h3 class="pda-empty-title">{{ batchResult.batch_no }}</h3>
           <p class="pda-empty-desc">
             {{ batchResult.item_code }} · {{ batchResult.item_name || batchResult.item_code }}
@@ -100,22 +102,20 @@ async function onScanLookup(code: string) {
         </div>
       </div>
 
-      <div class="pda-meta-grid">
+      <div v-if="batchResult.is_base_lot" class="pda-meta-grid">
         <div class="pda-meta-box">
-          <span class="pda-meta-label">{{ __("Etiket No") }}</span>
-          <strong class="pda-meta-value">{{ batchResult.label_name || "-" }}</strong>
-        </div>
-        <div class="pda-meta-box">
-          <span class="pda-meta-label">{{ __("SUT Barkodu") }}</span>
-          <strong class="pda-meta-value">{{ batchResult.sut_barcode || "-" }}</strong>
+          <span class="pda-meta-label">{{ __("Aktif Koli Sayısı") }}</span>
+          <strong class="pda-meta-value">{{ batchResult.child_boxes?.length || 0 }}</strong>
         </div>
         <div class="pda-meta-box">
           <span class="pda-meta-label">{{ __("Son Kullanma") }}</span>
           <strong class="pda-meta-value">{{ batchResult.expiry_date || "-" }}</strong>
         </div>
+      </div>
+      <div v-else-if="batchResult.expiry_date" class="pda-meta-grid">
         <div class="pda-meta-box">
-          <span class="pda-meta-label">{{ __("Etiket Tipi") }}</span>
-          <strong class="pda-meta-value">{{ batchResult.label_type || "-" }}</strong>
+          <span class="pda-meta-label">{{ __("Son Kullanma") }}</span>
+          <strong class="pda-meta-value">{{ batchResult.expiry_date }}</strong>
         </div>
       </div>
 
@@ -126,8 +126,35 @@ async function onScanLookup(code: string) {
         </div>
         <div v-for="row in batchResult.balances" :key="row.warehouse" class="balance-row">
           <span class="row-primary">{{ row.warehouse }}</span>
-          <strong class="row-qty">{{ row.qty }} {{ batchResult.stock_uom || "" }}</strong>
+          <div class="row-right">
+            <strong class="row-qty">{{ row.qty }} {{ batchResult.stock_uom || "" }}</strong>
+            <span v-if="row.box_count" class="row-sub">
+              {{ __("{0} Koli", [row.box_count]) }}
+            </span>
+          </div>
         </div>
+      </div>
+
+      <div
+        v-if="batchResult.is_base_lot && (batchResult.child_boxes?.length || 0) > 0"
+        class="rows-section"
+        data-testid="lookup-child-boxes"
+      >
+        <div class="pda-meta-label">{{ __("Alt Koliler") }}</div>
+        <button
+          v-for="(child, idx) in batchResult.child_boxes"
+          :key="`${child.batch_no}-${child.warehouse}-${idx}`"
+          type="button"
+          class="balance-row clickable-row"
+          :data-testid="`lookup-child-box-${idx}`"
+          @click="onScanLookup(child.batch_no)"
+        >
+          <div class="row-stack">
+            <span class="row-primary">{{ child.batch_no }}</span>
+            <span class="row-sub">{{ child.warehouse }}</span>
+          </div>
+          <strong class="row-qty">{{ child.qty }} {{ batchResult.stock_uom || "" }}</strong>
+        </button>
       </div>
     </section>
 
@@ -216,7 +243,8 @@ async function onScanLookup(code: string) {
 </template>
 
 <style scoped>
-.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.card-head-main { min-width: 0; flex: 1 1 180px; }
 .kind-pill {
   display: inline-block;
   padding: 3px 9px;
@@ -229,7 +257,7 @@ async function onScanLookup(code: string) {
 .kind-warehouse { background: rgba(22, 163, 74, 0.14); color: var(--pda-success); }
 .kind-item { background: rgba(99, 102, 241, 0.16); color: #4f46e5; }
 [data-theme="dark"] .kind-item { color: #a5b4fc; }
-.total-box { text-align: right; display: flex; flex-direction: column; }
+.total-box { text-align: right; display: flex; flex-direction: column; flex-shrink: 0; }
 .total-qty { font-size: 1.1rem; font-weight: 800; color: var(--pda-primary); }
 .rows-section { display: flex; flex-direction: column; gap: 6px; }
 .balance-row {
@@ -241,11 +269,38 @@ async function onScanLookup(code: string) {
   border-radius: 10px;
   background: var(--pda-surface-alt);
   border: 1px solid var(--border-color);
+  min-width: 0;
+}
+.clickable-row {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  color: var(--text-color);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.clickable-row:hover,
+.clickable-row:focus-visible {
+  border-color: var(--pda-primary);
+  background: rgba(37, 99, 235, 0.06);
+  outline: none;
+}
+.clickable-row:active {
+  transform: scale(0.99);
+  border-color: var(--pda-primary);
+  background: rgba(37, 99, 235, 0.12);
+}
+[data-theme="dark"] .clickable-row:hover,
+[data-theme="dark"] .clickable-row:focus-visible {
+  background: rgba(59, 130, 246, 0.14);
+}
+[data-theme="dark"] .clickable-row:active {
+  background: rgba(59, 130, 246, 0.22);
 }
 .row-stack, .row-right { display: flex; flex-direction: column; min-width: 0; }
-.row-right { text-align: right; white-space: nowrap; }
+.row-right { text-align: right; white-space: nowrap; flex-shrink: 0; }
 .row-primary { font-size: 0.88rem; font-weight: 700; word-break: break-word; }
-.row-sub { font-size: 0.74rem; color: var(--text-muted); }
-.row-qty { font-size: 0.94rem; font-weight: 800; }
+.row-sub { font-size: 0.74rem; color: var(--text-muted); word-break: break-word; }
+.row-qty { font-size: 0.94rem; font-weight: 800; white-space: nowrap; flex-shrink: 0; }
 .empty-rows { font-size: 0.84rem; color: var(--text-muted); padding: 8px 0; }
 </style>

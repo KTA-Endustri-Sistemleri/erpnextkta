@@ -2318,3 +2318,23 @@ FIFO Override,FIFO-Abweichung
 {0} Raf,{0} Regale
 Gizle,Ausblenden
 +{0} koli daha,+{0} weitere Kartons
+Bu koli zaten transfer listesine eklendi.,Dieses Gebinde wurde bereits zur Umbuchungsliste hinzugefügt.
+{0}. koli sepete eklendi. Sıradaki koliyi veya hedef rafı okutun.,{0}. Gebinde zum Warenkorb hinzugefügt. Scannen Sie das nächste Gebinde oder das Zielregal.
+{0} koli başarıyla transfer edildi. Yeni koliler okutabilirsiniz.,{0} Gebinde erfolgreich umgebucht. Sie können neue Gebinde scannen.
+Transfer Sepeti,Umbuchungskorb
+{0} Koliyi Transfer Et,{0} Gebinde Umbuchen
+Adım 1: Kolileri Okutun,Schritt 1: Gebinde Scannen
+Aynı rafa taşınacak bir veya birden fazla koliyi okutup ardından hedef raf barkodunu okutun.,"Scannen Sie ein oder mehrere Gebinde, die in dasselbe Regal bewegt werden sollen, und scannen Sie anschließend den Zielregal-Barcode."
+Tek veya birden fazla koliyi okutup tek hedef rafa taşı,Ein oder mehrere Gebinde scannen und in ein einzelnes Zielregal umlagern
+Geçersiz transfer koli listesi biçimi.,Ungültiges Format der Umbuchungs-Gebindeliste.
+Transfer için en az 1 koli seçilmelidir.,Für die Umbuchung muss mindestens 1 Gebinde ausgewählt werden.
+Geçersiz transfer koli girdisi.,Ungültiger Umbuchungs-Gebindeeintrag.
+"Her transfer kolisi için ürün, parti ve kaynak depo bilgisi zorunludur.","Für jedes zu buchende Gebinde sind Artikel-, Chargen- und Ausgangslagerdaten erforderlich."
+Aynı parti ve kaynak depo birden fazla kez transfer edilemez: {0} ({1}),Dieselbe Charge und dasselbe Ausgangslager können nicht mehrfach umgebucht werden: {0} ({1})
+Farklı şirketlere ait koliler aynı transferde birleştirilemez.,Gebinde verschiedener Unternehmen können nicht in derselben Umbuchung zusammengefasst werden.
+Hedef depo kaynak depo ile aynı olamaz: {0},Ziellager darf nicht mit dem Ausgangslager identisch sein: {0}
+PDA depolar arası transfer işleminde kolinin tamamı ({0}) transfer edilmelidir: {1},Bei einer PDA-Lagerumbuchung muss das gesamte Gebinde ({0}) umgebucht werden: {1}
+PDA Toplu Depo Transferi ({0} Koli -> {1}): {2},PDA-Sammellagerumbuchung ({0} Gebinde -> {1}): {2}
+Aktif Koli Sayısı,Aktive Gebindeanzahl
+Alt Koliler,Untergeordnete Gebinde
+Bu parti için aktif stok bakiyesi bulunmamaktadır: {0},Für diese Charge ist kein aktiver Bestand vorhanden: {0}

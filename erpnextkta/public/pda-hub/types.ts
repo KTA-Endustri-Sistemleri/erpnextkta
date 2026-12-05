@@ -63,6 +63,13 @@ export interface HandoverLogoutResponse {
 export interface BoxWarehouseBalance {
   warehouse: string;
   qty: number;
+  box_count?: number;
+}
+
+export interface BaseLotChildBox {
+  batch_no: string;
+  warehouse: string;
+  qty: number;
 }
 
 export interface BoxScanResult {
@@ -71,6 +78,7 @@ export interface BoxScanResult {
   stock_uom: string | null;
   batch_no: string;
   base_lot?: string | null;
+  is_base_lot?: boolean;
   is_standard_batch: boolean;
   label_name: string | null;
   label_type: string | null;
@@ -78,6 +86,7 @@ export interface BoxScanResult {
   expiry_date: string | null;
   total_qty: number;
   balances: BoxWarehouseBalance[];
+  child_boxes?: BaseLotChildBox[];
   kind?: string;
 }
 
@@ -122,15 +131,33 @@ export interface PackageSplitResponse {
   queued_reprint_count?: number;
 }
 
+export interface MaterialTransferBoxInput {
+  item_code: string;
+  batch_no: string;
+  source_warehouse: string;
+  qty: number;
+}
+
+export interface MaterialTransferItemResult {
+  item_code: string;
+  batch_no: string;
+  source_warehouse: string;
+  target_warehouse: string;
+  qty: number;
+}
+
 export interface MaterialTransferResponse {
   ok: boolean;
   stock_entry: string;
-  item_code: string;
-  batch_no: string;
-  qty: number;
-  source_warehouse: string;
   target_warehouse: string;
+  transferred_count: number;
+  total_qty: number;
+  items: MaterialTransferItemResult[];
   owner: string;
+  item_code?: string;
+  batch_no?: string;
+  qty?: number;
+  source_warehouse?: string;
 }
 
 export interface StockLookupWarehouseResult {
