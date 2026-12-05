@@ -1,0 +1,1610 @@
+{% extends "erpnextkta/www/docs/kta_docs_base.html" %}
+{% set active_page = "pda-kilavuzu" %}
+
+{% block doc_content %}
+<style>
+  /* ─── KTA PDA Illustrated Guide Styles ─── */
+  .pda-guide-root {
+    --pda-navy: #0f172a;
+    --pda-blue: #2563eb;
+    --pda-blue-soft: #eff6ff;
+    --pda-red-badge: #dc2626;
+    --pda-slate: #475569;
+    --pda-border: #e2e8f0;
+  }
+
+  /* ─── Sticky Top Action Toolbar ─── */
+  .pda-toolbar {
+    position: sticky;
+    top: 12px;
+    z-index: 60;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  }
+  .pda-toolbar-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--pda-navy);
+  }
+  .pda-toolbar-tag {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #dbeafe;
+    color: #1d4ed8;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .pda-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .pda-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none !important;
+    transition: all 0.18s ease;
+    line-height: 1.2;
+  }
+  .pda-btn-primary {
+    background: #1d4ed8;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.28);
+  }
+  .pda-btn-primary:hover {
+    background: #1e40af;
+    transform: translateY(-1px);
+  }
+  .pda-btn-success {
+    background: #0f766e;
+    color: #ffffff !important;
+  }
+  .pda-btn-success:hover {
+    background: #115e59;
+    transform: translateY(-1px);
+  }
+  .pda-btn-outline {
+    background: #f8fafc;
+    color: #1e293b !important;
+    border-color: #cbd5e1;
+  }
+  .pda-btn-outline:hover {
+    background: #e2e8f0;
+  }
+
+  /* ─── Quick Jump Bar ─── */
+  .pda-jumpbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 28px;
+    padding: 12px 14px;
+    background: #ffffff;
+    border: 1px solid var(--pda-border);
+    border-radius: 12px;
+  }
+  .pda-jump-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155 !important;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    text-decoration: none !important;
+    transition: all 0.15s ease;
+  }
+  .pda-jump-pill:hover {
+    background: #dbeafe;
+    border-color: #93c5fd;
+    color: #1d4ed8 !important;
+  }
+
+  /* ─── Slide / Section Cards ─── */
+  .pda-slide {
+    background: #ffffff;
+    border: 1px solid var(--pda-border);
+    border-radius: 18px;
+    padding: 28px 30px;
+    margin-bottom: 28px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    scroll-margin-top: 90px;
+  }
+  .pda-slide-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 2px solid #f1f5f9;
+  }
+  .pda-slide-kicker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #1d4ed8;
+    background: #dbeafe;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 6px;
+  }
+  .pda-slide-header h2 {
+    margin: 0;
+    padding: 0;
+    border: none;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--pda-navy);
+    line-height: 1.25;
+  }
+  .pda-slide-lead {
+    margin: 6px 0 0;
+    font-size: 14.5px;
+    color: var(--pda-slate);
+    line-height: 1.55;
+  }
+
+  /* ─── Hero / Golden Rules / Overview ─── */
+  .pda-hero-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-top: 20px;
+  }
+  .pda-hero-stat {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .pda-hero-stat-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: rgba(255, 255, 255, 0.78);
+    display: block;
+    margin-bottom: 4px;
+  }
+  .pda-hero-stat-val {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .pda-golden-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    margin-top: 20px;
+  }
+  .pda-golden-card {
+    background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+    border: 1px solid #fcd34d;
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .pda-golden-card h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 800;
+    color: #92400e;
+  }
+  .pda-golden-card p {
+    margin: 0;
+    font-size: 13.5px;
+    color: #78350f;
+    line-height: 1.5;
+  }
+
+  /* ─── Two-Column Screen + Steps Grid ─── */
+  .pda-module-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.9fr);
+    gap: 28px;
+    align-items: start;
+  }
+  .pda-module-grid.dual-screens {
+    grid-template-columns: minmax(0, 1.15fr) minmax(300px, 1.15fr);
+  }
+  .pda-screens-stack {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .pda-screens-stack.triple {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* ─── Phone Frame Container ─── */
+  .pda-phone-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .pda-phone-frame {
+    position: relative;
+    width: 100%;
+    max-width: 270px;
+    background: #0f172a;
+    padding: 10px;
+    border-radius: 24px;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    cursor: zoom-in;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .pda-phone-frame:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 18px 36px rgba(37, 99, 235, 0.24), inset 0 0 0 2px #60a5fa;
+  }
+  .pda-phone-frame img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: auto;
+    object-fit: contain;
+    border-radius: 16px;
+    background: #ffffff;
+  }
+  .pda-zoom-hint {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    background: rgba(15, 23, 42, 0.82);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 8px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+  .pda-screen-caption {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #334155;
+    text-align: center;
+  }
+
+  /* ─── Numbered Step Badges (1-4) ─── */
+  .pda-steps-group {
+    margin-bottom: 18px;
+  }
+  .pda-steps-group:last-child {
+    margin-bottom: 0;
+  }
+  .pda-steps-subtitle {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--pda-navy);
+    margin: 0 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pda-step-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .pda-step-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+  }
+  .pda-badge-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    border-radius: 50%;
+    background: var(--pda-red-badge);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 800;
+    box-shadow: 0 2px 6px rgba(220, 38, 38, 0.28);
+    margin-top: 1px;
+  }
+  .pda-step-text {
+    font-size: 14px;
+    color: #334155;
+    line-height: 1.55;
+  }
+  .pda-step-text strong {
+    color: #0f172a;
+  }
+
+  /* ─── Lookup Tabs / Sub-cards ─── */
+  .pda-lookup-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin-top: 8px;
+  }
+  .pda-lookup-col {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .pda-lookup-col h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+    color: #0f172a;
+    text-align: center;
+  }
+
+  /* ─── Quick Reference Cards ─── */
+  .pda-ref-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    margin-top: 12px;
+  }
+  .pda-ref-card {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .pda-ref-card h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    font-weight: 800;
+    color: #1e3a8a;
+  }
+  .pda-ref-steps {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    color: #334155;
+    line-height: 1.55;
+  }
+  .pda-ref-steps li {
+    margin-bottom: 6px;
+  }
+
+  /* ─── Lightbox Modal ─── */
+  .pda-lightbox {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(15, 23, 42, 0.88);
+    backdrop-filter: blur(4px);
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .pda-lightbox.open {
+    display: flex;
+  }
+  .pda-lightbox-dialog {
+    position: relative;
+    max-width: 92vw;
+    max-height: 92vh;
+    background: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 20px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+  .pda-lightbox-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(15, 23, 42, 0.9);
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .pda-lightbox-close:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+  }
+  .pda-lightbox-img {
+    max-width: 100%;
+    max-height: calc(92vh - 90px);
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 14px;
+    background: #ffffff;
+  }
+  .pda-lightbox-caption {
+    color: #e2e8f0;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  /* ─── Presentation Control Bar (Hidden in normal view) ─── */
+  .pda-present-bar {
+    display: none;
+  }
+
+  /* ─── Classroom Presentation Mode (.pda-present-mode) ─── */
+  body.pda-present-mode header,
+  body.pda-present-mode footer,
+  body.pda-present-mode .navbar,
+  body.pda-present-mode .web-footer,
+  body.pda-present-mode .kta-docs-sidebar,
+  body.pda-present-mode .kta-docs-mobile-toggle,
+  body.pda-present-mode .kta-docs-overlay,
+  body.pda-present-mode .pda-jumpbar {
+    display: none !important;
+  }
+
+  body.pda-present-mode {
+    background: #020617 !important;
+    overflow: hidden;
+  }
+
+  body.pda-present-mode .kta-docs-layout {
+    background: #020617;
+    min-height: 100vh;
+  }
+
+  body.pda-present-mode .kta-docs-main {
+    max-width: 100% !important;
+    width: 100% !important;
+    padding: 16px 28px 86px !important;
+    margin: 0 auto !important;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  body.pda-present-mode .pda-toolbar {
+    display: none !important;
+  }
+
+  body.pda-present-mode .pda-guide-root {
+    width: 100%;
+    max-width: 1520px;
+    aspect-ratio: 16 / 9;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  body.pda-present-mode .pda-slide {
+    display: none !important;
+    margin: 0;
+    max-height: calc(100vh - 110px);
+    overflow-y: auto;
+    border: 2px solid #334155;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    padding: 28px 34px;
+  }
+
+  body.pda-present-mode .pda-slide.is-active-slide {
+    display: block !important;
+  }
+
+  body.pda-present-mode .pda-slide-header h2 {
+    font-size: 26px;
+  }
+
+  body.pda-present-mode .pda-step-text {
+    font-size: 15.5px;
+  }
+
+  body.pda-present-mode .pda-phone-frame {
+    max-width: 245px;
+  }
+
+  body.pda-present-mode .pda-present-bar {
+    display: flex;
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 9500;
+    align-items: center;
+    gap: 12px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 999px;
+    padding: 8px 16px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+
+  .pda-present-nav-btn {
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #475569;
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .pda-present-nav-btn:hover:not(:disabled) {
+    background: #2563eb;
+    border-color: #60a5fa;
+  }
+  .pda-present-nav-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .pda-present-exit-btn {
+    background: #b91c1c;
+    color: #ffffff;
+    border: 1px solid #ef4444;
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .pda-present-exit-btn:hover {
+    background: #991b1b;
+  }
+  .pda-present-counter {
+    color: #f8fafc;
+    font-size: 13.5px;
+    font-weight: 800;
+    min-width: 66px;
+    text-align: center;
+  }
+
+  /* ─── Responsive Adjustments ─── */
+  @media (max-width: 1050px) {
+    .pda-module-grid,
+    .pda-module-grid.dual-screens,
+    .pda-lookup-grid {
+      grid-template-columns: 1fr;
+    }
+    .pda-phone-frame {
+      max-width: 260px;
+    }
+  }
+
+  @media (max-width: 680px) {
+    .pda-slide {
+      padding: 20px 18px;
+    }
+    .pda-toolbar {
+      position: static;
+    }
+    .pda-screens-stack.triple {
+      grid-template-columns: 1fr;
+    }
+    body.pda-present-mode .kta-docs-main {
+      padding: 10px 10px 76px !important;
+    }
+    body.pda-present-mode .pda-guide-root {
+      aspect-ratio: auto;
+    }
+    body.pda-present-mode .pda-present-bar {
+      width: calc(100% - 20px);
+      justify-content: space-between;
+      padding: 6px 10px;
+      gap: 6px;
+    }
+    .pda-present-nav-btn,
+    .pda-present-exit-btn {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+  }
+
+  /* ─── Print Styles ─── */
+  @media print {
+    header,
+    footer,
+    .navbar,
+    .web-footer,
+    .kta-docs-sidebar,
+    .kta-docs-mobile-toggle,
+    .kta-docs-overlay,
+    .pda-toolbar,
+    .pda-jumpbar,
+    .pda-present-bar,
+    .pda-lightbox,
+    .pda-zoom-hint {
+      display: none !important;
+    }
+    body,
+    .kta-docs-layout,
+    .kta-docs-main {
+      background: #ffffff !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      max-width: 100% !important;
+    }
+    .pda-slide {
+      display: block !important;
+      border: 1px solid #cbd5e1;
+      box-shadow: none !important;
+      margin-bottom: 16px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .pda-slide:not(:first-child) {
+      page-break-before: always;
+      break-before: page;
+    }
+    .pda-phone-frame {
+      max-width: 210px;
+      box-shadow: none !important;
+      border: 1px solid #334155;
+    }
+  }
+</style>
+
+<div class="pda-guide-root" id="pda-guide-root">
+  <!-- Sticky Top Action Toolbar -->
+  <div class="pda-toolbar" role="region" aria-label="Kılavuz Araç Çubuğu">
+    <div class="pda-toolbar-title">
+      <span>📱 KTA PDA Resimli Eğitim Portalı</span>
+      <span class="pda-toolbar-tag">Sürüm 1.0 · 11 Slayt</span>
+    </div>
+    <div class="pda-toolbar-actions">
+      <button type="button" class="pda-btn pda-btn-primary" id="pda-present-toggle" aria-pressed="false">
+        📽️ Projeksiyon (Sunum) Modu
+      </button>
+      <a
+        href="/assets/erpnextkta/docs/pda/KTA-PDA-Kullanim-ve-Egitim-Kilavuzu.pdf"
+        download="KTA-PDA-Kullanim-ve-Egitim-Kilavuzu.pdf"
+        class="pda-btn pda-btn-success"
+      >
+        📥 A4 PDF İndir
+      </a>
+      <button type="button" class="pda-btn pda-btn-outline" onclick="window.print()">
+        🖨️ Yazdır
+      </button>
+    </div>
+  </div>
+
+  <!-- Quick Section Jump Bar -->
+  <nav class="pda-jumpbar" aria-label="Bölüm Atlama Çubuğu">
+    <a href="#bolum-1" class="pda-jump-pill">1. PIN &amp; Devir</a>
+    <a href="#bolum-2" class="pda-jump-pill">2. Ana Ekran &amp; Menü</a>
+    <a href="#bolum-3" class="pda-jump-pill">3. Hat İkmal</a>
+    <a href="#bolum-4" class="pda-jump-pill">4. Koli Bölme</a>
+    <a href="#bolum-5" class="pda-jump-pill">5. Koli Birleştirme</a>
+    <a href="#bolum-6" class="pda-jump-pill">6. Raf Transferi</a>
+    <a href="#bolum-7" class="pda-jump-pill">7. Stok Sorgula</a>
+    <a href="#bolum-8" class="pda-jump-pill">8. Ayarlar</a>
+    <a href="#hata-cozum" class="pda-jump-pill">⚠️ Hata Çözüm Tablosu</a>
+    <a href="#hizli-referans" class="pda-jump-pill">⚡ Hızlı Referans</a>
+  </nav>
+
+  <!-- SLAYT 1: Kapak / Özet -->
+  <section class="pda-slide is-active-slide" data-slide="1" id="kapak">
+    <div class="kta-doc-hero" style="margin-bottom: 20px;">
+      <span class="kta-doc-hero-icon">📱</span>
+      <h1>KTA PDA Resimli Kullanım ve Eğitim Kılavuzu</h1>
+      <p>
+        Depo ve lojistik operatörleri için sınıf içi projeksiyon eğitimi ve saha başvuru rehberi.
+        Ekran görsellerindeki numaralı kırmızı rozetler (1–4), ilgili işlem adımlarıyla birebir eşleşir.
+      </p>
+      <div class="pda-hero-meta">
+        <div class="pda-hero-stat">
+          <span class="pda-hero-stat-label">Hedef Kitle</span>
+          <span class="pda-hero-stat-val">Depo &amp; Lojistik Operatörleri, Vardiya Sorumluları</span>
+        </div>
+        <div class="pda-hero-stat">
+          <span class="pda-hero-stat-label">Eğitim Hedefleri</span>
+          <span class="pda-hero-stat-val">PIN Güvenliği, İkmal, Bölme, Birleştirme, Transfer &amp; Sorgu</span>
+        </div>
+        <div class="pda-hero-stat">
+          <span class="pda-hero-stat-label">Görsel Büyütme İpucu</span>
+          <span class="pda-hero-stat-val">Yakın inceleme için herhangi bir terminal ekranına tıklayın</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="kta-doc-info" style="margin-top: 0;">
+      <strong>Anonim Demo Veri Notu:</strong> Eğitim ekranlarında yer alan personel adı (<code>Ahmet Yılmaz</code>), malzeme kodları (<code>10025510</code>, <code>40.07.601</code>), raf barkodları (<code>W1A-02-01</code>, <code>170-W1F-12-01</code>), parti numaraları (<code>900A91C0001</code>, <code>26112400001</code>) ve yazıcı adları (<code>ZEBRA-DEPO-01</code>) tamamen eğitim amaçlı anonimleştirilmiş demo verileridir.
+    </div>
+
+    <h3 style="margin: 20px 0 8px; font-size: 16px; font-weight: 800; color: #0f172a;">
+      Saha Operasyonlarında Değişmez 3 Altın Kural
+    </h3>
+    <div class="pda-golden-grid">
+      <div class="pda-golden-card">
+        <h3>1. 1 Kutu = 1 Parti</h3>
+        <p>Her fiziksel koli benzersiz bir 7+4 parti barkodu taşır. İkmal ve transferde koli üzerindeki parti etiketini okutun; farklı partileri aynı kutuda karıştırmayın.</p>
+      </div>
+      <div class="pda-golden-card">
+        <h3>2. Elle Yazma Yok — Okuyucu ile Okut</h3>
+        <p>Barkod alanları donanımsal tarayıcı hızını bekler. Klavyeden tek tek yazılan veya yapıştırılan kodlar güvenlik uyarısı ile engellenir.</p>
+      </div>
+      <div class="pda-golden-card">
+        <h3>3. Vardiya Sonunda Devret</h3>
+        <p>Terminal başka bir operatöre geçerken mutlaka sağ üstteki <strong>Devret ↩</strong> butonuna dokunarak aktif oturumu kilitleyin.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 2: Bölüm 1 -->
+  <section class="pda-slide" data-slide="2" id="bolum-1">
+    <div class="pda-slide-header">
+      <div>
+        <span class="pda-slide-kicker">Bölüm 1</span>
+        <h2>Giriş, Vardiya Devri ve PIN Kilidi</h2>
+        <p class="pda-slide-lead">Her stok hareketinin doğru personel adına denetim iziyle kaydedilmesi için paylaşımlı terminalde kişisel 4 haneli PIN ile oturum açılır.</p>
+      </div>
+    </div>
+
+    <div class="pda-module-grid">
+      <div>
+        <div class="pda-steps-group">
+          <h3 class="pda-steps-subtitle">Terminal Kilidini Açma Adımları</h3>
+          <ul class="pda-step-list">
+            <li class="pda-step-item">
+              <span class="pda-badge-num">1</span>
+              <div class="pda-step-text">
+                <strong>Personel Seçimi &amp; Değiştir:</strong> Kart üzerinde aktif operatörün adı ve departmanı görünür (ör. <code>Ahmet Yılmaz · Depo &amp; Lojistik</code>). Terminalde başka bir arkadaşınızın adı seçiliyse <strong>← Personel Değiştir</strong> butonuna basıp listeden kendi kartınızı seçin.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">2</span>
+              <div class="pda-step-text">
+                <strong>4 Haneli PIN Göstergesi:</strong> Rakamlara dokundukça 4 daire sırayla maviye döner. İlk girişte vardiya sorumlusundan alınan başlangıç PIN'i kullanılır; ardından Ayarlar'dan kişisel PIN tanımlanabilir.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">3</span>
+              <div class="pda-step-text">
+                <strong>Sayısal Tuş Takımı:</strong> 4. rakam girildiğinde terminal otomatik doğrulama yapar. Tek rakam silmek için sağ alttaki geri silme tuşunu, tümünü temizlemek için <strong>Temizle</strong> butonunu kullanın.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="kta-doc-info warning">
+          <strong>Güvenlik Kuralları &amp; Vardiya Devri:</strong>
+          Üst çubuktaki <code>05:00</code> sayacı her dokunuşta yenilenir; <strong>5 dakika</strong> hareketsizlikte ekran otomatik kilitlenir. Art arda <strong>5 hatalı PIN</strong> denemesinde hesap güvenlik amacıyla <strong>5 dakika (300 sn)</strong> beklemeye alınır. Vardiya veya mola devrinde sağ üstteki <strong>Devret ↩</strong> butonuna basarak oturumu hemen sonlandırın.
+        </div>
+      </div>
+
+      <div class="pda-screens-stack">
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 1.1 · PDA Terminal Kilidi">
+            <img src="/assets/erpnextkta/docs/pda/01-pin-lock.png" alt="PDA Terminal Kilidi Ekranı" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="pda-screen-caption">Ekran 1.1 · PDA Terminal Kilidi</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 3: Bölüm 2 -->
+  <section class="pda-slide" data-slide="3" id="bolum-2">
+    <div class="pda-slide-header">
+      <div>
+        <span class="pda-slide-kicker">Bölüm 2</span>
+        <h2>Ana Ekran ve Menü Navigasyonu</h2>
+        <p class="pda-slide-lead">PIN doğrulandıktan sonra açılan Stock ana başlatıcısı ve yan çekmece menüsü üzerinden tüm saha modüllerine tek dokunuşla erişilir.</p>
+      </div>
+    </div>
+
+    <div class="pda-module-grid dual-screens">
+      <div>
+        <div class="pda-steps-group">
+          <h3 class="pda-steps-subtitle">Ana Başlatıcı Elemanları (Ekran 2.1)</h3>
+          <ul class="pda-step-list">
+            <li class="pda-step-item">
+              <span class="pda-badge-num">1</span>
+              <div class="pda-step-text">
+                <strong>☰ Menü Butonu:</strong> Hangi ekranda olursanız olun sol üstten yan menü çekmecesini açar; ana ekrana dönmeden hızlı geçiş sağlar.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">2</span>
+              <div class="pda-step-text">
+                <strong>Devret ↩ &amp; Oturum Sayacı:</strong> Sağ üstteki <code>05:00</code> kalan hareketsizlik süresini gösterir. <strong>Devret ↩</strong> oturumu kapatıp PIN ekranına döner.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">3</span>
+              <div class="pda-step-text">
+                <strong>Açık İkmal Sayacı:</strong> <em>Hat İkmal Toplama</em> kartındaki mavi rozet (ör. <code>2 Açık Emir</code>) sahada bekleyen açık ikmal emri sayısını canlı gösterir.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">4</span>
+              <div class="pda-step-text">
+                <strong>Modül Kartları:</strong> Yetkili 5 depo modülü (Hat İkmal, Koli Bölme, Koli Birleştirme, Depo Raf Transferi, Stok Sorgula) renk kodlu kartlar halinde sunulur.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="pda-steps-group">
+          <h3 class="pda-steps-subtitle">Yan Menü Çekmecesi (Ekran 2.2)</h3>
+          <ul class="pda-step-list">
+            <li class="pda-step-item">
+              <span class="pda-badge-num">1</span>
+              <div class="pda-step-text">
+                <strong>Stok Modülleri Geçişi:</strong> <code>STOCK</code> başlığı altından 5 modülden birine doğrudan atlayın; açık ikmal emri rozeti burada da izlenir.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">2</span>
+              <div class="pda-step-text">
+                <strong>Ayarlar Girişi:</strong> En alttaki sabit <code>AYARLAR</code> bölümünden <strong>Kullanıcı &amp; Cihaz Ayarları</strong> sayfasına erişin. Alt ekranlardan çıkışta üst alt çubuktaki <strong>← Geri</strong> butonunu kullanın.
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pda-screens-stack">
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 2.1 · Ana Ekran (Stock Başlatıcısı)">
+            <img src="/assets/erpnextkta/docs/pda/02-home-launcher.png" alt="PDA Ana Ekran Modül Kartları" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="pda-screen-caption">Ekran 2.1 · Ana Ekran (Stock)</span>
+        </div>
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 2.2 · Yan Menü Çekmecesi">
+            <img src="/assets/erpnextkta/docs/pda/03-menu-drawer.png" alt="PDA Yan Menü Çekmecesi" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="pda-screen-caption">Ekran 2.2 · Yan Menü Çekmecesi</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 4: Bölüm 3 -->
+  <section class="pda-slide" data-slide="4" id="bolum-3">
+    <div class="pda-slide-header">
+      <div>
+        <span class="pda-slide-kicker">Bölüm 3</span>
+        <h2>Hat İkmal Toplama</h2>
+        <p class="pda-slide-lead">Açık hat ikmal siparişleri doğal raf yürüyüş sırasıyla toplanır; FIFO sapmaları tek tıkla denetlenerek ilgili üretim hattına aktarılır.</p>
+      </div>
+    </div>
+
+    <div class="pda-module-grid dual-screens">
+      <div>
+        <div class="pda-steps-group">
+          <h3 class="pda-steps-subtitle">Toplama Listesi İşleyişi (Ekran 3.1)</h3>
+          <ul class="pda-step-list">
+            <li class="pda-step-item">
+              <span class="pda-badge-num">1</span>
+              <div class="pda-step-text">
+                <strong>Sipariş Seçici:</strong> Üst açılır listeden ikmal emrini seçin (ör. <code>LRO-2026-00142 | 1501 KESMELER</code>). Hedef hat ve ilerleme çubuğu (<code>Toplanan: 1 / 3</code>) anlık görünür.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">2</span>
+              <div class="pda-step-text">
+                <strong>Barkod Okutma:</strong> İmleç otomatik olarak okuyucu alanındadır. En üstteki raftan başlayarak (doğal yürüyüş sırası: <code>W1A-02-01 → W1A-10-01 → W1B-04-02</code>) koli parti barkodunu okutun.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">3</span>
+              <div class="pda-step-text">
+                <strong>Bekleyen / Toplanan Sekmeleri:</strong> Okutulan koli <strong>Toplanan</strong> sekmesine taşınır. Bulunamayan satırlarda yetkili kullanıcı <strong>Atla</strong> aksiyonunu kullanabilir.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">4</span>
+              <div class="pda-step-text">
+                <strong>Transferi Tamamla:</strong> Tüm kalemler tamamlandığında sabit alt buton aktifleşir; dokunulduğunda toplanan koliler tek belgede hatta aktarılır.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="pda-steps-group">
+          <h3 class="pda-steps-subtitle">FIFO Sapma Kontrolü Modalı (Ekran 3.2)</h3>
+          <ul class="pda-step-list">
+            <li class="pda-step-item">
+              <span class="pda-badge-num">1</span>
+              <div class="pda-step-text">
+                <strong>Önerilen vs Okutulan Karşılaştırma:</strong> Daha eski tarihli/öncelikli bir parti varken başka koli okutulursa sistem solda <code>ÖNERİLEN FIFO</code> (<code>900A91C0001</code>), sağda <code>OKUTULAN KOLİ</code> (<code>900A91C0009</code>) bilgisini gösterir.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">2</span>
+              <div class="pda-step-text">
+                <strong>İptal / Yine de Kullan:</strong> Öncelikli koliyi almak için <strong>İptal</strong> seçin. Önerilen koli hasarlı/ulaşılamaz ise <strong>Yine de Kullan (FIFO Sapması)</strong> butonuna basın; gerekçe <code>Stock Entry</code> notlarına işlenir.
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pda-screens-stack">
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 3.1 · Hat İkmal Toplama Listesi">
+            <img src="/assets/erpnextkta/docs/pda/04-picking-list.png" alt="Hat İkmal Toplama Listesi" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="pda-screen-caption">Ekran 3.1 · Aktif İkmal Listesi</span>
+        </div>
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 3.2 · FIFO Sapma Uyarı Modalı">
+            <img src="/assets/erpnextkta/docs/pda/05-picking-fifo-modal.png" alt="FIFO Sapma Uyarı Modalı" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="pda-screen-caption">Ekran 3.2 · FIFO Sapma Modalı</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 5: Bölüm 4 -->
+  <section class="pda-slide" data-slide="5" id="bolum-4">
+    <div class="pda-slide-header">
+      <div>
+        <span class="pda-slide-kicker">Bölüm 4</span>
+        <h2>Koli Bölme ve Etiketleme</h2>
+        <p class="pda-slide-lead">Tam bir koliden tek veya birden fazla alt koli ayrılarak aynı 7 haneli ana lot altında benzersiz 7+4 parti barkodları ve Zebra etiketleri üretilir.</p>
+      </div>
+    </div>
+
+    <div class="pda-module-grid">
+      <div>
+        <div class="pda-steps-group">
+          <h3 class="pda-steps-subtitle">Adım Adım Koli Bölme</h3>
+          <ul class="pda-step-list">
+            <li class="pda-step-item">
+              <span class="pda-badge-num">1</span>
+              <div class="pda-step-text">
+                <strong>Koli Okutma:</strong> Bölünecek kaynak kolinin barkodunu okutun (ör. <code>26112400001</code>). Kart üzerinde malzeme kodu (<code>10025510</code>), kaynak depo (<code>W1A-02-01 - KTA</code>) ve mevcut bakiye (<code>500 Adet</code>) görüntülenir.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">2</span>
+              <div class="pda-step-text">
+                <strong>Bölünecek Adet &amp; + Kutu Ekle:</strong> <code>#1</code> alanına ayrılacak miktarı girin (ör. <code>200</code>). Tek seferde birden fazla alt koli oluşturmak için <strong>+ Kutu Ekle</strong> ile yeni satırlar ekleyin.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">3</span>
+              <div class="pda-step-text">
+                <strong>Kalan Miktar &amp; Etiket Yeniden Bas:</strong> Kalan kaynak miktar (<code>300 Adet</code>) otomatik hesaplanır. Ana kolinin etiketi güncelleneceği için <strong>Kalan kaynak etiketini de yeniden bas</strong> seçeneğini işaretli tutun.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">4</span>
+              <div class="pda-step-text">
+                <strong>Koli Böl ve Etiket Bas:</strong> Mavi butona dokunduğunuzda her yeni kutu için otomatik <code>7+4</code> alt parti üretilir ve Zebra yazıcıdan güncel etiketler tek seferde basılır.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="kta-doc-info success">
+          <strong>İzlenebilirlik Garantisi:</strong> İlk 7 hane (<code>2611240</code>) korunur; yalnızca son 4 haneli kutu sıra numarası değişir. Böylece Kalite Kontrol (GKK) ve tedarik geçmişi kesintisiz korunur.
+        </div>
+      </div>
+
+      <div class="pda-screens-stack">
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 4.1 · Koli Bölme ve Etiketleme">
+            <img src="/assets/erpnextkta/docs/pda/06-package-split.png" alt="Koli Bölme ve Etiketleme Ekranı" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="pda-screen-caption">Ekran 4.1 · Koli Bölme Ekranı</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 6: Bölüm 5 -->
+  <section class="pda-slide" data-slide="6" id="bolum-5">
+    <div class="pda-slide-header">
+      <div>
+        <span class="pda-slide-kicker">Bölüm 5</span>
+        <h2>Koli Birleştirme</h2>
+        <p class="pda-slide-lead">Aynı malzemeye ait en az iki koli tek fiziksel koli ve tek yeni parti altında birleştirilir; farklı ana lotlarda Karma Lot onayı uygulanır.</p>
+      </div>
+    </div>
+
+    <div class="pda-module-grid dual-screens">
+      <div>
+        <div class="pda-steps-group">
+          <h3 class="pda-steps-subtitle">Kolileri Birleştirme Adımları (Ekran 5.1)</h3>
+          <ul class="pda-step-list">
+            <li class="pda-step-item">
+              <span class="pda-badge-num">1</span>
+              <div class="pda-step-text">
+                <strong>En Az 2 Koli Okutma:</strong> Aynı malzemeye (ör. <code>10025510</code>) ait kolileri sırayla okutun. Farklı malzeme koduna sahip bir koli sistem tarafından reddedilir.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">2</span>
+              <div class="pda-step-text">
+                <strong>Seçili Koliler &amp; Ana Lot Durumu:</strong> Her satırda miktar, kaynak depo ve mor <code>Ana Lot</code> etiketi görünür. Yanlış okutulan satır <code>×</code> ile çıkarılır; farklı ana lotlarda turuncu uyarı kutusu çıkar.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">3</span>
+              <div class="pda-step-text">
+                <strong>Opsiyonel Hedef Raf:</strong> Birleşen koli farklı bir rafa koyulacaksa hedef raf barkodunu okutun. Boş bırakılırsa ilk okutulan kolinin deposu (<code>W1A-02-01 - KTA</code>) varsayılan kabul edilir.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">4</span>
+              <div class="pda-step-text">
+                <strong>Kolileri Birleştir:</strong> Aynı ana lottan gelen koliler doğrudan birleşip etiket basar; farklı ana lotlarda ise onay penceresi açılır.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="pda-steps-group">
+          <h3 class="pda-steps-subtitle">Karma Lot Onay Modalı (Ekran 5.2)</h3>
+          <ul class="pda-step-list">
+            <li class="pda-step-item">
+              <span class="pda-badge-num">1</span>
+              <div class="pda-step-text">
+                <strong>Risk Bilgisi:</strong> Modal; irsaliye/GKK izlenebilirliğinin birleşeceğini, yeni <code>7+4</code> karma lot ve etikette <code>KARMA LOT</code> basılacağını, en yakın SKT ile ağırlıklı ortalama maliyetin devralınacağını ve kaynak partilerin nota yazılacağını bildirir.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">2</span>
+              <div class="pda-step-text">
+                <strong>Vazgeç / Onayla ve Birleştir:</strong> Karma lot istemiyorsanız <strong>Vazgeç</strong> deyip farklı lotu çıkarın; zorunluysa <strong>Onayla ve Birleştir</strong> ile işlemi tamamlayın.
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pda-screens-stack">
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 5.1 · Koli Birleştirme Listesi">
+            <img src="/assets/erpnextkta/docs/pda/07-package-merge.png" alt="Koli Birleştirme Listesi Ekranı" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="pda-screen-caption">Ekran 5.1 · Koli Birleştirme</span>
+        </div>
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 5.2 · Karma Lot Birleştirme Uyarısı">
+            <img src="/assets/erpnextkta/docs/pda/08-package-merge-mixed-modal.png" alt="Karma Lot Onay Modalı" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="pda-screen-caption">Ekran 5.2 · Karma Lot Modalı</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 7: Bölüm 6 -->
+  <section class="pda-slide" data-slide="7" id="bolum-6">
+    <div class="pda-slide-header">
+      <div>
+        <span class="pda-slide-kicker">Bölüm 6</span>
+        <h2>Depo Raf Transferi (Çoklu Koli Sepeti)</h2>
+        <p class="pda-slide-lead">Farklı ürün veya kaynak raflara ait birden fazla koli sepete seri şekilde okutulur ve tek bir atomik <code>Stock Entry</code> ile hedef rafa taşınır.</p>
+      </div>
+    </div>
+
+    <div class="pda-module-grid">
+      <div>
+        <div class="pda-steps-group">
+          <h3 class="pda-steps-subtitle">İki Adımlı Sepet Transfer Akışı</h3>
+          <ul class="pda-step-list">
+            <li class="pda-step-item">
+              <span class="pda-badge-num">1</span>
+              <div class="pda-step-text">
+                <strong>Adım 1 — Seri Koli Okutma:</strong> Üst barkod okuyucuda taşınacak kolileri (ör. <code>900A91C0001</code>, <code>26112400001</code>) art arda okutun. Her taramadan sonra odak okuyucuda kalır; ekrana dokunmadan seri tarama yapabilirsiniz.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">2</span>
+              <div class="pda-step-text">
+                <strong>Transfer Sepeti &amp; ✕ Silme:</strong> Sepette farklı malzemeler ve kaynak depolar bir arada bulunabilir; <code>1 Kutu = 1 Parti</code> tam koli kuralı geçerlidir. Hatalı satır sağdaki <code>✕</code> butonuyla silinir; sepetteki son koli silindiğinde hedef raf alanı otomatik sıfırlanır.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">3</span>
+              <div class="pda-step-text">
+                <strong>Adım 2 — Ayrı Hedef Raf Barkodu:</strong> Alt karttaki <em>Adım 2: Hedef Raf Barkodu</em> alanına varış rafını (ör. <code>110-W1A-...</code> veya <code>170-W1F-12-01</code>) okutun.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">4</span>
+              <div class="pda-step-text">
+                <strong>X Koliyi Transfer Et:</strong> Yeşil aksiyon butonu sepetteki koli adedini gösterir (<code>2 Koliyi Transfer Et</code>). Tek dokunuşla tüm koliler tek <code>Stock Entry</code> ile aktarılır ve etiketler güncellenir.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="kta-doc-info">
+          <strong>Hata Durumunda Sepet Korunur:</strong> Taslak sayım kilidi, GKK onayı eksikliği veya geçersiz raf durumunda sepet listesi silinmez; yalnızca hatalı durumu düzeltip işlemi yeniden göndermeniz yeterlidir.
+        </div>
+      </div>
+
+      <div class="pda-screens-stack">
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 6.1 · Çoklu Koli Sepeti ile Depo Raf Transferi">
+            <img src="/assets/erpnextkta/docs/pda/09-material-transfer.png" alt="Depo Raf Transferi Çoklu Koli Sepeti" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="pda-screen-caption">Ekran 6.1 · Çoklu Koli Transfer Sepeti</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 8: Bölüm 7 -->
+  <section class="pda-slide" data-slide="8" id="bolum-7">
+    <div class="pda-slide-header">
+      <div>
+        <span class="pda-slide-kicker">Bölüm 7</span>
+        <h2>Stok ve Etiket Sorgula</h2>
+        <p class="pda-slide-lead">Tekil Koli (11 hane), 7 Haneli Ana Lot, Malzeme veya Raf barkodu okutularak sıfır bakiye korumalı canlı stok ve standart raf dağılımı incelenir.</p>
+      </div>
+    </div>
+
+    <div class="pda-lookup-grid">
+      <!-- Tekil Koli -->
+      <div class="pda-lookup-col">
+        <h3>1. Tekil Koli (11 Hane)</h3>
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 7.1 · Tekil Koli / Parti Kartı">
+            <img src="/assets/erpnextkta/docs/pda/10-stock-lookup-box.png" alt="Tekil Koli Sorgulama Ekranı" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+        </div>
+        <ul class="pda-step-list">
+          <li class="pda-step-item">
+            <span class="pda-badge-num">1</span>
+            <div class="pda-step-text"><strong>Barkod:</strong> 7+4 koli veya SUT barkodunu okutun (<code>900A91C0001</code>).</div>
+          </li>
+          <li class="pda-step-item">
+            <span class="pda-badge-num">2</span>
+            <div class="pda-step-text"><strong>Özet &amp; SKT:</strong> Net bakiye (<code>200 Adet</code>) ve varsa <code>Son Kullanma</code> tarihi görünür.</div>
+          </li>
+          <li class="pda-step-item">
+            <span class="pda-badge-num">3</span>
+            <div class="pda-step-text"><strong>Bulunduğu Depolar:</strong> Kolinin aktif bulunduğu raf/depo listelenir.</div>
+          </li>
+        </ul>
+      </div>
+
+      <!-- 7 Haneli Ana Lot -->
+      <div class="pda-lookup-col">
+        <h3>2. 7 Haneli Ana Lot</h3>
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 7.2 · 7 Haneli Ana Lot Görünümü">
+            <img src="/assets/erpnextkta/docs/pda/11-stock-lookup-baselot.png" alt="7 Haneli Ana Lot Sorgulama Ekranı" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+        </div>
+        <ul class="pda-step-list">
+          <li class="pda-step-item">
+            <span class="pda-badge-num">1</span>
+            <div class="pda-step-text"><strong>Toplam &amp; Koli Sayısı:</strong> Ana lot toplamı (<code>450 Adet</code>) ve aktif koli adedi (<code>3</code>) gösterilir.</div>
+          </li>
+          <li class="pda-step-item">
+            <span class="pda-badge-num">2</span>
+            <div class="pda-step-text"><strong>Depo Özeti:</strong> Depo bazında toplam adet ve koli sayısı özetlenir.</div>
+          </li>
+          <li class="pda-step-item">
+            <span class="pda-badge-num">3</span>
+            <div class="pda-step-text"><strong>Tıklanabilir Alt Koliler:</strong> Alt koli satırına dokunarak tekil koli kartına geçilir.</div>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Malzeme / Raf -->
+      <div class="pda-lookup-col">
+        <h3>3. Malzeme / Raf Sorgusu</h3>
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 7.3 · Malzeme ve Standart Depo Sıralaması">
+            <img src="/assets/erpnextkta/docs/pda/12-stock-lookup-item.png" alt="Malzeme Stok Sorgulama Ekranı" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+        </div>
+        <ul class="pda-step-list">
+          <li class="pda-step-item">
+            <span class="pda-badge-num">1</span>
+            <div class="pda-step-text"><strong>Toplam Stok:</strong> Malzemenin tüm depolardaki net toplamı (<code>950 Adet</code>) yer alır.</div>
+          </li>
+          <li class="pda-step-item">
+            <span class="pda-badge-num">2</span>
+            <div class="pda-step-text"><strong>Sıralı Depolar:</strong> <code>110 HAMMADDE → 150 ÜRETİM → 170 BİTMİŞ ÜRÜN</code> akışıyla ve varsa <code>Rezerve</code> bilgisiyle sıralanır.</div>
+          </li>
+          <li class="pda-step-item">
+            <span class="pda-badge-num">3</span>
+            <div class="pda-step-text"><strong>Parti Dağılımı:</strong> Aktif partiler raflarıyla listelenir; <strong>0 bakiye koruması</strong> gereği sıfır stoklu partiler hata ile elenir.</div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 9: Bölüm 8 -->
+  <section class="pda-slide" data-slide="9" id="bolum-8">
+    <div class="pda-slide-header">
+      <div>
+        <span class="pda-slide-kicker">Bölüm 8</span>
+        <h2>Kullanıcı &amp; Cihaz Ayarları</h2>
+        <p class="pda-slide-lead">Operatör PIN yönetimi, Zebra yazıcı eşleştirmesi, bağlantı testi ve terminal görünüm tercihleri çekmecedeki AYARLAR bölümünden yönetilir.</p>
+      </div>
+    </div>
+
+    <div class="pda-module-grid">
+      <div>
+        <div class="pda-steps-group">
+          <h3 class="pda-steps-subtitle">Terminal ve Yazıcı Ayarları</h3>
+          <ul class="pda-step-list">
+            <li class="pda-step-item">
+              <span class="pda-badge-num">1</span>
+              <div class="pda-step-text">
+                <strong>PIN Yönetimi:</strong> Kişisel 4 haneli PIN'inizi belirleyin veya güncelleyin; yetkili yöneticiler <strong>Yeni PIN Tekrar</strong> ve <strong>Operatör PIN'ini Sıfırla</strong> kontrolleriyle saha operatörü PIN'ini sıfırlayabilir.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">2</span>
+              <div class="pda-step-text">
+                <strong>Zebra Yazıcı &amp; Bağlantı Testi:</strong> <em>Varsayılan Yazıcı</em> (ör. <code>Depo Giriş Zebra 01 (ZEBRA-DEPO-01)</code>) ve <em>Yedek Yazıcı</em> seçin. Etiket basmadan önce <strong>Bağlantıyı Test Et</strong> ile çevrimiçi durumu doğrulayıp <strong>Yazıcı Tercihlerini Kaydet</strong> butonuna basın.
+              </div>
+            </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">3</span>
+              <div class="pda-step-text">
+                <strong>Tema / Ses / Dil:</strong> Saha aydınlatmasına göre <strong>Açık Tema</strong> veya <strong>Koyu Tema</strong>, barkod geri bildirimi için <strong>Sesli Uyarılar</strong> ve <strong>Türkçe / English / Deutsch</strong> arayüz dilini seçin.
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pda-screens-stack">
+        <div class="pda-phone-card">
+          <div class="pda-phone-frame pda-zoom-trigger" data-caption="Ekran 8.1 · Kullanıcı ve Cihaz Ayarları">
+            <img src="/assets/erpnextkta/docs/pda/13-settings.png" alt="Kullanıcı ve Cihaz Ayarları Ekranı" loading="lazy" />
+            <span class="pda-zoom-hint">🔍 Büyüt</span>
+          </div>
+          <span class="pda-screen-caption">Ekran 8.1 · Kullanıcı &amp; Cihaz Ayarları</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLAYT 10: Saha Hata Çözüm Tablosu -->
+  <section class="pda-slide" data-slide="10" id="hata-cozum">
+    <div class="pda-slide-header">
+      <div>
+        <span class="pda-slide-kicker">Saha Sorun Giderme</span>
+        <h2>Saha Hata &amp; Çözüm Tablosu</h2>
+        <p class="pda-slide-lead">Operatörlerin sahada karşılaşabileceği uyarı mesajları, olası kök nedenleri ve hızlı çözüm adımları.</p>
+      </div>
+    </div>
+
+    <div class="kta-doc-table-wrap" style="margin: 0;">
+      <table class="kta-doc-table">
+        <thead>
+          <tr>
+            <th>Ekran Uyarısı / Mesaj</th>
+            <th>Olası Neden</th>
+            <th>Saha Çözüm Adımı</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Lütfen barkod okuyucu ile okutun</strong></td>
+            <td>Barkod alanına cihaz klavyesiyle tek tek karakter yazılması veya kopyala-yapıştır denenmesi.</td>
+            <td>Elle klavye girişini bırakın; terminalin fiziksel tarama tetiğine basarak etiketi donanımsal barkod okuyucu ile okutun.</td>
+          </tr>
+          <tr>
+            <td><strong>Depo pasif durumda</strong></td>
+            <td>Okutulan veya seçilen kaynak/hedef depo kaydının sistem üzerinde pasife (<code>Disabled</code>) alınmış olması.</td>
+            <td>Doğru ve aktif raf barkodunu okutun. Raf fiziksel olarak kullanımda ise depo sorumlusuyla depo kartını kontrol ettirin.</td>
+          </tr>
+          <tr>
+            <td><strong>Taslak Stock Reconciliation kilidi</strong></td>
+            <td>İlgili depoda henüz onaylanmamış/taslak (<code>Draft</code>) durumda açık bir stok sayım belgesinin bulunması.</td>
+            <td>Sayım belgesi onaylanana veya iptal edilene kadar o depoya stok hareketi yapılamaz; durumu vardiya sorumlusuna bildirin.</td>
+          </tr>
+          <tr>
+            <td><strong>Kalite Kontrol (GKK) onayı</strong></td>
+            <td>Malzeme veya parti henüz Giriş Kalite Kontrol (GKK) onayını almadan rafa veya üretim hattına çıkarılmaya çalışılıyor.</td>
+            <td>Koliyi GKK karantina bölgesinde bekletin; kalite birimi onayını tamamladıktan sonra ikmal veya transfer işlemini tekrarlayın.</td>
+          </tr>
+          <tr>
+            <td><strong>Bu parti için aktif stok bakiyesi bulunmamaktadır</strong></td>
+            <td>Okutulan <code>7+4</code> koli etiketinin daha önce tüketilmiş, sıfırlanmış veya eski etiket olması.</td>
+            <td><em>Stok ve Etiket Sorgula</em> ekranından 7 haneli ana lotu okutup güncel alt kolileri kontrol edin ve koli etiketini doğrulayın.</td>
+          </tr>
+          <tr>
+            <td><strong>5 hatalı PIN denemesi</strong></td>
+            <td>Kilit ekranında arka arkaya 5 kez hatalı 4 haneli PIN kodu girilmiş olması (300 sn güvenlik kilidi).</td>
+            <td>Güvenlik gereği 5 dakika bekleyin; süre dolunca personel kartınızın doğruluğunu kontrol edip tekrar deneyin veya yöneticiden PIN sıfırlama isteyin.</td>
+          </tr>
+          <tr>
+            <td><strong>Zebra yazıcıdan etiket çıkmıyor</strong></td>
+            <td>Yanlış yazıcı seçimi veya seçili Zebra yazıcının ağ/çevrimdışı bağlantı sorunu.</td>
+            <td><code>☰ Menü → AYARLAR</code> bölümüne girip <strong>Bağlantıyı Test Et</strong> ile yazıcı durumunu kontrol edin; gerekirse Yedek Yazıcıya geçin.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SLAYT 11: Hızlı Referans -->
+  <section class="pda-slide" data-slide="11" id="hizli-referans">
+    <div class="pda-slide-header">
+      <div>
+        <span class="pda-slide-kicker">Tek Sayfalık Depo Panosu</span>
+        <h2>Hızlı Referans Kartı</h2>
+        <p class="pda-slide-lead">Vardiya istasyonlarına ve el terminali şarj noktalarına asılmak üzere 5 temel işlem için 3 adımlı özet ve 3 altın kural.</p>
+      </div>
+    </div>
+
+    <div class="pda-ref-grid">
+      <div class="pda-ref-card">
+        <h3>1. Hat İkmal Toplama</h3>
+        <ol class="pda-ref-steps">
+          <li><strong>Siparişi Seç:</strong> Açık ikmal emrini seç ve en üst raftan başla.</li>
+          <li><strong>Koli Okut:</strong> Parti barkodunu okut; FIFO uyarısı gelirse kontrol et.</li>
+          <li><strong>Tamamla:</strong> Bekleyen kalmayınca <em>Transferi Tamamla</em>'ya bas.</li>
+        </ol>
+      </div>
+      <div class="pda-ref-card">
+        <h3>2. Koli Bölme ve Etiketleme</h3>
+        <ol class="pda-ref-steps">
+          <li><strong>Kaynak Koli:</strong> Bölünecek 7+4 barkodu okut ve bakiyeyi gör.</li>
+          <li><strong>Adetleri Gir:</strong> Ayrılacak miktarı yaz; çoklu kutu için <em>+ Kutu Ekle</em>.</li>
+          <li><strong>Bas &amp; Yapıştır:</strong> <em>Koli Böl ve Etiket Bas</em> ile etiketleri yapıştır.</li>
+        </ol>
+      </div>
+      <div class="pda-ref-card">
+        <h3>3. Koli Birleştirme</h3>
+        <ol class="pda-ref-steps">
+          <li><strong>En Az 2 Koli:</strong> Aynı malzemeye ait kolileri sırayla okut.</li>
+          <li><strong>Lot / Raf Kontrol:</strong> Karma lot uyarısını onayla; gerekirse raf okut.</li>
+          <li><strong>Yeni Etiket:</strong> <em>Kolileri Birleştir</em> ile yeni etiketi bas.</li>
+        </ol>
+      </div>
+      <div class="pda-ref-card">
+        <h3>4. Depo Raf Transferi</h3>
+        <ol class="pda-ref-steps">
+          <li><strong>Kolileri Topla:</strong> Taşınacak kolileri odak bozmadan sepete okut.</li>
+          <li><strong>Hedef Rafı Okut:</strong> Adım 2 kartında varış raf barkodunu okut.</li>
+          <li><strong>Aktar:</strong> <em>X Koliyi Transfer Et</em> ile tek işlemde taşı.</li>
+        </ol>
+      </div>
+      <div class="pda-ref-card">
+        <h3>5. Stok ve Etiket Sorgula</h3>
+        <ol class="pda-ref-steps">
+          <li><strong>Barkod Okut:</strong> Koli (11 hane), Ana Lot (7 hane), Malzeme veya Raf okut.</li>
+          <li><strong>Anlık Bakiye:</strong> Rezerv, SKT ve <code>110 → 150 → 170</code> dağılımına bak.</li>
+          <li><strong>Detaya İn:</strong> Ana Lot içinde alt koliye dokunup tekil karta geç.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="pda-golden-grid" style="margin-top: 18px;">
+      <div class="pda-golden-card">
+        <h3>Altın Kural 1 · 1 Kutu = 1 Parti</h3>
+        <p>Aynı kolide farklı partileri karıştırma; miktar bölündüğünde veya birleştiğinde mutlaka ilgili PDA modülünü kullan.</p>
+      </div>
+      <div class="pda-golden-card">
+        <h3>Altın Kural 2 · Elle Yazma Yok</h3>
+        <p>Tüm barkodları cihazın fiziksel tarama tetiğiyle okut; manuel klavye girişi sistem tarafından engellenir.</p>
+      </div>
+      <div class="pda-golden-card">
+        <h3>Altın Kural 3 · Vardiya Sonunda Devret</h3>
+        <p>Cihazı bırakmadan sağ üstteki <strong>Devret ↩</strong> butonuna basarak oturumunu kilitle.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Fixed Presentation Slide Control Bar -->
+<div class="pda-present-bar" id="pda-present-bar" role="region" aria-label="Sunum Kontrolleri">
+  <button type="button" class="pda-present-nav-btn" id="pda-slide-prev">← Önceki</button>
+  <span class="pda-present-counter" id="pda-slide-counter">1 / 11</span>
+  <button type="button" class="pda-present-nav-btn" id="pda-slide-next">Sonraki →</button>
+  <button type="button" class="pda-present-exit-btn" id="pda-present-exit">✕ Sunumdan Çık (Esc)</button>
+</div>
+
+<!-- Lightbox Modal -->
+<div class="pda-lightbox" id="pda-lightbox" role="dialog" aria-modal="true" aria-labelledby="pda-lightbox-caption">
+  <div class="pda-lightbox-dialog">
+    <button type="button" class="pda-lightbox-close" id="pda-lightbox-close" aria-label="Önizlemeyi Kapat">✕</button>
+    <img src="" alt="" class="pda-lightbox-img" id="pda-lightbox-img" />
+    <div class="pda-lightbox-caption" id="pda-lightbox-caption"></div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const root = document.getElementById('pda-guide-root');
+    const toggleBtn = document.getElementById('pda-present-toggle');
+    const prevBtn = document.getElementById('pda-slide-prev');
+    const nextBtn = document.getElementById('pda-slide-next');
+    const exitBtn = document.getElementById('pda-present-exit');
+    const counterEl = document.getElementById('pda-slide-counter');
+    const slides = Array.from(document.querySelectorAll('.pda-slide'));
+    const totalSlides = slides.length;
+
+    const lightbox = document.getElementById('pda-lightbox');
+    const lightboxImg = document.getElementById('pda-lightbox-img');
+    const lightboxCaption = document.getElementById('pda-lightbox-caption');
+    const lightboxClose = document.getElementById('pda-lightbox-close');
+
+    let currentIndex = 0;
+
+    function renderSlide(idx) {
+      currentIndex = Math.max(0, Math.min(totalSlides - 1, idx));
+      slides.forEach((slide, i) => {
+        slide.classList.toggle('is-active-slide', i === currentIndex);
+      });
+      if (counterEl) {
+        counterEl.textContent = (currentIndex + 1) + ' / ' + totalSlides;
+      }
+      if (prevBtn) prevBtn.disabled = currentIndex === 0;
+      if (nextBtn) nextBtn.disabled = currentIndex === totalSlides - 1;
+    }
+
+    function setPresentationMode(active) {
+      document.body.classList.toggle('pda-present-mode', active);
+      if (root) root.classList.toggle('pda-present-mode', active);
+      if (toggleBtn) toggleBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) {
+        renderSlide(currentIndex);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+    }
+
+    function isPresentationActive() {
+      return document.body.classList.contains('pda-present-mode');
+    }
+
+    function openLightbox(src, alt, caption) {
+      if (!lightbox || !lightboxImg) return;
+      lightboxImg.src = src;
+      lightboxImg.alt = alt || caption || 'PDA Ekran Görüntüsü';
+      if (lightboxCaption) lightboxCaption.textContent = caption || alt || '';
+      lightbox.classList.add('open');
+    }
+
+    function closeLightbox() {
+      if (!lightbox) return;
+      lightbox.classList.remove('open');
+      if (lightboxImg) lightboxImg.src = '';
+    }
+
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', function () {
+        setPresentationMode(!isPresentationActive());
+      });
+    }
+
+    if (exitBtn) {
+      exitBtn.addEventListener('click', function () {
+        setPresentationMode(false);
+      });
+    }
+
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function () {
+        renderSlide(currentIndex - 1);
+      });
+    }
+
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function () {
+        renderSlide(currentIndex + 1);
+      });
+    }
+
+    document.querySelectorAll('.pda-zoom-trigger').forEach(function (frame) {
+      frame.addEventListener('click', function () {
+        const img = frame.querySelector('img');
+        if (!img) return;
+        openLightbox(img.src, img.alt, frame.getAttribute('data-caption'));
+      });
+    });
+
+    if (lightboxClose) {
+      lightboxClose.addEventListener('click', closeLightbox);
+    }
+
+    if (lightbox) {
+      lightbox.addEventListener('click', function (ev) {
+        if (ev.target === lightbox) {
+          closeLightbox();
+        }
+      });
+    }
+
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        if (lightbox && lightbox.classList.contains('open')) {
+          ev.preventDefault();
+          closeLightbox();
+          return;
+        }
+        if (isPresentationActive()) {
+          ev.preventDefault();
+          setPresentationMode(false);
+        }
+        return;
+      }
+
+      if (!isPresentationActive()) return;
+      if (lightbox && lightbox.classList.contains('open')) return;
+
+      if (ev.key === 'ArrowRight' || ev.key === 'PageDown') {
+        ev.preventDefault();
+        renderSlide(currentIndex + 1);
+      } else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') {
+        ev.preventDefault();
+        renderSlide(currentIndex - 1);
+      }
+    });
+
+    renderSlide(0);
+  })();
+</script>
+{% endblock %}
