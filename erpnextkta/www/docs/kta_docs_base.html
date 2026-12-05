@@ -106,7 +106,7 @@
       </div>
 
       <!-- STOK & LOJİSTİK -->
-      {% set stock_pages = ['stok-lojistik', 'line_replenishment',
+      {% set stock_pages = ['stok-lojistik', 'line_replenishment', 'pda-kilavuzu',
         'uretilen-urunler-raporu', 'transit-antrepo-hammadde-raporu',
         'iade-edilebilir-ambalaj-fisi'] %}
       <div class="kta-docs-nav-group {% if active_page in stock_pages %}open{% endif %}">
@@ -124,6 +124,9 @@
           <a href="/docs/line_replenishment"
             class="kta-docs-nav-item {% if active_page == 'line_replenishment' %}active{% endif %}">
             <span class="kta-docs-nav-icon">🚛</span>Hat İkmal (Line Replenishment)
+          </a>
+          <a href="/docs/pda-kilavuzu" class="kta-docs-nav-item {% if active_page == 'pda-kilavuzu' %}active{% endif %}">
+            <span class="kta-docs-nav-icon">📱</span>PDA Kullanım Kılavuzu
           </a>
           <a href="/docs/uretilen-urunler-raporu" class="kta-docs-nav-item {% if active_page == 'uretilen-urunler-raporu' %}active{% endif %}">
             <span class="kta-docs-nav-icon">📊</span>Üretilen Ürünler
