@@ -3,6 +3,35 @@
 
 
 
+## 🚀 v4.14.0 (2026-12-05)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **pda**: add multi-box rack transfer and enhance stock lookup
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.13.0 (2026-12-04)
 
 
