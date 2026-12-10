@@ -23,9 +23,10 @@ const submitting = ref<boolean>(false);
 const errorMsg = ref<string | null>(null);
 
 const filteredOperators = computed(() => {
+  const pinReady = (props.operators || []).filter((op) => Boolean(op.has_pin));
   const q = search.value.trim().toLowerCase();
-  if (!q) return props.operators || [];
-  return (props.operators || []).filter(
+  if (!q) return pinReady;
+  return pinReady.filter(
     (op) =>
       op.employee_name.toLowerCase().includes(q) ||
       op.employee.toLowerCase().includes(q) ||
@@ -146,7 +147,7 @@ onUnmounted(() => window.removeEventListener("keydown", handleKeyDown));
         />
 
         <div v-if="filteredOperators.length === 0" class="pin-empty">
-          {{ __("Yetkili ambar veya sevk personeli bulunamadı.") }}
+          {{ __("PIN tanımlı yetkili personel bulunamadı.") }}
         </div>
 
         <div v-else class="operator-grid">

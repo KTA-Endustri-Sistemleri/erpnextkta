@@ -261,10 +261,12 @@ function onSelectUtility(utilityKey: PdaUtilityScreenKey) {
 
 function handlePinUpdated() {
   if (activeOperator.value) {
-    activeOperator.value = { ...activeOperator.value, has_pin: true };
-    operators.value = operators.value.map((op) =>
-      op.name === activeOperator.value?.name ? { ...op, has_pin: true } : op,
-    );
+    const updatedOp = { ...activeOperator.value, has_pin: true };
+    activeOperator.value = updatedOp;
+    const exists = operators.value.some((op) => op.name === updatedOp.name);
+    operators.value = exists
+      ? operators.value.map((op) => (op.name === updatedOp.name ? updatedOp : op))
+      : [...operators.value, updatedOp].sort((a, b) => a.employee_name.localeCompare(b.employee_name));
   }
   void refreshBootState();
 }

@@ -545,9 +545,20 @@ class TestPdaService(KTABaseTestCase):
         self.assertNotIn(emp_no_stock_role, by_name)
         self.assertNotIn(emp_inactive, by_name)
 
+        pin_operators = get_pda_operators(only_with_pin=True)
+        pin_by_name = {row["name"]: row for row in pin_operators}
+        self.assertIn(pda_emp, pin_by_name)
+        self.assertNotIn(emp_sevk, pin_by_name)
+
         device_token = issue_pda_device_token("pda-role-menu-device")
         self._set_request_with_cookie(token=device_token)
         frappe.set_user("Guest")
+
+        locked_boot = get_pda_boot_data()
+        locked_names = {row["name"] for row in locked_boot["operators"]}
+        self.assertIn(pda_emp, locked_names)
+        self.assertNotIn(emp_sevk, locked_names)
+        self.assertTrue(all(row["has_pin"] is True for row in locked_boot["operators"]))
 
         with self.assertRaises(frappe.ValidationError):
             verify_pda_pin(office_emp, "4829")
@@ -561,6 +572,15 @@ class TestPdaService(KTABaseTestCase):
         )
         self.assertEqual(len(res["menu_categories"][0]["items"]), 5)
         self.assertIn("open_picking_count", res)
+
+        frappe.set_user(f"pda_op_sevk_{uid}@example.com")
+        sevk_boot = get_pda_boot_data()
+        self.assertIsNotNone(sevk_boot["active_operator"])
+        self.assertEqual(sevk_boot["active_operator"]["name"], emp_sevk)
+        self.assertFalse(sevk_boot["active_operator"]["has_pin"])
+        sevk_boot_names = {row["name"] for row in sevk_boot["operators"]}
+        self.assertIn(pda_emp, sevk_boot_names)
+        self.assertNotIn(emp_sevk, sevk_boot_names)
 
     def test_pure_website_user_executes_picking_split_transfer_lookup_end_to_end(self):
         from erpnextkta.kta_stock.line_replenishment_service import (

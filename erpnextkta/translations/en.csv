@@ -2349,3 +2349,4 @@ PDA Toplu Depo Transferi ({0} Koli -> {1}): {2},PDA Batch Warehouse Transfer ({0
 Aktif Koli Sayısı,Active Box Count
 Alt Koliler,Child Boxes
 Bu parti için aktif stok bakiyesi bulunmamaktadır: {0},No active stock balance found for this batch: {0}
+PIN tanımlı yetkili personel bulunamadı.,No authorized employee with a PIN found.
