@@ -139,14 +139,14 @@ onMounted(() => void loadOpenOrders());
 
 <style scoped>
 .line-replenishment-pda-app { min-height: 100vh; display: flex; flex-direction: column; overflow-x: clip; max-width: 100%; background-color: var(--bg-color, #f8fafc); color: var(--text-color, #0f172a); }
-.pda-header { background-color: #1e293b; color: #ffffff; padding: 12px 16px; border-bottom: 2px solid #334155; position: sticky; top: 0; z-index: 30; }
+.pda-header { background-color: #1e293b; color: #ffffff; padding: calc(12px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 12px calc(16px + env(safe-area-inset-left, 0px)); border-bottom: 2px solid #334155; position: sticky; top: 0; z-index: 30; }
 .header-content { max-width: 960px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; }
 .header-title { margin: 0; font-size: 1.15rem; font-weight: 700; }
 .header-badge { background-color: #2563eb; color: #ffffff; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 9999px; }
 .pda-main { flex: 1; width: 100%; min-width: 0; max-width: 100%; overflow-x: clip; padding: 12px 12px 112px; display: flex; flex-direction: column; gap: 10px; }
 .pda-sticky-header {
   position: sticky;
-  top: 52px;
+  top: calc(52px + env(safe-area-inset-top, 0px));
   z-index: 28;
   background: var(--bg-color, #f8fafc);
   padding: 4px 0 8px;

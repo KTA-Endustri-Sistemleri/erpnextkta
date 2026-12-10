@@ -118,11 +118,11 @@ onMounted(() => void loadOpenOrders());
 </template>
 
 <style scoped>
-.pda-picking-view { min-height: calc(100vh - 56px); padding: 10px 12px 112px; overflow-x: clip; max-width: 100%; background: var(--bg-color); color: var(--text-color); }
+.pda-picking-view { min-height: calc(100vh - 56px - var(--pda-safe-top, 0px)); padding: 10px calc(12px + var(--pda-safe-right, 0px)) calc(112px + var(--pda-safe-bottom, 0px)) calc(12px + var(--pda-safe-left, 0px)); overflow-x: clip; max-width: 100%; background: var(--bg-color); color: var(--text-color); }
 .pda-picking-container { width: 100%; min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: 10px; }
 .pda-sticky-header {
   position: sticky;
-  top: var(--pda-sticky-top, 100px);
+  top: var(--pda-sticky-top, calc(100px + var(--pda-safe-top, 0px)));
   z-index: 30;
   background: var(--bg-color);
   padding: 4px 0 8px;

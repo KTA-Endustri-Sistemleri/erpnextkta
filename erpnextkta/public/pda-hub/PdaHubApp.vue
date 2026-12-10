@@ -156,7 +156,11 @@ const showSubbar = computed(
 const { isSubbarHidden, resetSubbar } = useScrollSubbar(() => !isLocked.value && showSubbar.value);
 watch([isLocked, activeModule, selectedCategoryKey], () => resetSubbar());
 
-const stickyTopPx = computed(() => (showSubbar.value && !isSubbarHidden.value ? "100px" : "56px"));
+const stickyTopPx = computed(() =>
+  showSubbar.value && !isSubbarHidden.value
+    ? "calc(100px + var(--pda-safe-top, 0px))"
+    : "calc(56px + var(--pda-safe-top, 0px))",
+);
 
 function handleSubbarBack() {
   if (activeModule.value !== "home") {
@@ -409,23 +413,24 @@ function onSelectAllModulesFromDrawer() {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 56px;
-  padding: 8px 12px;
-  background: var(--card-bg);
-  border-bottom: 1px solid var(--border-color);
+  min-height: calc(56px + var(--pda-safe-top, 0px));
+  padding: calc(8px + var(--pda-safe-top, 0px)) calc(12px + var(--pda-safe-right, 0px)) 8px calc(12px + var(--pda-safe-left, 0px));
+  background: var(--pda-topbar-bg, #1e293b);
+  color: var(--pda-topbar-text, #f8fafc);
+  border-bottom: 1px solid var(--pda-topbar-border, rgba(255, 255, 255, 0.14));
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 .pda-topbar-left, .pda-topbar-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.pda-brand { font-size: 0.96rem; font-weight: 800; color: var(--text-color); white-space: nowrap; }
+.pda-brand { font-size: 0.96rem; font-weight: 800; color: var(--pda-topbar-text, #f8fafc); white-space: nowrap; }
 .pda-subbar {
   position: sticky;
-  top: 56px;
+  top: calc(56px + var(--pda-safe-top, 0px));
   z-index: 35;
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 6px 12px;
+  padding: 6px calc(12px + var(--pda-safe-right, 0px)) 6px calc(12px + var(--pda-safe-left, 0px));
   background: var(--pda-surface-alt);
   border-bottom: 1px solid var(--border-color);
   transition: transform 0.2s ease, opacity 0.2s ease;
@@ -457,9 +462,9 @@ function onSelectAllModulesFromDrawer() {
 .pda-operator-pill {
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--text-color);
-  background: var(--pda-surface-alt);
-  border: 1px solid var(--border-color);
+  color: var(--pda-topbar-text, #f8fafc);
+  background: var(--pda-topbar-btn-bg, rgba(255, 255, 255, 0.1));
+  border: 1px solid var(--pda-topbar-btn-border, rgba(255, 255, 255, 0.18));
   border-radius: 999px;
   padding: 4px 10px;
   max-width: 130px;
@@ -467,20 +472,20 @@ function onSelectAllModulesFromDrawer() {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pda-timer-pill { font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.pda-timer-pill { font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--pda-topbar-muted, #cbd5e1); }
 .pda-topbar-btn {
   min-height: 38px;
   padding: 6px 10px;
   border-radius: 8px;
-  border: 1px solid var(--border-color);
-  background: var(--pda-surface-alt);
-  color: var(--text-color);
+  border: 1px solid var(--pda-topbar-btn-border, rgba(255, 255, 255, 0.18));
+  background: var(--pda-topbar-btn-bg, rgba(255, 255, 255, 0.1));
+  color: var(--pda-topbar-text, #f8fafc);
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
 }
-.pda-handover-btn { background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.25); color: var(--pda-danger); }
+.pda-handover-btn { background: var(--pda-topbar-danger-bg, rgba(239, 68, 68, 0.22)); border-color: var(--pda-topbar-danger-border, rgba(248, 113, 113, 0.42)); color: var(--pda-topbar-danger-text, #fecaca); }
 .pda-handover-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 .pda-hub-main { flex: 1; min-height: 0; }
 @media (max-width: 420px) { .pda-operator-pill { display: none; } }

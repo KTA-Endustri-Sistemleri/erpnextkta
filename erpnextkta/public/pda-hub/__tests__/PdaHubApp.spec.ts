@@ -511,7 +511,9 @@ describe("PdaHubApp", () => {
     const subbar = wrapper.find('[data-testid="pda-subbar"]');
     expect(subbar.exists()).toBe(true);
     expect(subbar.classes()).not.toContain("is-hidden");
-    expect((shell.element as HTMLElement).style.getPropertyValue("--pda-sticky-top")).toBe("100px");
+    expect((shell.element as HTMLElement).style.getPropertyValue("--pda-sticky-top")).toBe(
+      "calc(100px + var(--pda-safe-top, 0px))",
+    );
 
     const triggerScroll = async (y: number) => {
       Object.defineProperty(window, "scrollY", { value: y, configurable: true });
@@ -519,24 +521,32 @@ describe("PdaHubApp", () => {
       await flushPromises();
     };
 
-    // Scroll down past 48px -> subbar hides, sticky top shifts to 56px
+    // Scroll down past 48px -> subbar hides, sticky top shifts to 56px + safe-top
     await triggerScroll(80);
     expect(subbar.classes()).toContain("is-hidden");
-    expect((shell.element as HTMLElement).style.getPropertyValue("--pda-sticky-top")).toBe("56px");
+    expect((shell.element as HTMLElement).style.getPropertyValue("--pda-sticky-top")).toBe(
+      "calc(56px + var(--pda-safe-top, 0px))",
+    );
 
-    // Scroll back up (lastY - currentY > 4) -> subbar reappears, sticky top restores to 100px
+    // Scroll back up (lastY - currentY > 4) -> subbar reappears, sticky top restores to 100px + safe-top
     await triggerScroll(60);
     expect(subbar.classes()).not.toContain("is-hidden");
-    expect((shell.element as HTMLElement).style.getPropertyValue("--pda-sticky-top")).toBe("100px");
+    expect((shell.element as HTMLElement).style.getPropertyValue("--pda-sticky-top")).toBe(
+      "calc(100px + var(--pda-safe-top, 0px))",
+    );
 
     // Scroll down again, then return near top (<= 24px) -> subbar reappears
     await triggerScroll(120);
     expect(subbar.classes()).toContain("is-hidden");
-    expect((shell.element as HTMLElement).style.getPropertyValue("--pda-sticky-top")).toBe("56px");
+    expect((shell.element as HTMLElement).style.getPropertyValue("--pda-sticky-top")).toBe(
+      "calc(56px + var(--pda-safe-top, 0px))",
+    );
 
     await triggerScroll(16);
     expect(subbar.classes()).not.toContain("is-hidden");
-    expect((shell.element as HTMLElement).style.getPropertyValue("--pda-sticky-top")).toBe("100px");
+    expect((shell.element as HTMLElement).style.getPropertyValue("--pda-sticky-top")).toBe(
+      "calc(100px + var(--pda-safe-top, 0px))",
+    );
 
     wrapper.unmount();
   });

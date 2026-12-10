@@ -77,7 +77,7 @@ onUnmounted(() => window.removeEventListener("keydown", handleEsc));
 .pda-freeze-spinner { width: 34px; height: 34px; border: 3px solid rgba(37, 99, 235, 0.2); border-top-color: #2563eb; border-radius: 50%; animation: pda-spin 0.8s linear infinite; }
 @keyframes pda-spin { to { transform: rotate(360deg); } }
 .pda-freeze-text { margin: 0; font-size: 0.92rem; font-weight: 700; }
-.pda-toast-stack { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 1085; display: flex; flex-direction: column; gap: 0.5rem; width: min(92vw, 440px); pointer-events: none; }
+.pda-toast-stack { position: fixed; top: calc(14px + var(--pda-safe-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 1085; display: flex; flex-direction: column; gap: 0.5rem; width: min(92vw, 440px); pointer-events: none; }
 .pda-toast { padding: 0.75rem 1rem; border-radius: 0.65rem; font-size: 0.88rem; font-weight: 700; color: #ffffff; background: #1e293b; box-shadow: 0 12px 24px rgba(15, 23, 42, 0.3); text-align: center; }
 .pda-toast.ind-green { background: #15803d; }
 .pda-toast.ind-red { background: #b91c1c; }
