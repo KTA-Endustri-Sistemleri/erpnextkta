@@ -293,7 +293,7 @@ def _employee_has_pda_pin(employee_name: str) -> bool:
     return bool(pin)
 
 
-def get_pda_operators() -> list[dict]:
+def get_pda_operators(only_with_pin: bool = False) -> list[dict]:
     """Return active employees linked to enabled users holding any PDA module role."""
     employees = frappe.get_all(
         "Employee",
@@ -324,6 +324,9 @@ def get_pda_operators() -> list[dict]:
             continue
         if not _is_authorized_pda_user(emp.user_id):
             continue
+        has_pin = _employee_has_pda_pin(emp.name)
+        if only_with_pin and not has_pin:
+            continue
         operators.append(
             {
                 "employee": emp.employee or emp.name,
@@ -331,7 +334,7 @@ def get_pda_operators() -> list[dict]:
                 "employee_name": emp.employee_name,
                 "department": emp.department,
                 "user_id": emp.user_id,
-                "has_pin": _employee_has_pda_pin(emp.name),
+                "has_pin": has_pin,
             }
         )
     return operators
@@ -458,7 +461,7 @@ def get_pda_boot_data() -> dict:
     """Return PDA hub boot payload including lock state, operators, menu tree, and picking count."""
     _require_authorized_device_or_user()
     current_user = frappe.session.user or "Guest"
-    operators = get_pda_operators()
+    operators = get_pda_operators(only_with_pin=True)
     active_operator = _get_active_operator_profile(current_user, operators)
     open_picking_count = frappe.db.count(
         "KTA Line Replenishment Order",

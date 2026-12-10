@@ -2338,3 +2338,4 @@ PDA Toplu Depo Transferi ({0} Koli -> {1}): {2},PDA-Sammellagerumbuchung ({0} Ge
 Aktif Koli Sayısı,Aktive Gebindeanzahl
 Alt Koliler,Untergeordnete Gebinde
 Bu parti için aktif stok bakiyesi bulunmamaktadır: {0},Für diese Charge ist kein aktiver Bestand vorhanden: {0}
+PIN tanımlı yetkili personel bulunamadı.,Kein autorisierter Mitarbeiter mit PIN gefunden.

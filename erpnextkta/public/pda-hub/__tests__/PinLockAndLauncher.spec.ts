@@ -108,9 +108,10 @@ describe("PinLockScreen.vue", () => {
     });
 
     const cards = wrapper.findAll("[data-testid='operator-card']");
-    expect(cards).toHaveLength(2);
+    expect(cards).toHaveLength(1);
     expect(cards[0].text()).toContain("Ali Yılmaz");
-    expect(cards[1].text()).toContain("PIN Yok");
+    expect(wrapper.text()).not.toContain("Ayşe Demir");
+    expect(wrapper.text()).not.toContain("PIN Yok");
 
     await cards[0].trigger("click");
     expect(wrapper.find("[data-testid='pin-keypad']").exists()).toBe(true);
@@ -157,6 +158,18 @@ describe("PinLockScreen.vue", () => {
     expect(
       wrapper.findAll("[data-testid='pin-dot'].filled")
     ).toHaveLength(0);
+  });
+
+  it("renders empty state when all operators have has_pin=false", () => {
+    const pinlessOperators = sampleOperators.map((op) => ({ ...op, has_pin: false }));
+    const wrapper = mount(PinLockScreen, {
+      props: { operators: pinlessOperators },
+    });
+
+    expect(wrapper.findAll("[data-testid='operator-card']")).toHaveLength(0);
+    expect(wrapper.find(".pin-empty").text()).toContain(
+      "PIN tanımlı yetkili personel bulunamadı."
+    );
   });
 });
 
