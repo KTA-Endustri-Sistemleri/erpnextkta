@@ -85,4 +85,26 @@ describe("PDA PWA", () => {
       expect(fs.existsSync(path.join(iconsDir, fileName))).toBe(true);
     }
   });
+
+  it("defines centralized safe-area and dark topbar tokens and uses them in PDA shell components", () => {
+    const bundleCss = fs.readFileSync(path.join(pdaHubDir, "pda-hub.bundle.css"), "utf-8");
+    expect(bundleCss).toContain("--pda-safe-top: env(safe-area-inset-top, 0px)");
+    expect(bundleCss).toContain("--pda-topbar-bg: #1e293b");
+
+    const pdaHubAppPath = path.join(pdaHubDir, "PdaHubApp.vue");
+    const pdaHubAppSource = fs.readFileSync(pdaHubAppPath, "utf-8");
+    expect(pdaHubAppSource.split("\n").length).toBeLessThanOrEqual(500);
+
+    const componentPaths = [
+      pdaHubAppPath,
+      path.join(pdaHubDir, "components", "PdaMenuDrawer.vue"),
+      path.join(pdaHubDir, "components", "PinLockScreen.vue"),
+      path.join(pdaHubDir, "components", "PdaOverlays.vue"),
+    ];
+
+    for (const filePath of componentPaths) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      expect(content).toContain("var(--pda-safe-top");
+    }
+  });
 });

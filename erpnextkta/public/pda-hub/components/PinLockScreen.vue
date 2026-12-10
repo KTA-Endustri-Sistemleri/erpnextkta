@@ -228,7 +228,18 @@ onUnmounted(() => window.removeEventListener("keydown", handleKeyDown));
 </template>
 
 <style scoped>
-.pin-lock-screen { min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 1rem; background: var(--bg-color, #f8fafc); color: var(--text-color, #0f172a); }
+.pin-lock-screen { min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: calc(1rem + var(--pda-safe-top, 0px)) calc(1rem + var(--pda-safe-right, 0px)) calc(1rem + var(--pda-safe-bottom, 0px)) calc(1rem + var(--pda-safe-left, 0px)); background: var(--bg-color, #f8fafc); color: var(--text-color, #0f172a); }
+.pin-lock-screen::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--pda-safe-top, 0px);
+  background: var(--pda-topbar-bg, #1e293b);
+  z-index: 40;
+  pointer-events: none;
+}
 .pin-lock-container { width: 100%; max-width: 540px; display: flex; flex-direction: column; gap: 0.9rem; }
 .pin-brand-head { display: flex; align-items: center; gap: 0.8rem; padding: 0.9rem 1rem; background: #1e293b; color: #ffffff; border-radius: 0.85rem; }
 .pin-logo { font-size: 1.75rem; }

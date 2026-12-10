@@ -208,8 +208,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border-color, #e2e8f0);
+  padding: calc(14px + var(--pda-safe-top, 0px)) 16px 14px calc(16px + var(--pda-safe-left, 0px));
+  background: var(--pda-topbar-bg, #1e293b);
+  color: var(--pda-topbar-text, #f8fafc);
+  border-bottom: 1px solid var(--pda-topbar-border, rgba(255, 255, 255, 0.14));
 }
 
 .pda-drawer-brand {
@@ -224,9 +226,9 @@ onUnmounted(() => {
   min-width: 40px;
   min-height: 40px;
   border-radius: 10px;
-  border: 1px solid var(--border-color, #e2e8f0);
-  background: var(--pda-surface-alt, #f1f5f9);
-  color: var(--text-color, #0f172a);
+  border: 1px solid var(--pda-topbar-btn-border, rgba(255, 255, 255, 0.18));
+  background: var(--pda-topbar-btn-bg, rgba(255, 255, 255, 0.1));
+  color: var(--pda-topbar-text, #f8fafc);
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
@@ -235,7 +237,7 @@ onUnmounted(() => {
 .pda-drawer-body {
   flex: 1;
   overflow-y: auto;
-  padding: 12px;
+  padding: 12px 12px calc(12px + var(--pda-safe-bottom, 0px)) calc(12px + var(--pda-safe-left, 0px));
   display: flex;
   flex-direction: column;
   gap: 14px;
