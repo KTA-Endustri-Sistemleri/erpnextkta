@@ -5,3 +5,6 @@ url: "https://kta-endustri-sistemleri.github.io"
 
 markdown: kramdown
 theme: null
+
+exclude:
+  - superpowers
