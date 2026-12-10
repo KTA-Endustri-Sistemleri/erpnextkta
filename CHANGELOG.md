@@ -3,6 +3,94 @@
 
 
 
+## 🚀 v4.14.1 (2026-12-10)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **pda**: filter PIN lock screen to operators with configured PIN
+      
+      
+    
+      
+      
+        
+- **pda**: handle iOS PWA safe-area insets and integrated dark topbar
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Chores
+
+    
+      
+      
+        
+- **deps**: upgrade vitest and vue test dependencies
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Documentation
+
+    
+      
+      
+        
+- **security**: add GitHub Security Advisory policy
+      
+      
+    
+      
+      
+        
+- **calisma-karti**: add role-based illustrated training guides and pdfs
+      
+      
+    
+      
+      
+        
+- **pda**: add illustrated training guide and a4 pdf booklet
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.14.0 (2026-12-05)
 
 
