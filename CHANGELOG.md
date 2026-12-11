@@ -3,6 +3,35 @@
 
 
 
+## 🚀 v4.14.2 (2026-12-11)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **docs**: exclude superpowers from Pages build
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.14.1 (2026-12-10)
 
 
