@@ -12,11 +12,13 @@ import {
 } from "../utils/pdaPreferences";
 import { playBeep } from "../../line-replenishment-pda/utils/audio";
 import PdaPinSettingsCard from "../components/PdaPinSettingsCard.vue";
+import PdaDeviceSettingsCard from "../components/PdaDeviceSettingsCard.vue";
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
 const emit = defineEmits<{
   (e: "pin-updated"): void;
+  (e: "device-updated", payload: { is_registered_device: boolean; device_name: string | null }): void;
 }>();
 
 const loading = ref(true);
@@ -152,6 +154,20 @@ function onPinUpdated() {
   void loadSettingsData();
 }
 
+function onDeviceUpdated(payload: { is_registered_device: boolean; device_name: string | null }) {
+  if (settings.value) {
+    settings.value = {
+      ...settings.value,
+      is_registered_device: payload.is_registered_device,
+      device_name: payload.device_name,
+      ...(payload.is_registered_device
+        ? {}
+        : { device_authorized_by: null, device_authorized_on: null }),
+    };
+  }
+  emit("device-updated", payload);
+}
+
 onMounted(() => {
   void loadSettingsData();
 });
@@ -177,6 +193,17 @@ onMounted(() => {
         :can-manage-operator-pins="settings.can_manage_operator_pins"
         :manageable-operators="settings.manageable_operators"
         @pin-updated="onPinUpdated"
+      />
+
+      <PdaDeviceSettingsCard
+        :can-manage-devices="Boolean(settings.can_manage_pda_devices)"
+        :is-device-admin-role="Boolean(settings.is_device_admin_role)"
+        :is-pda-pin-session="Boolean(settings.is_pda_pin_session)"
+        :is-registered-device="Boolean(settings.is_registered_device)"
+        :device-name="settings.device_name ?? null"
+        :authorized-by="settings.device_authorized_by ?? null"
+        :authorized-on="settings.device_authorized_on ?? null"
+        @device-updated="onDeviceUpdated"
       />
 
       <section class="pda-module-card" data-testid="printer-settings-card">

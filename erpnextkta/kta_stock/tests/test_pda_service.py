@@ -1,5 +1,4 @@
 import json
-import time
 from unittest.mock import MagicMock, patch
 
 import frappe
@@ -8,10 +7,14 @@ from frappe.utils.password import remove_encrypted_password, set_encrypted_passw
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
+from erpnextkta.kta_stock.pda_session_guard import (
+    enforce_pda_pin_session_isolation,
+    is_pda_pin_session,
+    on_session_creation,
+)
 from erpnextkta.kta_stock.services.pda_service import (
     ALLOWED_PDA_ROLES,
     PDA_DEVICE_COOKIE,
-    PDA_DEVICE_TTL_SECONDS,
     PDA_INACTIVITY_TIMEOUT_SEC,
     get_pda_boot_data,
     get_pda_operators,
@@ -41,9 +44,17 @@ class TestPdaService(KTABaseTestCase):
         super().setUp()
         self._saved_local = {
             attr: getattr(frappe.local, attr, _MISSING)
-            for attr in ("request", "request_ip", "cookie_manager", "login_manager")
+            for attr in (
+                "request",
+                "request_ip",
+                "cookie_manager",
+                "login_manager",
+                "form_dict",
+            )
         }
         frappe.cache().delete_keys("pda_pin_fail:")
+        frappe.cache().delete_keys("pda_pin_sid:")
+        frappe.cache().delete_keys("pda_dev_touch:")
         setup()
         self._ensure_zebra_templates()
 
@@ -245,6 +256,10 @@ class TestPdaService(KTABaseTestCase):
     def tearDown(self):
         frappe.set_user("Administrator")
         frappe.cache().delete_keys("pda_pin_fail:")
+        frappe.cache().delete_keys("pda_pin_sid:")
+        frappe.cache().delete_keys("pda_dev_touch:")
+        frappe.local.flags.pop("redirect_location", None)
+        frappe.local.flags.pop("_kta_pin_login_in_progress", None)
         for attr, val in self._saved_local.items():
             if val is _MISSING:
                 if hasattr(frappe.local, attr):
@@ -424,28 +439,29 @@ class TestPdaService(KTABaseTestCase):
     def test_device_token_roundtrip_and_tamper_rejection(self):
         token = issue_pda_device_token("test-pda-device-01")
         self.assertIsInstance(token, str)
-        self.assertIn(".", token)
         self.assertTrue(verify_pda_device_token(token))
 
-        payload_b64, sig_hex = token.rsplit(".", 1)
-        flipped = "0" if sig_hex[-1] != "0" else "1"
-        tampered_sig = f"{payload_b64}.{sig_hex[:-1]}{flipped}"
-        self.assertFalse(verify_pda_device_token(tampered_sig))
+        stored_hash = frappe.db.get_value(
+            "KTA PDA Device", "test-pda-device-01", "token_hash"
+        )
+        self.assertTrue(stored_hash)
+        self.assertNotEqual(stored_hash, token)
 
-        tampered_payload = f"A{payload_b64[1:]}.{sig_hex}"
-        self.assertFalse(verify_pda_device_token(tampered_payload))
-
+        self.assertFalse(verify_pda_device_token(f"{token}x"))
         self.assertFalse(verify_pda_device_token(None))
         self.assertFalse(verify_pda_device_token(""))
         self.assertFalse(verify_pda_device_token("invalid-token"))
         self.assertFalse(verify_pda_device_token("ğüşi.1234"))
 
-        now = time.time()
-        with patch("erpnextkta.kta_stock.services.pda_service.time.time") as mock_time:
-            mock_time.return_value = now
-            short_lived = issue_pda_device_token("test-pda-device-02")
-            mock_time.return_value = now + PDA_DEVICE_TTL_SECONDS + 5
-            self.assertFalse(verify_pda_device_token(short_lived))
+        # Disabling device immediately revokes token
+        frappe.db.set_value("KTA PDA Device", "test-pda-device-01", "enabled", 0)
+        self.assertFalse(verify_pda_device_token(token))
+
+        # Re-issuing re-enables and rotates hash
+        token2 = issue_pda_device_token("test-pda-device-01")
+        self.assertNotEqual(token2, token)
+        self.assertFalse(verify_pda_device_token(token))
+        self.assertTrue(verify_pda_device_token(token2))
 
     def test_guest_without_device_cookie_rejected_on_boot_and_pin(self):
         emp_name = self._ensure_test_pda_operator(
@@ -768,18 +784,132 @@ class TestPdaService(KTABaseTestCase):
         self.assertEqual(res["user"], emp_doc.user_id)
         self.assertEqual(res["employee"], emp_name)
         self.assertEqual(res["employee_name"], emp_doc.employee_name)
+        self.assertTrue(res.get("is_pda_pin_session"))
         self.assertTrue(res.get("csrf_token"))
         self.assertEqual(frappe.session.user, emp_doc.user_id)
-        self.assertIn(PDA_DEVICE_COOKIE, frappe.local.cookie_manager.cookies)
+        self.assertTrue(is_pda_pin_session())
+        self.assertNotIn(PDA_DEVICE_COOKIE, frappe.local.cookie_manager.cookies)
+        self.assertEqual(
+            frappe.db.get_value("KTA PDA Device", "pda-login-device", "last_operator"),
+            emp_name,
+        )
 
         boot = get_pda_boot_data()
         self.assertFalse(boot["is_locked"])
         self.assertEqual(boot["current_user"], emp_doc.user_id)
         self.assertEqual(boot["active_operator"]["name"], emp_name)
         self.assertTrue(boot["device_authorized"])
+        self.assertTrue(boot["is_registered_device"])
+        self.assertEqual(boot["device_name"], "pda-login-device")
+        self.assertTrue(boot["is_pda_pin_session"])
         self.assertEqual(boot["inactivity_timeout_sec"], PDA_INACTIVITY_TIMEOUT_SEC)
         self.assertIsInstance(boot["operators"], list)
         self.assertIsInstance(boot["open_picking_count"], int)
+
+    def test_verify_pda_pin_rejects_unregistered_personal_device(self):
+        emp_name = self._ensure_test_pda_operator(
+            email="pda_op_personal@example.com",
+            first_name="_Test PDA Personal",
+            department="AMBAR - KTA",
+            pin="4829",
+        )
+        self._set_request_with_cookie(token=None)
+        frappe.set_user("pda_op_personal@example.com")
+
+        boot = get_pda_boot_data()
+        self.assertFalse(boot["is_locked"])
+        self.assertFalse(boot["is_registered_device"])
+        self.assertFalse(boot["device_authorized"])
+        self.assertIsNone(boot["device_name"])
+        self.assertEqual(boot["operators"], [])
+        self.assertIsNotNone(boot["active_operator"])
+        self.assertEqual(boot["active_operator"]["name"], emp_name)
+
+        with self.assertRaises(frappe.PermissionError):
+            verify_pda_pin(emp_name, "4829")
+
+        logout_res = pda_handover_logout()
+        self.assertTrue(logout_res["ok"])
+        self.assertTrue(logout_res["is_locked"])
+        self.assertFalse(logout_res["device_authorized"])
+        self.assertFalse(logout_res["is_registered_device"])
+        self.assertTrue(logout_res["redirect_to_login"])
+        self.assertIn(PDA_DEVICE_COOKIE, frappe.local.cookie_manager.to_delete)
+
+    def test_pda_pin_session_isolation_blocks_desk_and_non_pda_apis_and_clears_on_password_login(
+        self,
+    ):
+        emp_name = self._ensure_test_pda_operator(
+            email="pda_op_iso@example.com",
+            first_name="_Test PDA Isolation",
+            department="AMBAR - KTA",
+            pin="2468",
+        )
+        device_token = issue_pda_device_token("pda-isolation-device")
+        self._set_request_with_cookie(token=device_token)
+        frappe.set_user("Guest")
+
+        verify_pda_pin(emp_name, "2468")
+        self.assertTrue(is_pda_pin_session())
+
+        for allowed_path in (
+            "/pda",
+            "/pda/",
+            "/pda-manifest.webmanifest",
+            "/pda-sw.js",
+            "/assets/erpnextkta/pda-hub/test.js",
+            "/files/test.png",
+            "/api/method/erpnextkta.kta_stock.services.pda_service.get_pda_boot_data",
+            "/api/method/erpnextkta.kta_stock.page.line_replenishment_picking.line_replenishment_picking.get_open_replenishment_orders",
+            "/api/method/erpnextkta.kta_stock.line_replenishment_service.complete_line_replenishment_picking",
+            "/api/method/logout",
+            "/api/method/frappe.handler.logout",
+        ):
+            self._set_request_with_cookie(token=device_token, path=allowed_path)
+            frappe.form_dict = frappe._dict()
+            enforce_pda_pin_session_isolation()
+
+        for allowed_cmd in (
+            "erpnextkta.kta_stock.services.pda_service.get_pda_boot_data",
+            "logout",
+            "frappe.handler.logout",
+        ):
+            self._set_request_with_cookie(token=device_token, path="/api/method")
+            frappe.form_dict = frappe._dict({"cmd": allowed_cmd})
+            enforce_pda_pin_session_isolation()
+
+        for desk_path in ("/app", "/desk", "/app/item"):
+            self._set_request_with_cookie(token=device_token, path=desk_path)
+            frappe.form_dict = frappe._dict()
+            frappe.local.flags.pop("redirect_location", None)
+            with self.assertRaises(frappe.Redirect):
+                enforce_pda_pin_session_isolation()
+            self.assertEqual(
+                getattr(frappe.local.flags, "redirect_location", None), "/pda"
+            )
+
+        for blocked_api in (
+            "/api/method/frappe.client.get_list",
+            "/api/resource/Item",
+        ):
+            self._set_request_with_cookie(token=device_token, path=blocked_api)
+            frappe.form_dict = frappe._dict()
+            with self.assertRaises(frappe.PermissionError):
+                enforce_pda_pin_session_isolation()
+
+        self._set_request_with_cookie(token=device_token, path="/")
+        frappe.form_dict = frappe._dict({"cmd": "frappe.client.get_list"})
+        with self.assertRaises(frappe.PermissionError):
+            enforce_pda_pin_session_isolation()
+
+        # Password-based login triggers on_session_creation without _kta_pin_login_in_progress
+        frappe.local.flags._kta_pin_login_in_progress = False
+        on_session_creation()
+        self.assertFalse(is_pda_pin_session())
+
+        self._set_request_with_cookie(token=device_token, path="/app")
+        frappe.form_dict = frappe._dict()
+        enforce_pda_pin_session_isolation()
 
     def test_verify_pda_pin_rate_limits_after_five_failures_and_rejects_missing_pin(
         self,
@@ -854,20 +984,21 @@ class TestPdaService(KTABaseTestCase):
         self.assertTrue(logout_res["ok"])
         self.assertTrue(logout_res["is_locked"])
         self.assertTrue(logout_res["device_authorized"])
+        self.assertTrue(logout_res["is_registered_device"])
+        self.assertFalse(logout_res["redirect_to_login"])
         self.assertTrue(logout_res.get("csrf_token"))
         self.assertNotEqual(logout_res["csrf_token"], old_csrf)
         self.assertEqual(frappe.session.user, "Guest")
+        self.assertFalse(is_pda_pin_session())
 
-        preserved_cookie = frappe.local.cookie_manager.cookies.get(PDA_DEVICE_COOKIE)
-        self.assertIsNotNone(preserved_cookie)
-        self.assertTrue(preserved_cookie.get("httponly"))
         self.assertNotIn(PDA_DEVICE_COOKIE, frappe.local.cookie_manager.to_delete)
 
         # Device cookie keeps working after handover logout
-        self._set_request_with_cookie(token=preserved_cookie["value"])
+        self._set_request_with_cookie(token=device_token)
         boot = get_pda_boot_data()
         self.assertTrue(boot["is_locked"])
         self.assertTrue(boot["device_authorized"])
+        self.assertTrue(boot["is_registered_device"])
         self.assertEqual(boot["current_user"], "Guest")
 
         relogin_res = verify_pda_pin(emp_name, "6248")

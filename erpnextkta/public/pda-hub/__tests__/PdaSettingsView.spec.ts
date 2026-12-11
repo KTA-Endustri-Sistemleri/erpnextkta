@@ -17,6 +17,13 @@ function makeSettingsData(overrides: Record<string, any> = {}) {
     department: "AMBAR - KTA",
     has_pin: false,
     can_manage_operator_pins: false,
+    can_manage_pda_devices: false,
+    is_device_admin_role: false,
+    is_registered_device: false,
+    device_name: null,
+    device_authorized_by: null,
+    device_authorized_on: null,
+    is_pda_pin_session: false,
     authorized_printers: [
       { name: "ZEBRA-01", printer_name: "Ambar Etiket 1", ip: "10.0.0.10", port: 9100 },
       { name: "ZEBRA-02", printer_name: "Ambar Etiket 2", ip: "10.0.0.11", port: 9100 },
@@ -284,5 +291,151 @@ describe("PdaSettingsView.vue", () => {
       "Zebra Printer Preferences",
     );
     wrapper.unmount();
+  });
+
+  it("hides PdaDeviceSettingsCard for non-System Manager users", async () => {
+    window.frappe.call = vi.fn(async () => ({
+      message: makeSettingsData({
+        is_device_admin_role: false,
+        can_manage_pda_devices: false,
+      }),
+    }));
+
+    const wrapper = mount(PdaSettingsView);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="device-settings-card"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("shows password-login hint and hides register/revoke controls for System Manager in PIN session", async () => {
+    window.frappe.call = vi.fn(async () => ({
+      message: makeSettingsData({
+        is_device_admin_role: true,
+        is_pda_pin_session: true,
+        can_manage_pda_devices: false,
+      }),
+    }));
+
+    const wrapper = mount(PdaSettingsView);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="device-settings-card"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="device-pin-session-hint"]').text()).toContain(
+      "Paylaşımlı terminal kaydı veya yetki iptali için ERPNext parolanızla giriş yapmalısınız.",
+    );
+    expect(wrapper.find('[data-testid="register-device-btn"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="revoke-device-btn"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("registers and revokes shared PDA device for System Manager password session", async () => {
+    const callMock = vi.fn(async (opts: any) => {
+      if (opts.method.endsWith("pda_get_settings_data")) {
+        return {
+          message: makeSettingsData({
+            is_device_admin_role: true,
+            is_pda_pin_session: false,
+            can_manage_pda_devices: true,
+            is_registered_device: false,
+          }),
+        };
+      }
+      if (opts.method.endsWith("pda_register_current_device")) {
+        return {
+          message: {
+            ok: true,
+            is_registered_device: true,
+            device_name: "AMBAR-ZEBRA-01",
+          },
+        };
+      }
+      if (opts.method.endsWith("pda_revoke_current_device")) {
+        return {
+          message: {
+            ok: true,
+            is_registered_device: false,
+            device_name: null,
+          },
+        };
+      }
+      return { message: {} };
+    });
+    window.frappe.call = callMock;
+    window.frappe.show_alert = vi.fn();
+    window.frappe.confirm = vi.fn((_msg: string, onConfirm: () => void) => {
+      onConfirm();
+    });
+
+    const wrapper = mount(PdaSettingsView);
+    await flushPromises();
+
+    // Register form visible initially
+    expect(wrapper.find('[data-testid="device-settings-card"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="register-device-btn"]').exists()).toBe(true);
+
+    // Empty name validation blocks RPC
+    await wrapper.find('[data-testid="register-device-btn"]').trigger("click");
+    expect(callMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "erpnextkta.kta_stock.services.pda_service.pda_register_current_device",
+      }),
+    );
+
+    // Register with name + notes
+    await wrapper.find('[data-testid="device-name-input"]').setValue("AMBAR-ZEBRA-01");
+    await wrapper.find('[data-testid="device-notes-input"]').setValue("Ana Ambar");
+    await wrapper.find('[data-testid="register-device-btn"]').trigger("click");
+    await flushPromises();
+
+    expect(callMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "erpnextkta.kta_stock.services.pda_service.pda_register_current_device",
+        args: {
+          device_name: "AMBAR-ZEBRA-01",
+          notes: "Ana Ambar",
+        },
+      }),
+    );
+    expect(wrapper.emitted("device-updated")?.[0]).toEqual([
+      { is_registered_device: true, device_name: "AMBAR-ZEBRA-01" },
+    ]);
+    expect(wrapper.find('[data-testid="registered-device-info"]').text()).toContain("AMBAR-ZEBRA-01");
+    expect(wrapper.find('[data-testid="revoke-device-btn"]').exists()).toBe(true);
+
+    // Revoke device via frappe.confirm
+    await wrapper.find('[data-testid="revoke-device-btn"]').trigger("click");
+    await flushPromises();
+
+    expect(window.frappe.confirm).toHaveBeenCalledTimes(1);
+    expect(callMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "erpnextkta.kta_stock.services.pda_service.pda_revoke_current_device",
+      }),
+    );
+    expect(wrapper.emitted("device-updated")?.[1]).toEqual([
+      { is_registered_device: false, device_name: null },
+    ]);
+    expect(wrapper.find('[data-testid="register-device-btn"]').exists()).toBe(true);
+    wrapper.unmount();
+
+    // Also verify authorizedBy display when loaded already registered
+    window.frappe.call = vi.fn(async () => ({
+      message: makeSettingsData({
+        is_device_admin_role: true,
+        is_pda_pin_session: false,
+        can_manage_pda_devices: true,
+        is_registered_device: true,
+        device_name: "AMBAR-ZEBRA-02",
+        device_authorized_by: "admin@example.com",
+        device_authorized_on: "2026-12-11 10:00:00",
+      }),
+    }));
+    const registeredWrapper = mount(PdaSettingsView);
+    await flushPromises();
+    const infoText = registeredWrapper.find('[data-testid="registered-device-info"]').text();
+    expect(infoText).toContain("AMBAR-ZEBRA-02");
+    expect(infoText).toContain("admin@example.com");
+    registeredWrapper.unmount();
   });
 });

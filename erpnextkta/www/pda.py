@@ -4,9 +4,9 @@ from frappe.boot import load_translations
 
 from erpnextkta.kta_stock.services.pda_service import (
     ALL_PDA_ROLES,
+    clear_pda_device_cookie,
     get_pda_boot_data,
     has_valid_pda_device_cookie,
-    set_pda_device_cookie,
 )
 
 no_cache = 1
@@ -17,6 +17,7 @@ def get_context(context):
     """Prepare auth-guarded boot context for the standalone /pda terminal."""
     if frappe.session.user == "Guest":
         if not has_valid_pda_device_cookie():
+            clear_pda_device_cookie()
             frappe.local.flags.redirect_location = "/login?redirect-to=/pda"
             raise frappe.Redirect
     else:
@@ -26,7 +27,6 @@ def get_context(context):
                 _("Bu sayfaya erişim yetkiniz bulunmamaktadır."),
                 frappe.PermissionError,
             )
-        set_pda_device_cookie()
 
     bootinfo = frappe._dict(
         {

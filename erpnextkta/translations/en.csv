@@ -2350,3 +2350,28 @@ Aktif Koli Sayısı,Active Box Count
 Alt Koliler,Child Boxes
 Bu parti için aktif stok bakiyesi bulunmamaktadır: {0},No active stock balance found for this batch: {0}
 PIN tanımlı yetkili personel bulunamadı.,No authorized employee with a PIN found.
+Paylaşımlı Terminal Kaydı,Shared Terminal Registration
+Cihaz Adı,Device Name
+Notlar (Opsiyonel),Notes (Optional)
+Bu Cihazı Paylaşımlı Terminal Olarak Kaydet,Register This Device as Shared Terminal
+Bu Cihazın Yetkisini Kaldır,Revoke This Device
+Paylaşımlı terminal kaydı veya yetki iptali için ERPNext parolanızla giriş yapmalısınız.,Sign in with your ERPNext password to register or revoke a shared terminal.
+Bu cihaz paylaşımlı PDA terminali olarak kayıtlı değil.,This device is not registered as a shared PDA terminal.
+Cihaz kaydı yalnızca ERPNext parolası ile açılmış oturumlarda yapılabilir.,Device registration is only allowed in password-authenticated sessions.
+PIN oturumu yalnızca PDA ekranlarına erişebilir. ERPNext Desk için şifrenizle giriş yapın.,PIN sessions can only access PDA screens. Sign in with your password for ERPNext Desk.
+Kayıtlı Terminal,Registered Terminal
+Yetkilendiren,Authorized By
+Cihaz başarıyla paylaşımlı terminal olarak kaydedildi.,Device registered as a shared terminal successfully.
+Cihaz yetkisi kaldırıldı.,Device authorization revoked.
+Çıkış Yap,Logout
+Paylaşımlı Terminal Yönetimi,Shared Terminal Management
+Notlar,Notes
+Opsiyonel konum veya cihaz açıklaması,Optional location or device description
+Cihaz adı zorunludur.,Device name is required.
+Cihaz paylaşımlı terminal olarak kaydedildi.,Device registered as a shared terminal.
+Cihaz paylaşımlı terminal olarak kaydedilemedi.,Failed to register device as a shared terminal.
+Kayıtlı Cihaz,Registered Device
+Yetkilendirme Tarihi,Authorized On
+Bu cihazın paylaşımlı terminal yetkisini kaldırmak istediğinizden emin misiniz?,Are you sure you want to revoke shared terminal access for this device?
+Cihazın paylaşımlı terminal yetkisi kaldırıldı.,Shared terminal access revoked for this device.
+Cihazın yetkisi kaldırılamadı.,Failed to revoke device access.

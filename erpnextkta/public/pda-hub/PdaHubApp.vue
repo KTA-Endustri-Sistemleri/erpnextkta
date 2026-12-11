@@ -1,19 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type {
-  PdaBootData,
-  PdaMenuCategory,
-  PdaModuleKey,
-  PdaOperator,
-  PdaScreenKey,
-  PdaUtilityScreenKey,
-  VerifyPdaPinResponse,
-} from "./types";
-import {
-  initFrappeShim,
-  setRuntimeTranslations,
-  updateCsrfToken,
-} from "./utils/frappeShim";
+import type { PdaBootData, PdaMenuCategory, PdaModuleKey, PdaOperator, PdaScreenKey, PdaUtilityScreenKey, VerifyPdaPinResponse } from "./types";
+import { initFrappeShim, setRuntimeTranslations, updateCsrfToken } from "./utils/frappeShim";
 import { applyTheme, getStoredTheme } from "./utils/pdaPreferences";
 import { useInactivityLock } from "./composables/useInactivityLock";
 import { useScrollSubbar } from "./composables/useScrollSubbar";
@@ -40,6 +28,7 @@ const boot: PdaBootData = {
   current_user: rawBoot?.current_user || "Guest",
   active_operator: rawBoot?.active_operator || null,
   device_authorized: Boolean(rawBoot?.device_authorized),
+  is_registered_device: rawBoot?.is_registered_device,
   inactivity_timeout_sec: Number(rawBoot?.inactivity_timeout_sec || 300),
   operators: Array.isArray(rawBoot?.operators) ? rawBoot.operators : [],
   open_picking_count: Number(rawBoot?.open_picking_count || 0),
@@ -47,6 +36,7 @@ const boot: PdaBootData = {
 };
 
 const isLocked = ref<boolean>(Boolean(boot.is_locked));
+const isRegisteredDevice = ref<boolean>(Boolean(boot.is_registered_device ?? boot.device_authorized));
 const currentUser = ref<string>(boot.current_user);
 const activeOperator = ref<PdaOperator | null>(boot.active_operator);
 const operators = ref<PdaOperator[]>(boot.operators);
@@ -76,34 +66,38 @@ function handleAuthExpired() {
 
 initFrappeShim({ onAuthExpired: handleAuthExpired });
 
+function redirectToLogin() {
+  window.location.assign("/login?redirect-to=/pda");
+}
+
 async function handleHandoverLogout() {
   if (handingOver.value) return;
   handingOver.value = true;
+  let shouldRedirect = !isRegisteredDevice.value;
   try {
     const res = await window.frappe.call({
       method: "erpnextkta.kta_stock.services.pda_service.pda_handover_logout",
     });
-    if (res?.message?.csrf_token) {
-      updateCsrfToken(res.message.csrf_token);
-    }
-    if (
-      res?.message?.lang &&
-      res?.message?.messages &&
-      typeof res.message.messages === "object"
-    ) {
+    if (res?.message?.csrf_token) updateCsrfToken(res.message.csrf_token);
+    if (res?.message?.lang && res?.message?.messages && typeof res.message.messages === "object") {
       setRuntimeTranslations(res.message.lang, res.message.messages);
     }
+    if (res?.message?.redirect_to_login) shouldRedirect = true;
   } catch {
-    // Always fall back to locked state on device handover even if network drops.
+    // Always fall back to locked/redirect state on handover even if network drops.
   } finally {
-    isLocked.value = true;
-    activeOperator.value = null;
-    clearMenuSessionState();
     handingOver.value = false;
   }
+  if (shouldRedirect) {
+    redirectToLogin();
+    return;
+  }
+  isLocked.value = true;
+  activeOperator.value = null;
+  clearMenuSessionState();
 }
 
-const lockEnabled = computed(() => !isLocked.value);
+const lockEnabled = computed(() => !isLocked.value && isRegisteredDevice.value);
 const timeoutMs = Math.max(10_000, Number(boot.inactivity_timeout_sec || 300) * 1000);
 
 const { remainingSeconds } = useInactivityLock({
@@ -211,6 +205,9 @@ async function refreshBootState() {
     if (nextBoot.current_user) {
       currentUser.value = nextBoot.current_user;
     }
+    if (typeof nextBoot.is_registered_device === "boolean") {
+      isRegisteredDevice.value = nextBoot.is_registered_device;
+    }
     if (Array.isArray(nextBoot.menu_categories)) {
       menuCategories.value = nextBoot.menu_categories;
       if (nextBoot.menu_categories.length === 1) {
@@ -271,6 +268,11 @@ function handlePinUpdated() {
   void refreshBootState();
 }
 
+function handleDeviceUpdated(payload: { is_registered_device: boolean; device_name: string | null }) {
+  isRegisteredDevice.value = payload.is_registered_device;
+  void refreshBootState();
+}
+
 function onSelectModule(moduleKey: PdaScreenKey) {
   activeModule.value = moduleKey;
 }
@@ -326,7 +328,7 @@ function onSelectAllModulesFromDrawer() {
           <span class="pda-operator-pill" :title="operatorDisplayName">
             👤 {{ operatorDisplayName }}
           </span>
-          <span class="pda-timer-pill" data-testid="inactivity-timer">
+          <span v-if="isRegisteredDevice" class="pda-timer-pill" data-testid="inactivity-timer">
             {{ formattedCountdown }}
           </span>
           <button
@@ -336,7 +338,7 @@ function onSelectAllModulesFromDrawer() {
             :disabled="handingOver"
             @click="handleHandoverLogout"
           >
-            {{ __("Devret") }} ↩
+            {{ isRegisteredDevice ? __("Devret") : __("Çıkış Yap") }} ↩
           </button>
         </div>
       </header>
@@ -383,6 +385,7 @@ function onSelectAllModulesFromDrawer() {
         <PdaSettingsView
           v-else-if="activeModule === 'settings'"
           @pin-updated="handlePinUpdated"
+          @device-updated="handleDeviceUpdated"
         />
       </main>
     </div>
@@ -408,84 +411,38 @@ function onSelectAllModulesFromDrawer() {
 .pda-hub-root { min-height: 100vh; overflow-x: clip; background: var(--bg-color); color: var(--text-color); }
 .pda-hub-shell { min-height: 100vh; overflow-x: clip; display: flex; flex-direction: column; }
 .pda-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   min-height: calc(56px + var(--pda-safe-top, 0px));
   padding: calc(8px + var(--pda-safe-top, 0px)) calc(12px + var(--pda-safe-right, 0px)) 8px calc(12px + var(--pda-safe-left, 0px));
-  background: var(--pda-topbar-bg, #1e293b);
-  color: var(--pda-topbar-text, #f8fafc);
-  border-bottom: 1px solid var(--pda-topbar-border, rgba(255, 255, 255, 0.14));
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  background: var(--pda-topbar-bg, #1e293b); color: var(--pda-topbar-text, #f8fafc);
+  border-bottom: 1px solid var(--pda-topbar-border, rgba(255, 255, 255, 0.14)); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 .pda-topbar-left, .pda-topbar-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pda-brand { font-size: 0.96rem; font-weight: 800; color: var(--pda-topbar-text, #f8fafc); white-space: nowrap; }
 .pda-subbar {
-  position: sticky;
-  top: calc(56px + var(--pda-safe-top, 0px));
-  z-index: 35;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 6px calc(12px + var(--pda-safe-right, 0px)) 6px calc(12px + var(--pda-safe-left, 0px));
-  background: var(--pda-surface-alt);
-  border-bottom: 1px solid var(--border-color);
-  transition: transform 0.2s ease, opacity 0.2s ease;
+  position: sticky; top: calc(56px + var(--pda-safe-top, 0px)); z-index: 35; display: flex; align-items: center; gap: 10px;
+  min-height: 44px; padding: 6px calc(12px + var(--pda-safe-right, 0px)) 6px calc(12px + var(--pda-safe-left, 0px));
+  background: var(--pda-surface-alt); border-bottom: 1px solid var(--border-color); transition: transform 0.2s ease, opacity 0.2s ease;
 }
 .pda-subbar.is-hidden { transform: translateY(-100%); opacity: 0; pointer-events: none; }
 .pda-subbar-back-btn {
-  flex-shrink: 0;
-  min-height: 34px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border-color);
-  background: var(--card-bg);
-  color: var(--text-color);
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
+  flex-shrink: 0; min-height: 34px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border-color);
+  background: var(--card-bg); color: var(--text-color); font-size: 0.82rem; font-weight: 700; cursor: pointer; white-space: nowrap;
 }
 .pda-subbar-breadcrumb {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.88rem;
-  font-weight: 800;
-  color: var(--text-color);
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.88rem; font-weight: 800; color: var(--text-color);
 }
 .pda-operator-pill {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--pda-topbar-text, #f8fafc);
-  background: var(--pda-topbar-btn-bg, rgba(255, 255, 255, 0.1));
-  border: 1px solid var(--pda-topbar-btn-border, rgba(255, 255, 255, 0.18));
-  border-radius: 999px;
-  padding: 4px 10px;
-  max-width: 130px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 0.78rem; font-weight: 600; color: var(--pda-topbar-text, #f8fafc);
+  background: var(--pda-topbar-btn-bg, rgba(255, 255, 255, 0.1)); border: 1px solid var(--pda-topbar-btn-border, rgba(255, 255, 255, 0.18));
+  border-radius: 999px; padding: 4px 10px; max-width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .pda-timer-pill { font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--pda-topbar-muted, #cbd5e1); }
 .pda-topbar-btn {
-  min-height: 38px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--pda-topbar-btn-border, rgba(255, 255, 255, 0.18));
-  background: var(--pda-topbar-btn-bg, rgba(255, 255, 255, 0.1));
-  color: var(--pda-topbar-text, #f8fafc);
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
+  min-height: 38px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--pda-topbar-btn-border, rgba(255, 255, 255, 0.18));
+  background: var(--pda-topbar-btn-bg, rgba(255, 255, 255, 0.1)); color: var(--pda-topbar-text, #f8fafc);
+  font-size: 0.82rem; font-weight: 700; cursor: pointer; white-space: nowrap;
 }
 .pda-handover-btn { background: var(--pda-topbar-danger-bg, rgba(239, 68, 68, 0.22)); border-color: var(--pda-topbar-danger-border, rgba(248, 113, 113, 0.42)); color: var(--pda-topbar-danger-text, #fecaca); }
 .pda-handover-btn:disabled { opacity: 0.6; cursor: not-allowed; }

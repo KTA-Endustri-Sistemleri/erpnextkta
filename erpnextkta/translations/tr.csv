@@ -1537,3 +1537,28 @@ Aktif Koli Sayısı,Aktif Koli Sayısı
 Alt Koliler,Alt Koliler
 Bu parti için aktif stok bakiyesi bulunmamaktadır: {0},Bu parti için aktif stok bakiyesi bulunmamaktadır: {0}
 PIN tanımlı yetkili personel bulunamadı.,PIN tanımlı yetkili personel bulunamadı.
+Paylaşımlı Terminal Kaydı,Paylaşımlı Terminal Kaydı
+Cihaz Adı,Cihaz Adı
+Notlar (Opsiyonel),Notlar (Opsiyonel)
+Bu Cihazı Paylaşımlı Terminal Olarak Kaydet,Bu Cihazı Paylaşımlı Terminal Olarak Kaydet
+Bu Cihazın Yetkisini Kaldır,Bu Cihazın Yetkisini Kaldır
+Paylaşımlı terminal kaydı veya yetki iptali için ERPNext parolanızla giriş yapmalısınız.,Paylaşımlı terminal kaydı veya yetki iptali için ERPNext parolanızla giriş yapmalısınız.
+Bu cihaz paylaşımlı PDA terminali olarak kayıtlı değil.,Bu cihaz paylaşımlı PDA terminali olarak kayıtlı değil.
+Cihaz kaydı yalnızca ERPNext parolası ile açılmış oturumlarda yapılabilir.,Cihaz kaydı yalnızca ERPNext parolası ile açılmış oturumlarda yapılabilir.
+PIN oturumu yalnızca PDA ekranlarına erişebilir. ERPNext Desk için şifrenizle giriş yapın.,PIN oturumu yalnızca PDA ekranlarına erişebilir. ERPNext Desk için şifrenizle giriş yapın.
+Kayıtlı Terminal,Kayıtlı Terminal
+Yetkilendiren,Yetkilendiren
+Cihaz başarıyla paylaşımlı terminal olarak kaydedildi.,Cihaz başarıyla paylaşımlı terminal olarak kaydedildi.
+Cihaz yetkisi kaldırıldı.,Cihaz yetkisi kaldırıldı.
+Çıkış Yap,Çıkış Yap
+Paylaşımlı Terminal Yönetimi,Paylaşımlı Terminal Yönetimi
+Notlar,Notlar
+Opsiyonel konum veya cihaz açıklaması,Opsiyonel konum veya cihaz açıklaması
+Cihaz adı zorunludur.,Cihaz adı zorunludur.
+Cihaz paylaşımlı terminal olarak kaydedildi.,Cihaz paylaşımlı terminal olarak kaydedildi.
+Cihaz paylaşımlı terminal olarak kaydedilemedi.,Cihaz paylaşımlı terminal olarak kaydedilemedi.
+Kayıtlı Cihaz,Kayıtlı Cihaz
+Yetkilendirme Tarihi,Yetkilendirme Tarihi
+Bu cihazın paylaşımlı terminal yetkisini kaldırmak istediğinizden emin misiniz?,Bu cihazın paylaşımlı terminal yetkisini kaldırmak istediğinizden emin misiniz?
+Cihazın paylaşımlı terminal yetkisi kaldırıldı.,Cihazın paylaşımlı terminal yetkisi kaldırıldı.
+Cihazın yetkisi kaldırılamadı.,Cihazın yetkisi kaldırılamadı.

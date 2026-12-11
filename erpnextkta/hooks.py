@@ -293,7 +293,9 @@ ignore_links_on_delete = ["KTA Stock Label", "KTA Print Log"]
 
 # Request Events
 # ----------------
-# before_request = ["erpnextkta.utils.before_request"]
+before_request = [
+    "erpnextkta.kta_stock.pda_session_guard.enforce_pda_pin_session_isolation"
+]
 # after_request = ["erpnextkta.utils.after_request"]
 
 update_website_context = "erpnextkta.middlewares.update_website_context"
@@ -454,3 +456,8 @@ doctype_js = {
 doctype_list_js = {"Purchase Receipt": "public/js/purchase_receipt_list.js"}
 
 extend_boot_session = "erpnextkta.boot.boot_session"
+
+# Session Lifecycle
+# -----------------
+on_session_creation = "erpnextkta.kta_stock.pda_session_guard.on_session_creation"
+on_logout = "erpnextkta.kta_stock.pda_session_guard.on_logout"

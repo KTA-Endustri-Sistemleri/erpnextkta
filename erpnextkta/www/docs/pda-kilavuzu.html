@@ -774,8 +774,8 @@
         <p>Barkod alanları donanımsal tarayıcı hızını bekler. Klavyeden tek tek yazılan veya yapıştırılan kodlar güvenlik uyarısı ile engellenir.</p>
       </div>
       <div class="pda-golden-card">
-        <h3>3. Vardiya Sonunda Devret</h3>
-        <p>Terminal başka bir operatöre geçerken mutlaka sağ üstteki <strong>Devret ↩</strong> butonuna dokunarak aktif oturumu kilitleyin.</p>
+        <h3>3. Vardiya Sonunda Devret / Çıkış Yap</h3>
+        <p>Kayıtlı paylaşımlı terminal başka bir operatöre geçerken sağ üstteki <strong>Devret ↩</strong> butonuna basarak oturumu kilitleyin; kişisel/kayıtsız cihazda ise <strong>Çıkış Yap</strong> ile <code>/login</code> ekranına dönün.</p>
       </div>
     </div>
   </section>
@@ -817,8 +817,13 @@
         </div>
 
         <div class="kta-doc-info warning">
-          <strong>Güvenlik Kuralları &amp; Vardiya Devri:</strong>
-          Üst çubuktaki <code>05:00</code> sayacı her dokunuşta yenilenir; <strong>5 dakika</strong> hareketsizlikte ekran otomatik kilitlenir. Art arda <strong>5 hatalı PIN</strong> denemesinde hesap güvenlik amacıyla <strong>5 dakika (300 sn)</strong> beklemeye alınır. Vardiya veya mola devrinde sağ üstteki <strong>Devret ↩</strong> butonuna basarak oturumu hemen sonlandırın.
+          <strong>Cihaz Yetkilendirme, Güvenlik Kuralları &amp; PIN Desk İzolasyonu:</strong>
+          <ul style="margin: 8px 0 0; padding-left: 18px;">
+            <li><strong>Kişisel / Kayıtsız Cihazlar:</strong> Kişisel cihazlarda otomatik cihaz çerezi (<code>kta_pda_device</code>) verilmez ve operatör PIN listesi açılmaz. Kullanıcı <code>/login?redirect-to=/pda</code> üzerinden ERPNext parolası ile giriş yapar, otomatik kilit sayacı çalışmaz ve <strong>Çıkış Yap</strong> butonuna basıldığında <code>/login</code> ekranına yönlendirilir.</li>
+            <li><strong>Paylaşımlı Saha Terminalleri (<code>KTA PDA Device</code>):</strong> Yalnızca <code>System Manager</code> tarafından <strong>ERPNext parolası ile açılmış bir oturumda</strong> <code>Ayarlar → Paylaşımlı Terminal Kaydı</code> üzerinden açıkça kaydedilen terminallerde PIN kart listesi açılır. İstenildiği anda <code>KTA PDA Device</code> kaydı üzerinden yetki kaldırılabilir.</li>
+            <li><strong>Vardiya Devri &amp; Kilit:</strong> Kayıtlı paylaşımlı terminallerde üst çubuktaki <code>05:00</code> sayacı her dokunuşta yenilenir; <strong>5 dakika</strong> hareketsizlikte ekran otomatik kilitlenir. Art arda <strong>5 hatalı PIN</strong> denemesinde hesap güvenlik amacıyla <strong>5 dakika (300 sn)</strong> beklemeye alınır. Vardiya devrinde <strong>Devret ↩</strong> butonuna basın.</li>
+            <li><strong>PIN Oturumu Desk İzolasyonu:</strong> 4 haneli PIN ile açılan oturumlar kesin olarak yalnızca <code>/pda</code> ekranlarına erişebilir; ERPNext Desk (<code>/app</code>) arayüzünü açamaz. ERPNext Desk için şifrenizle giriş yapın.</li>
+          </ul>
         </div>
       </div>
 
@@ -858,7 +863,7 @@
             <li class="pda-step-item">
               <span class="pda-badge-num">2</span>
               <div class="pda-step-text">
-                <strong>Devret ↩ &amp; Oturum Sayacı:</strong> Sağ üstteki <code>05:00</code> kalan hareketsizlik süresini gösterir. <strong>Devret ↩</strong> oturumu kapatıp PIN ekranına döner.
+                <strong>Devret ↩ / Çıkış Yap &amp; Oturum Sayacı:</strong> Kayıtlı paylaşımlı terminallerde sağ üstteki <code>05:00</code> kalan hareketsizlik süresini gösterir; <strong>Devret ↩</strong> oturumu kapatıp PIN ekranına döner. Kişisel/kayıtsız cihazlarda ise sayaç yerine <strong>Çıkış Yap</strong> butonu yer alır ve <code>/login</code> ekranına yönlendirir.
               </div>
             </li>
             <li class="pda-step-item">
@@ -1313,6 +1318,12 @@
                 <strong>Tema / Ses / Dil:</strong> Saha aydınlatmasına göre <strong>Açık Tema</strong> veya <strong>Koyu Tema</strong>, barkod geri bildirimi için <strong>Sesli Uyarılar</strong> ve <strong>Türkçe / English / Deutsch</strong> arayüz dilini seçin.
               </div>
             </li>
+            <li class="pda-step-item">
+              <span class="pda-badge-num">4</span>
+              <div class="pda-step-text">
+                <strong>Paylaşımlı Terminal Kaydı (Yalnızca System Manager + Parola Oturumu):</strong> Saha el terminalini <code>KTA PDA Device</code> olarak yetkilendirmek için <strong>Cihaz Adı</strong> (ve isteğe bağlı not) girip <strong>Bu Cihazı Paylaşımlı Terminal Olarak Kaydet</strong> butonuna basın veya mevcut yetkiyi <strong>Bu Cihazın Yetkisini Kaldır</strong> ile iptal edin. PIN ile açılmış oturumlarda cihaz kaydı/iptali yapılamaz; önce ERPNext parolası ile giriş gerekir.
+              </div>
+            </li>
           </ul>
         </div>
       </div>
@@ -1384,6 +1395,16 @@
             <td>Yanlış yazıcı seçimi veya seçili Zebra yazıcının ağ/çevrimdışı bağlantı sorunu.</td>
             <td><code>☰ Menü → AYARLAR</code> bölümüne girip <strong>Bağlantıyı Test Et</strong> ile yazıcı durumunu kontrol edin; gerekirse Yedek Yazıcıya geçin.</td>
           </tr>
+          <tr>
+            <td><strong>PIN oturumu yalnızca PDA ekranlarına erişebilir</strong></td>
+            <td>4 haneli PIN ile açılmış oturumdan ERPNext Desk (<code>/app</code>) veya PDA dışı bir ekran açılmaya çalışılması.</td>
+            <td>PIN oturumları güvenlik gereği yalnızca <code>/pda</code> ile sınırlıdır. ERPNext Desk için <code>/login</code> üzerinden kullanıcı parolanızla giriş yapın.</td>
+          </tr>
+          <tr>
+            <td><strong>Paylaşımlı terminal kaydı / iptali yapılamıyor</strong></td>
+            <td>İşlemin <code>System Manager</code> olmayan bir hesapla veya PIN ile açılmış bir oturumda denenmesi.</td>
+            <td>Yetkili bir <code>System Manager</code> kullanıcısıyla ERPNext parolası kullanarak giriş yapın ve <code>Ayarlar → Paylaşımlı Terminal Kaydı</code> üzerinden işlemi tekrarlayın.</td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -1452,8 +1473,8 @@
         <p>Tüm barkodları cihazın fiziksel tarama tetiğiyle okut; manuel klavye girişi sistem tarafından engellenir.</p>
       </div>
       <div class="pda-golden-card">
-        <h3>Altın Kural 3 · Vardiya Sonunda Devret</h3>
-        <p>Cihazı bırakmadan sağ üstteki <strong>Devret ↩</strong> butonuna basarak oturumunu kilitle.</p>
+        <h3>Altın Kural 3 · Devret / Çıkış Yap</h3>
+        <p>Paylaşımlı terminalde <strong>Devret ↩</strong> ile PIN ekranına dönün; kişisel cihazda <strong>Çıkış Yap</strong> ile oturumu kapatın.</p>
       </div>
     </div>
   </section>

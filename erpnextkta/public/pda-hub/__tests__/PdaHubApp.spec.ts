@@ -110,6 +110,7 @@ describe("PdaHubApp", () => {
     document.documentElement.removeAttribute("data-theme");
     document.documentElement.lang = "tr";
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -548,6 +549,171 @@ describe("PdaHubApp", () => {
       "calc(100px + var(--pda-safe-top, 0px))",
     );
 
+    wrapper.unmount();
+  });
+
+  it("handles personal unregistered mode: hides timer, shows Çıkış Yap, skips auto-lock, and redirects on logout", async () => {
+    vi.useFakeTimers();
+    const assignMock = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign: assignMock });
+
+    window.__KTA_PDA_BOOT__ = makeBoot({
+      is_locked: false,
+      device_authorized: false,
+      is_registered_device: false,
+      active_operator: {
+        name: "EMP-0001",
+        employee: "EMP-0001",
+        employee_name: "Ali Yılmaz",
+        department: "Depo",
+        user_id: "ali@example.com",
+        has_pin: true,
+      },
+      inactivity_timeout_sec: 10,
+      menu_categories: [STOCK_CATEGORY],
+    });
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("pda_handover_logout")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            message: { ok: true, is_locked: true, device_authorized: false, redirect_to_login: true, csrf_token: "logged-out-csrf" },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ message: {} }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const wrapper = mount(PdaHubApp);
+    expect(wrapper.find('[data-testid="inactivity-timer"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="handover-btn"]').text()).toContain("Çıkış Yap");
+
+    // Inactivity timer must NOT auto-lock on personal unregistered terminal
+    await vi.advanceTimersByTimeAsync(15_000);
+    await flushPromises();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("pda_handover_logout"),
+      expect.any(Object),
+    );
+    expect(wrapper.find('[data-testid="operator-card"]').exists()).toBe(false);
+
+    // Clicking Çıkış Yap calls logout and redirects to /login?redirect-to=/pda without showing PinLockScreen
+    await wrapper.find('[data-testid="handover-btn"]').trigger("click");
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("pda_handover_logout"),
+      expect.any(Object),
+    );
+    expect(assignMock).toHaveBeenCalledWith("/login?redirect-to=/pda");
+    expect(wrapper.find('[data-testid="operator-card"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("updates shared mode state when PdaSettingsView emits device-updated and redirects if server requests redirect_to_login", async () => {
+    const assignMock = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign: assignMock });
+
+    window.__KTA_PDA_BOOT__ = makeBoot({
+      is_locked: false,
+      device_authorized: false,
+      is_registered_device: false,
+      active_operator: {
+        name: "EMP-0001",
+        employee: "EMP-0001",
+        employee_name: "Ali Yılmaz",
+        department: "Depo",
+        user_id: "ali@example.com",
+        has_pin: true,
+      },
+      menu_categories: [STOCK_CATEGORY],
+    });
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("pda_get_settings_data")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            message: {
+              has_employee: true,
+              employee: "EMP-0001",
+              employee_name: "Ali Yılmaz",
+              department: "AMBAR - KTA",
+              has_pin: true,
+              can_manage_operator_pins: false,
+              can_manage_pda_devices: true,
+              is_device_admin_role: true,
+              is_registered_device: false,
+              device_name: null,
+              device_authorized_by: null,
+              device_authorized_on: null,
+              is_pda_pin_session: false,
+              authorized_printers: [],
+              printer_preferences: { printer: null, fallback_printer: null, disabled: 1 },
+              user_language: "tr",
+              manageable_operators: [],
+            },
+          }),
+        };
+      }
+      if (url.includes("pda_register_current_device")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            message: { ok: true, is_registered_device: true, device_name: "AMBAR-ZEBRA-01" },
+          }),
+        };
+      }
+      if (url.includes("get_pda_boot_data")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            message: makeBoot({ is_locked: false, is_registered_device: true, device_name: "AMBAR-ZEBRA-01" }),
+          }),
+        };
+      }
+      if (url.includes("pda_handover_logout")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            message: { ok: true, redirect_to_login: true, csrf_token: "revoked-csrf" },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ message: {} }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const wrapper = mount(PdaHubApp);
+    expect(wrapper.find('[data-testid="inactivity-timer"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="handover-btn"]').text()).toContain("Çıkış Yap");
+
+    await wrapper.find('[data-testid="topbar-menu-btn"]').trigger("click");
+    (document.body.querySelector('[data-testid="drawer-item-settings"]') as HTMLElement).click();
+    await flushPromises();
+
+    await wrapper.find('[data-testid="device-name-input"]').setValue("AMBAR-ZEBRA-01");
+    await wrapper.find('[data-testid="register-device-btn"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="inactivity-timer"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="handover-btn"]').text()).toContain("Devret");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("get_pda_boot_data"),
+      expect.any(Object),
+    );
+
+    // Even in shared mode, if server responds redirect_to_login=true, redirect instead of locking
+    await wrapper.find('[data-testid="handover-btn"]').trigger("click");
+    await flushPromises();
+    expect(assignMock).toHaveBeenCalledWith("/login?redirect-to=/pda");
     wrapper.unmount();
   });
 });
