@@ -2339,3 +2339,28 @@ Aktif Koli Sayısı,Aktive Gebindeanzahl
 Alt Koliler,Untergeordnete Gebinde
 Bu parti için aktif stok bakiyesi bulunmamaktadır: {0},Für diese Charge ist kein aktiver Bestand vorhanden: {0}
 PIN tanımlı yetkili personel bulunamadı.,Kein autorisierter Mitarbeiter mit PIN gefunden.
+Paylaşımlı Terminal Kaydı,Registrierung Gemeinsamer Terminals
+Cihaz Adı,Gerätename
+Notlar (Opsiyonel),Notizen (Optional)
+Bu Cihazı Paylaşımlı Terminal Olarak Kaydet,Dieses Gerät als Gemeinsames Terminal Registrieren
+Bu Cihazın Yetkisini Kaldır,Geräteberechtigung Widerrufen
+Paylaşımlı terminal kaydı veya yetki iptali için ERPNext parolanızla giriş yapmalısınız.,"Melden Sie sich mit Ihrem ERPNext-Passwort an, um ein gemeinsames Terminal zu registrieren oder zu widerrufen."
+Bu cihaz paylaşımlı PDA terminali olarak kayıtlı değil.,Dieses Gerät ist nicht als gemeinsames PDA-Terminal registriert.
+Cihaz kaydı yalnızca ERPNext parolası ile açılmış oturumlarda yapılabilir.,Die Geräteregistrierung ist nur in passwortauthentifizierten Sitzungen zulässig.
+PIN oturumu yalnızca PDA ekranlarına erişebilir. ERPNext Desk için şifrenizle giriş yapın.,PIN-Sitzungen können nur auf PDA-Bildschirme zugreifen. Melden Sie sich für ERPNext Desk mit Ihrem Passwort an.
+Kayıtlı Terminal,Registriertes Terminal
+Yetkilendiren,Autorisiert von
+Cihaz başarıyla paylaşımlı terminal olarak kaydedildi.,Gerät erfolgreich als gemeinsames Terminal registriert.
+Cihaz yetkisi kaldırıldı.,Geräteberechtigung widerrufen.
+Çıkış Yap,Abmelden
+Paylaşımlı Terminal Yönetimi,Verwaltung Gemeinsamer Terminals
+Notlar,Notizen
+Opsiyonel konum veya cihaz açıklaması,Optionale Standort- oder Gerätebeschreibung
+Cihaz adı zorunludur.,Gerätename ist erforderlich.
+Cihaz paylaşımlı terminal olarak kaydedildi.,Gerät als gemeinsames Terminal registriert.
+Cihaz paylaşımlı terminal olarak kaydedilemedi.,Gerät konnte nicht als gemeinsames Terminal registriert werden.
+Kayıtlı Cihaz,Registriertes Gerät
+Yetkilendirme Tarihi,Autorisiert Am
+Bu cihazın paylaşımlı terminal yetkisini kaldırmak istediğinizden emin misiniz?,Möchten Sie die gemeinsame Terminalberechtigung für dieses Gerät wirklich widerrufen?
+Cihazın paylaşımlı terminal yetkisi kaldırıldı.,Gemeinsame Terminalberechtigung für dieses Gerät widerrufen.
+Cihazın yetkisi kaldırılamadı.,Geräteberechtigung konnte nicht widerrufen werden.

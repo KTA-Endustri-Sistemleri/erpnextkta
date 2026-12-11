@@ -8,7 +8,6 @@ from werkzeug.wrappers import Request
 from erpnextkta.kta_stock.services.pda_service import (
     PDA_DEVICE_COOKIE,
     issue_pda_device_token,
-    verify_pda_device_token,
 )
 from erpnextkta.kta_stock.setup import (
     PDA_ROLE_STOCK_USER,
@@ -266,9 +265,28 @@ class TestPdaPortal(KTABaseTestCase):
 
         self.assertEqual(pda_boot["current_user"], "Guest")
         self.assertIs(pda_boot["device_authorized"], True)
+        self.assertIs(pda_boot["is_registered_device"], True)
+        self.assertEqual(pda_boot["device_name"], "test-portal-device-01")
         self.assertIs(pda_boot["is_locked"], True)
         self.assertIsInstance(pda_boot["operators"], list)
         self.assertTrue(any(op["name"] == emp_name for op in pda_boot["operators"]))
+
+    def test_pda_guest_with_disabled_device_cookie_redirects_to_login(self):
+        token = issue_pda_device_token("test-portal-disabled-01")
+        frappe.db.set_value("KTA PDA Device", "test-portal-disabled-01", "enabled", 0)
+        self._set_request_with_cookie(token=token, path="/pda")
+        frappe.set_user("Guest")
+
+        from erpnextkta.www.pda import get_context
+
+        with self.assertRaises(frappe.Redirect):
+            get_context(frappe._dict())
+
+        self.assertEqual(
+            getattr(frappe.local.flags, "redirect_location", None),
+            "/login?redirect-to=/pda",
+        )
+        self.assertIn(PDA_DEVICE_COOKIE, frappe.local.cookie_manager.to_delete)
 
     def test_pda_unauthorized_logged_in_user_throws_permission_error(self):
         email = "pda_portal_no_stock@example.com"
@@ -285,7 +303,9 @@ class TestPdaPortal(KTABaseTestCase):
         with self.assertRaises(frappe.PermissionError):
             get_context(frappe._dict())
 
-    def test_pda_authorized_stock_user_populates_boot_and_sets_device_cookie(self):
+    def test_pda_authorized_stock_user_on_personal_device_does_not_set_cookie_or_list_operators(
+        self,
+    ):
         emp_name = self._ensure_test_pda_operator(
             email="pda_portal_stock@example.com",
             first_name="_Test PDA Portal Stock Op",
@@ -313,17 +333,16 @@ class TestPdaPortal(KTABaseTestCase):
 
         self.assertEqual(pda_boot["current_user"], "pda_portal_stock@example.com")
         self.assertIs(pda_boot["is_locked"], False)
-        self.assertIs(pda_boot["device_authorized"], True)
+        self.assertIs(pda_boot["device_authorized"], False)
+        self.assertIs(pda_boot["is_registered_device"], False)
+        self.assertIsNone(pda_boot["device_name"])
+        self.assertEqual(pda_boot["operators"], [])
         self.assertIsNotNone(pda_boot.get("active_operator"))
         self.assertEqual(pda_boot["active_operator"]["name"], emp_name)
         self.assertEqual(
             pda_boot["active_operator"]["user_id"], "pda_portal_stock@example.com"
         )
-
-        cookie_entry = frappe.local.cookie_manager.cookies.get(PDA_DEVICE_COOKIE)
-        self.assertIsNotNone(cookie_entry)
-        self.assertTrue(cookie_entry.get("httponly"))
-        self.assertTrue(verify_pda_device_token(cookie_entry.get("value")))
+        self.assertNotIn(PDA_DEVICE_COOKIE, frappe.local.cookie_manager.cookies)
 
     def test_pda_full_page_render_contains_app_mount_and_bundles(self):
         email = "pda_portal_render@example.com"
@@ -450,9 +469,9 @@ class TestPdaPortal(KTABaseTestCase):
         pda_boot = json.loads(ctx.pda_boot_json)
         self.assertEqual(pda_boot["current_user"], pure_email)
         self.assertEqual([c["key"] for c in pda_boot["menu_categories"]], ["stock"])
-        cookie_entry = frappe.local.cookie_manager.cookies.get(PDA_DEVICE_COOKIE)
-        self.assertIsNotNone(cookie_entry)
-        self.assertTrue(verify_pda_device_token(cookie_entry.get("value")))
+        self.assertIs(pda_boot["is_registered_device"], False)
+        self.assertEqual(pda_boot["operators"], [])
+        self.assertNotIn(PDA_DEVICE_COOKIE, frappe.local.cookie_manager.cookies)
 
         office_email = f"pda_portal_office_{uid}@example.com"
         self._ensure_user_with_roles(

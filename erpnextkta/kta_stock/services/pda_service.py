@@ -1,16 +1,15 @@
-import base64
 import hashlib
 import hmac
 import json
 import re
-import time
+import secrets
 from urllib.parse import unquote
 
 import frappe
 from erpnext.stock.utils import get_incoming_rate
 from frappe import _
 from frappe.translate import get_all_translations
-from frappe.utils import cint, flt, nowdate, nowtime
+from frappe.utils import cint, flt, now_datetime, nowdate, nowtime
 from frappe.utils.password import (
     check_password,
     get_decrypted_password,
@@ -18,6 +17,11 @@ from frappe.utils.password import (
 )
 
 from erpnextkta.kta_stock.label_manager import enqueue_print_labels_by_names
+from erpnextkta.kta_stock.pda_session_guard import (
+    clear_pda_pin_session,
+    is_pda_pin_session,
+    mark_pda_pin_session,
+)
 from erpnextkta.kta_stock.services.relabeling_service import (
     create_package_merge_repack,
     create_package_split_repack,
@@ -107,7 +111,7 @@ def _compute_all_pda_roles() -> set[str]:
 ALL_PDA_ROLES = _compute_all_pda_roles()
 ALLOWED_PDA_ROLES = ALL_PDA_ROLES
 PDA_DEVICE_COOKIE = "kta_pda_device"
-PDA_DEVICE_TTL_SECONDS = 30 * 24 * 3600
+PDA_DEVICE_TTL_SECONDS = 180 * 24 * 3600
 PDA_INACTIVITY_TIMEOUT_SEC = 300
 _EPSILON = 1e-6
 _LABEL_TYPES = ("Depo Giriş Etiketi", "İş Emri Etiketi")
@@ -117,106 +121,203 @@ _PDA_PIN_LOCKOUT_SECONDS = 300
 _PDA_PIN_RE = re.compile(r"^[0-9]{4}$")
 _PDA_SUPPORTED_LANGS = ("tr", "en", "de")
 _PDA_PIN_ADMIN_ROLES = {"Stock Manager", "System Manager"}
+_PDA_DEVICE_ADMIN_ROLES = {"System Manager"}
 _PDA_PWD_LOCKOUT_PREFIX = "pda_pwd_fail:"
+_PDA_DEVICE_TOUCH_PREFIX = "pda_dev_touch:"
+_PDA_DEVICE_TOUCH_TTL_SEC = 300
 
 
-def _get_pda_signing_secret() -> bytes:
-    """Resolve the HMAC signing secret from site config or System Settings fallback."""
-    conf = getattr(frappe.local, "conf", None)
-    secret = conf.get("secret_key") if conf else None
-    if not secret:
-        secret = frappe.get_site_config().get("encryption_key")
-    if not secret:
-        secret = frappe.db.get_value("System Settings", None, "modified")
-    if not secret:
-        secret = "kta-pda-fallback-secret"
-    return str(secret).encode("utf-8")
+def _hash_pda_device_token(raw_token: str) -> str:
+    """Return hex SHA-256 hash of a raw ASCII PDA device token."""
+    return hashlib.sha256(raw_token.encode("ascii")).hexdigest()
 
 
-def _sign_payload(payload_b64: str) -> str:
-    """Return hex HMAC-SHA256 digest for a base64url-encoded token payload."""
-    return hmac.new(
-        _get_pda_signing_secret(),
-        payload_b64.encode("ascii"),
-        hashlib.sha256,
-    ).hexdigest()
+def _extract_request_meta() -> tuple[str | None, str | None]:
+    """Extract client IP and truncated User-Agent from active request."""
+    req = getattr(frappe.local, "request", None)
+    ip_addr = getattr(frappe.local, "request_ip", None) or (
+        getattr(req, "remote_addr", None) if req else None
+    )
+    clean_ip = str(ip_addr).strip()[:140] if ip_addr else None
+    headers = getattr(req, "headers", None) if req else None
+    ua = headers.get("User-Agent") if headers else None
+    clean_ua = str(ua).strip()[:140] if ua else None
+    return clean_ip, clean_ua
+
+
+def register_pda_device(
+    device_name: str,
+    notes: str | None = None,
+    authorized_by: str | None = None,
+) -> tuple[str, dict]:
+    """Create a new DB-backed KTA PDA Device record and return (raw_token, device_dict)."""
+    clean_name = (device_name or "").strip()
+    if not clean_name:
+        frappe.throw(_("Cihaz adı zorunludur."), frappe.ValidationError)
+
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = _hash_pda_device_token(raw_token)
+    now = now_datetime()
+    ip_addr, user_agent = _extract_request_meta()
+    auth_user = (
+        authorized_by or getattr(frappe.session, "user", None) or "Administrator"
+    )
+
+    doc = frappe.get_doc(
+        {
+            "doctype": "KTA PDA Device",
+            "device_name": clean_name,
+            "enabled": 1,
+            "notes": (notes or "").strip() or None,
+            "token_hash": token_hash,
+            "authorized_by": auth_user,
+            "authorized_on": now,
+            "last_seen_on": now,
+            "last_ip": ip_addr,
+            "user_agent": user_agent,
+        }
+    )
+    doc.insert(ignore_permissions=True)
+
+    return raw_token, {
+        "name": doc.name,
+        "device_name": doc.device_name,
+        "enabled": cint(doc.enabled),
+        "authorized_by": doc.authorized_by,
+        "authorized_on": doc.authorized_on,
+        "last_seen_on": doc.last_seen_on,
+        "last_operator": doc.last_operator,
+    }
 
 
 def issue_pda_device_token(device_id: str | None = None) -> str:
-    """Issue a 30-day HMAC-SHA256 signed device authorization token."""
-    now = int(time.time())
-    payload = {
-        "did": (device_id or frappe.generate_hash(length=16)),
-        "iat": now,
-        "exp": now + PDA_DEVICE_TTL_SECONDS,
-    }
-    raw_json = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode(
-        "utf-8"
+    """Create or update a KTA PDA Device record and return a fresh raw device token."""
+    clean_name = (
+        device_id or ""
+    ).strip() or f"PDA-{frappe.generate_hash(length=8).upper()}"
+    if frappe.db.exists("KTA PDA Device", clean_name):
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = _hash_pda_device_token(raw_token)
+        now = now_datetime()
+        ip_addr, user_agent = _extract_request_meta()
+        frappe.db.set_value(
+            "KTA PDA Device",
+            clean_name,
+            {
+                "enabled": 1,
+                "token_hash": token_hash,
+                "authorized_by": getattr(frappe.session, "user", None)
+                or "Administrator",
+                "authorized_on": now,
+                "last_seen_on": now,
+                "last_ip": ip_addr,
+                "user_agent": user_agent,
+            },
+        )
+        return raw_token
+
+    raw_token, _ = register_pda_device(device_name=clean_name)
+    return raw_token
+
+
+def get_valid_pda_device_from_token(token: str | None) -> dict | None:
+    """Validate raw device token against enabled KTA PDA Device records."""
+    if not token or not isinstance(token, str):
+        return None
+    clean_token = token.strip()
+    if not clean_token or not clean_token.isascii():
+        return None
+
+    token_hash = _hash_pda_device_token(clean_token)
+    device = frappe.db.get_value(
+        "KTA PDA Device",
+        {"token_hash": token_hash, "enabled": 1},
+        [
+            "name",
+            "device_name",
+            "enabled",
+            "authorized_by",
+            "authorized_on",
+            "last_seen_on",
+            "last_operator",
+        ],
+        as_dict=True,
     )
-    payload_b64 = base64.urlsafe_b64encode(raw_json).decode("ascii").rstrip("=")
-    return f"{payload_b64}.{_sign_payload(payload_b64)}"
+    return dict(device) if device else None
 
 
 def verify_pda_device_token(token: str | None) -> bool:
-    """Validate HMAC signature and expiration timestamp of a PDA device token."""
-    if not token or not isinstance(token, str) or "." not in token:
-        return False
+    """Return True if raw token matches an enabled KTA PDA Device record."""
+    return bool(get_valid_pda_device_from_token(token))
 
-    payload_b64, sig_hex = token.split(".", 1)
-    if (
-        not payload_b64
-        or not sig_hex
-        or not payload_b64.isascii()
-        or not sig_hex.isascii()
-    ):
-        return False
 
-    expected_sig = _sign_payload(payload_b64)
-    if not hmac.compare_digest(sig_hex, expected_sig):
-        return False
-
-    try:
-        padded = payload_b64 + "=" * (-len(payload_b64) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
-    except (ValueError, TypeError, json.JSONDecodeError):
-        return False
-
-    if not isinstance(payload, dict):
-        return False
-
-    try:
-        exp = int(payload.get("exp") or 0)
-    except (ValueError, TypeError):
-        return False
-
-    return exp > int(time.time())
+def get_current_pda_device() -> dict | None:
+    """Return active KTA PDA Device record for the request's kta_pda_device cookie."""
+    req = getattr(frappe.local, "request", None)
+    cookies = getattr(req, "cookies", None) if req else None
+    if not cookies:
+        return None
+    raw_token = cookies.get(PDA_DEVICE_COOKIE)
+    if not raw_token:
+        return None
+    return get_valid_pda_device_from_token(unquote(raw_token))
 
 
 def has_valid_pda_device_cookie() -> bool:
     """Return True if the active HTTP request carries a valid kta_pda_device cookie."""
-    req = getattr(frappe.local, "request", None)
-    cookies = getattr(req, "cookies", None) if req else None
-    if not cookies:
-        return False
-    raw_token = cookies.get(PDA_DEVICE_COOKIE)
-    if not raw_token:
-        return False
-    return verify_pda_device_token(unquote(raw_token))
+    return bool(get_current_pda_device())
 
 
-def set_pda_device_cookie(device_id: str | None = None) -> str:
-    """Issue a PDA device token and write it as an HTTP-only cookie if available."""
-    token = issue_pda_device_token(device_id=device_id)
+def set_pda_device_cookie(
+    raw_token: str | None = None, device_id: str | None = None
+) -> str:
+    """Write a PDA device token as an HTTP-only cookie, issuing one if raw_token is omitted."""
+    token = raw_token or issue_pda_device_token(device_id=device_id)
     cookie_manager = getattr(frappe.local, "cookie_manager", None)
     if cookie_manager:
+        req = getattr(frappe.local, "request", None)
         cookie_manager.set_cookie(
             PDA_DEVICE_COOKIE,
             token,
             max_age=PDA_DEVICE_TTL_SECONDS,
             httponly=True,
             samesite="Lax",
+            secure=bool(getattr(req, "is_secure", False)),
         )
     return token
+
+
+def clear_pda_device_cookie() -> None:
+    """Delete the PDA device authorization cookie if cookie_manager is available."""
+    cookie_manager = getattr(frappe.local, "cookie_manager", None)
+    if cookie_manager:
+        cookie_manager.delete_cookie(PDA_DEVICE_COOKIE)
+
+
+def _touch_pda_device_usage(device_name: str, operator: str | None = None) -> None:
+    """Update device last_seen_on/IP/UA (throttled 300s unless operator is provided)."""
+    if not device_name:
+        return
+    cache_key = f"{_PDA_DEVICE_TOUCH_PREFIX}{device_name}"
+    if not operator and frappe.cache().get_value(cache_key, expires=True):
+        return
+
+    ip_addr, user_agent = _extract_request_meta()
+    updates: dict = {
+        "last_seen_on": now_datetime(),
+        "last_ip": ip_addr,
+        "user_agent": user_agent,
+    }
+    if operator:
+        updates["last_operator"] = operator
+
+    frappe.db.set_value(
+        "KTA PDA Device",
+        device_name,
+        updates,
+        update_modified=False,
+    )
+    frappe.cache().set_value(cache_key, 1, expires_in_sec=_PDA_DEVICE_TOUCH_TTL_SEC)
 
 
 def _is_authorized_pda_user(user: str | None = None) -> bool:
@@ -458,10 +559,15 @@ def _verify_pin_with_rate_limit(employee_name: str, clean_pin: str) -> None:
 
 @frappe.whitelist(allow_guest=True)
 def get_pda_boot_data() -> dict:
-    """Return PDA hub boot payload including lock state, operators, menu tree, and picking count."""
+    """Return PDA hub boot payload including lock state, device registration, operators, and menu tree."""
     _require_authorized_device_or_user()
     current_user = frappe.session.user or "Guest"
-    operators = get_pda_operators(only_with_pin=True)
+    device = get_current_pda_device()
+    is_registered_device = bool(device)
+    if device:
+        _touch_pda_device_usage(device["name"])
+
+    operators = get_pda_operators(only_with_pin=True) if is_registered_device else []
     active_operator = _get_active_operator_profile(current_user, operators)
     open_picking_count = frappe.db.count(
         "KTA Line Replenishment Order",
@@ -471,9 +577,10 @@ def get_pda_boot_data() -> dict:
         "is_locked": current_user == "Guest",
         "current_user": current_user,
         "active_operator": active_operator,
-        "device_authorized": bool(
-            has_valid_pda_device_cookie() or _is_authorized_pda_user(current_user)
-        ),
+        "device_authorized": is_registered_device,
+        "is_registered_device": is_registered_device,
+        "device_name": device["device_name"] if device else None,
+        "is_pda_pin_session": is_pda_pin_session(),
         "inactivity_timeout_sec": PDA_INACTIVITY_TIMEOUT_SEC,
         "operators": operators,
         "open_picking_count": cint(open_picking_count),
@@ -483,8 +590,13 @@ def get_pda_boot_data() -> dict:
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def verify_pda_pin(employee: str, pin: str) -> dict:
-    """Verify operator 4-digit PIN and switch the real Frappe session via login_as."""
-    _require_authorized_device_or_user()
+    """Verify operator 4-digit PIN on a registered terminal and switch session via login_as."""
+    device = get_current_pda_device()
+    if not device:
+        frappe.throw(
+            _("Bu cihaz paylaşımlı PDA terminali olarak kayıtlı değil."),
+            frappe.PermissionError,
+        )
 
     clean_employee = str(employee or "").strip()
     clean_pin = str(pin or "").strip()
@@ -500,8 +612,15 @@ def verify_pda_pin(employee: str, pin: str) -> dict:
     _verify_pin_with_rate_limit(emp.name, clean_pin)
 
     login_manager = _ensure_login_manager()
-    login_manager.login_as(emp.user_id)
-    set_pda_device_cookie()
+    frappe.local.flags._kta_pin_login_in_progress = True
+    try:
+        login_manager.login_as(emp.user_id)
+    finally:
+        frappe.local.flags._kta_pin_login_in_progress = False
+
+    mark_pda_pin_session()
+    _touch_pda_device_usage(device["name"], operator=emp.name)
+
     csrf_token = frappe.sessions.get_csrf_token()
     open_picking_count = cint(
         frappe.db.count(
@@ -517,6 +636,7 @@ def verify_pda_pin(employee: str, pin: str) -> dict:
         "user": emp.user_id,
         "employee": emp.name,
         "employee_name": emp.employee_name,
+        "is_pda_pin_session": True,
         "csrf_token": csrf_token,
         "menu_categories": get_authorized_menu_categories(emp.user_id),
         "open_picking_count": open_picking_count,
@@ -526,8 +646,10 @@ def verify_pda_pin(employee: str, pin: str) -> dict:
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def pda_handover_logout() -> dict:
-    """Log out the active operator session while keeping the PDA device authorized."""
+    """Log out the active operator session; keep registered device cookie or signal login redirect."""
     _require_authorized_device_or_user()
+    device = get_current_pda_device()
+    clear_pda_pin_session()
 
     if frappe.session.user != "Guest":
         login_manager = _ensure_login_manager()
@@ -535,7 +657,10 @@ def pda_handover_logout() -> dict:
         if frappe.session.user != "Guest":
             frappe.set_user("Guest")
 
-    set_pda_device_cookie()
+    is_registered = bool(device)
+    if not is_registered:
+        clear_pda_device_cookie()
+
     csrf_token = frappe.sessions.get_csrf_token()
     trans_payload = _build_pda_translations_payload("Guest")
     frappe.local.lang = trans_payload["lang"]
@@ -543,7 +668,9 @@ def pda_handover_logout() -> dict:
     return {
         "ok": True,
         "is_locked": True,
-        "device_authorized": True,
+        "device_authorized": is_registered,
+        "is_registered_device": is_registered,
+        "redirect_to_login": not is_registered,
         "csrf_token": csrf_token,
         **trans_payload,
     }
@@ -2135,21 +2262,109 @@ def pda_get_settings_data() -> dict:
             "disabled": 0,
         }
 
+    user_roles = set(frappe.get_roles(user))
+    device = get_current_pda_device()
+    pin_session = is_pda_pin_session()
+    is_sys_mgr = bool(user_roles.intersection(_PDA_DEVICE_ADMIN_ROLES))
+
     return {
         "has_employee": bool(emp),
         "employee": emp.name if emp else None,
         "employee_name": emp.employee_name if emp else None,
         "department": emp.department if emp else None,
         "has_pin": _employee_has_pda_pin(emp.name) if emp else False,
-        "can_manage_operator_pins": bool(
-            set(frappe.get_roles(user)) & _PDA_PIN_ADMIN_ROLES
+        "can_manage_operator_pins": bool(user_roles & _PDA_PIN_ADMIN_ROLES),
+        "can_manage_pda_devices": bool(is_sys_mgr and not pin_session),
+        "is_device_admin_role": is_sys_mgr,
+        "is_registered_device": bool(device),
+        "device_name": device["device_name"] if device else None,
+        "device_authorized_by": device["authorized_by"] if device else None,
+        "device_authorized_on": (
+            str(device["authorized_on"])
+            if device and device.get("authorized_on")
+            else None
         ),
+        "is_pda_pin_session": pin_session,
         "authorized_printers": _get_authorized_zebra_printers(user),
         "printer_preferences": printer_preferences,
         "user_language": _normalize_pda_lang(
             frappe.db.get_value("User", user, "language")
         ),
         "manageable_operators": _get_manageable_pda_operators(user),
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def pda_register_current_device(device_name: str, notes: str | None = None) -> dict:
+    """Register the active browser as a shared KTA PDA Device (System Manager password session only)."""
+    user = _require_pda_operator()
+    if not set(frappe.get_roles(user)).intersection(_PDA_DEVICE_ADMIN_ROLES):
+        frappe.throw(
+            _("Bu işlem için System Manager yetkisi gereklidir."),
+            frappe.PermissionError,
+        )
+    if is_pda_pin_session():
+        frappe.throw(
+            _(
+                "Cihaz kaydı yalnızca ERPNext parolası ile açılmış oturumlarda yapılabilir."
+            ),
+            frappe.PermissionError,
+        )
+    if get_current_pda_device():
+        frappe.throw(
+            _("Bu cihaz zaten kayıtlı bir PDA terminalidir."),
+            frappe.ValidationError,
+        )
+
+    clean_name = (device_name or "").strip()
+    if not clean_name:
+        frappe.throw(_("Cihaz adı zorunludur."), frappe.ValidationError)
+    if frappe.db.exists("KTA PDA Device", clean_name):
+        frappe.throw(
+            _("Bu cihaz adı zaten kullanılıyor: {0}").format(clean_name),
+            frappe.ValidationError,
+        )
+
+    raw_token, device = register_pda_device(
+        device_name=clean_name,
+        notes=notes,
+        authorized_by=user,
+    )
+    set_pda_device_cookie(raw_token=raw_token)
+    return {
+        "ok": True,
+        "is_registered_device": True,
+        "device_name": device["device_name"],
+        "device_authorized_by": device["authorized_by"],
+        "device_authorized_on": str(device["authorized_on"]),
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def pda_revoke_current_device() -> dict:
+    """Disable the current KTA PDA Device and delete its browser cookie (System Manager password session only)."""
+    user = _require_pda_operator()
+    if not set(frappe.get_roles(user)).intersection(_PDA_DEVICE_ADMIN_ROLES):
+        frappe.throw(
+            _("Bu işlem için System Manager yetkisi gereklidir."),
+            frappe.PermissionError,
+        )
+    if is_pda_pin_session():
+        frappe.throw(
+            _(
+                "Cihaz yetkisi yalnızca ERPNext parolası ile açılmış oturumlarda iptal edilebilir."
+            ),
+            frappe.PermissionError,
+        )
+
+    device = get_current_pda_device()
+    if device:
+        frappe.db.set_value("KTA PDA Device", device["name"], "enabled", 0)
+    clear_pda_device_cookie()
+    return {
+        "ok": True,
+        "is_registered_device": False,
+        "device_name": None,
     }
 
 

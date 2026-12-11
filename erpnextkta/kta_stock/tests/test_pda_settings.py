@@ -11,10 +11,15 @@ from frappe.utils.password import (
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
+from erpnextkta.kta_stock.pda_session_guard import (
+    is_pda_pin_session,
+    on_session_creation,
+)
 from erpnextkta.kta_stock.services.pda_service import (
     PDA_DEVICE_COOKIE,
     issue_pda_device_token,
     pda_handover_logout,
+    verify_pda_device_token,
     verify_pda_pin,
 )
 from erpnextkta.kta_stock.setup import (
@@ -42,12 +47,17 @@ class TestPdaSettings(KTABaseTestCase):
         }
         frappe.cache().delete_keys("pda_pin_fail:")
         frappe.cache().delete_keys("pda_pwd_fail:")
+        frappe.cache().delete_keys("pda_pin_sid:")
+        frappe.cache().delete_keys("pda_dev_touch:")
         setup()
 
     def tearDown(self):
         frappe.set_user("Administrator")
         frappe.cache().delete_keys("pda_pin_fail:")
         frappe.cache().delete_keys("pda_pwd_fail:")
+        frappe.cache().delete_keys("pda_pin_sid:")
+        frappe.cache().delete_keys("pda_dev_touch:")
+        frappe.local.flags.pop("_kta_pin_login_in_progress", None)
         for attr, val in self._saved_local.items():
             if val is _MISSING:
                 if hasattr(frappe.local, attr):
@@ -270,6 +280,10 @@ class TestPdaSettings(KTABaseTestCase):
         self.assertEqual(pure_data["employee"], pure_emp)
         self.assertFalse(pure_data["has_pin"])
         self.assertFalse(pure_data["can_manage_operator_pins"])
+        self.assertFalse(pure_data["can_manage_pda_devices"])
+        self.assertFalse(pure_data["is_device_admin_role"])
+        self.assertFalse(pure_data["is_registered_device"])
+        self.assertIsNone(pure_data["device_name"])
         self.assertEqual(pure_data["manageable_operators"], [])
         self.assertEqual(
             pure_data["printer_preferences"],
@@ -295,6 +309,9 @@ class TestPdaSettings(KTABaseTestCase):
         self.assertIsNone(admin_data["employee"])
         self.assertFalse(admin_data["has_pin"])
         self.assertTrue(admin_data["can_manage_operator_pins"])
+        self.assertTrue(admin_data["can_manage_pda_devices"])
+        self.assertTrue(admin_data["is_device_admin_role"])
+        self.assertFalse(admin_data["is_pda_pin_session"])
         self.assertTrue(
             any(op["user_id"] == pure_user for op in admin_data["manageable_operators"])
         )
@@ -707,3 +724,118 @@ class TestPdaSettings(KTABaseTestCase):
         self.assertIsInstance(logout_res["messages"], dict)
         self.assertGreater(len(logout_res["messages"]), 0)
         self.assertEqual(frappe.local.lang, "tr")
+
+    def test_pda_device_registration_and_revocation_requires_system_manager_password_session(
+        self,
+    ):
+        from erpnextkta.kta_stock.services.pda_service import (
+            pda_get_settings_data,
+            pda_register_current_device,
+            pda_revoke_current_device,
+        )
+
+        uid = frappe.generate_hash("", 5).upper()
+        dept = f"_Test Dev Dept {uid}"
+        op_user, _ = self._ensure_pda_operator(
+            email=f"pda_dev_op_{uid.lower()}@example.com",
+            first_name=f"_Test Dev Op {uid}",
+            department=dept,
+            roles=[PDA_ROLE_STOCK_USER],
+            pin="1111",
+            user_type="Website User",
+        )
+        mgr_user, _ = self._ensure_pda_operator(
+            email=f"pda_dev_mgr_{uid.lower()}@example.com",
+            first_name=f"_Test Dev Mgr {uid}",
+            department=dept,
+            roles=["Stock Manager"],
+            pin="2222",
+        )
+        sys_user, sys_emp = self._ensure_pda_operator(
+            email=f"pda_dev_sys_{uid.lower()}@example.com",
+            first_name=f"_Test Dev Sys {uid}",
+            department=dept,
+            roles=["System Manager"],
+            pin="4444",
+        )
+
+        dev_name = f"PDA-AMBAR-{uid}"
+        self._set_request_with_cookie(token=None)
+
+        # 1) Non-System-Manager users are rejected
+        for non_admin in (op_user, mgr_user):
+            frappe.set_user(non_admin)
+            with self.assertRaises(frappe.PermissionError):
+                pda_register_current_device(dev_name)
+            with self.assertRaises(frappe.PermissionError):
+                pda_revoke_current_device()
+
+        # 2) System Manager in password session registers current device
+        frappe.set_user(sys_user)
+        with self.assertRaises(frappe.ValidationError):
+            pda_register_current_device("   ")
+
+        reg_res = pda_register_current_device(dev_name, notes="Ambar Terminali")
+        self.assertTrue(reg_res["ok"])
+        self.assertTrue(reg_res["is_registered_device"])
+        self.assertEqual(reg_res["device_name"], dev_name)
+        self.assertEqual(reg_res["device_authorized_by"], sys_user)
+        self.assertTrue(reg_res["device_authorized_on"])
+
+        cookie_entry = frappe.local.cookie_manager.cookies.get(PDA_DEVICE_COOKIE)
+        self.assertIsNotNone(cookie_entry)
+        self.assertTrue(cookie_entry.get("httponly"))
+        raw_token = cookie_entry.get("value")
+        self.assertTrue(verify_pda_device_token(raw_token))
+        self.assertEqual(
+            frappe.db.get_value("KTA PDA Device", dev_name, "authorized_by"), sys_user
+        )
+        self.assertEqual(
+            cint(frappe.db.get_value("KTA PDA Device", dev_name, "enabled")), 1
+        )
+
+        # With device cookie attached, settings reflect registration
+        self._set_request_with_cookie(token=raw_token)
+        settings_reg = pda_get_settings_data()
+        self.assertTrue(settings_reg["is_registered_device"])
+        self.assertEqual(settings_reg["device_name"], dev_name)
+        self.assertTrue(settings_reg["can_manage_pda_devices"])
+
+        # Cannot re-register an already registered browser or reuse an existing name
+        with self.assertRaises(frappe.ValidationError):
+            pda_register_current_device(f"OTHER-{uid}")
+
+        self._set_request_with_cookie(token=None)
+        with self.assertRaises(frappe.ValidationError):
+            pda_register_current_device(dev_name)
+
+        # 3) PIN session for System Manager cannot register or revoke devices
+        self._set_request_with_cookie(token=raw_token)
+        frappe.set_user("Guest")
+        verify_pda_pin(sys_emp, "4444")
+        self.assertTrue(is_pda_pin_session())
+
+        pin_settings = pda_get_settings_data()
+        self.assertFalse(pin_settings["can_manage_pda_devices"])
+        self.assertTrue(pin_settings["is_device_admin_role"])
+        self.assertTrue(pin_settings["is_pda_pin_session"])
+
+        with self.assertRaises(frappe.PermissionError):
+            pda_register_current_device(f"PIN-BLOCKED-{uid}")
+        with self.assertRaises(frappe.PermissionError):
+            pda_revoke_current_device()
+
+        # 4) Password session System Manager can revoke device immediately
+        frappe.local.flags._kta_pin_login_in_progress = False
+        on_session_creation()
+        self.assertFalse(is_pda_pin_session())
+
+        rev_res = pda_revoke_current_device()
+        self.assertEqual(
+            rev_res, {"ok": True, "is_registered_device": False, "device_name": None}
+        )
+        self.assertEqual(
+            cint(frappe.db.get_value("KTA PDA Device", dev_name, "enabled")), 0
+        )
+        self.assertIn(PDA_DEVICE_COOKIE, frappe.local.cookie_manager.to_delete)
+        self.assertFalse(verify_pda_device_token(raw_token))

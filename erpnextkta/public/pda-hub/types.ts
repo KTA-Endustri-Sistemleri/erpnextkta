@@ -33,6 +33,9 @@ export interface PdaBootData {
   current_user: string;
   active_operator: PdaOperator | null;
   device_authorized: boolean;
+  is_registered_device?: boolean;
+  device_name?: string | null;
+  is_pda_pin_session?: boolean;
   inactivity_timeout_sec: number;
   operators: PdaOperator[];
   open_picking_count: number;
@@ -55,6 +58,7 @@ export interface HandoverLogoutResponse {
   ok: boolean;
   is_locked: boolean;
   device_authorized: boolean;
+  redirect_to_login?: boolean;
   csrf_token: string;
   lang?: string;
   messages?: Record<string, string>;
@@ -210,6 +214,13 @@ export interface PdaSettingsData {
   department: string | null;
   has_pin: boolean;
   can_manage_operator_pins: boolean;
+  can_manage_pda_devices?: boolean;
+  is_device_admin_role?: boolean;
+  is_registered_device?: boolean;
+  device_name?: string | null;
+  device_authorized_by?: string | null;
+  device_authorized_on?: string | null;
+  is_pda_pin_session?: boolean;
   authorized_printers: PdaPrinterOption[];
   printer_preferences: PdaPrinterPreferences;
   user_language: string;
