@@ -3,6 +3,35 @@
 
 
 
+## 🚀 v4.15.0 (2026-12-11)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **pda**: add revocable PDA device registry and PIN session isolation
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.14.2 (2026-12-11)
 
 
