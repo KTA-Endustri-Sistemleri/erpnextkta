@@ -1562,3 +1562,144 @@ Yetkilendirme Tarihi,Yetkilendirme Tarihi
 Bu cihazın paylaşımlı terminal yetkisini kaldırmak istediğinizden emin misiniz?,Bu cihazın paylaşımlı terminal yetkisini kaldırmak istediğinizden emin misiniz?
 Cihazın paylaşımlı terminal yetkisi kaldırıldı.,Cihazın paylaşımlı terminal yetkisi kaldırıldı.
 Cihazın yetkisi kaldırılamadı.,Cihazın yetkisi kaldırılamadı.
+Aktif standart İş Emri arayın...,Aktif standart İş Emri arayın...
+Ana İş Emri,Ana İş Emri
+Ana İş Emri Miktarı,Ana İş Emri Miktarı
+Ana İş Emri bulunamadı: {0},Ana İş Emri bulunamadı: {0}
+Açık Ana İş Emri İçi,Açık Ana İş Emri İçi
+Açık NC kaydı arayın (QA-NC-...),Açık NC kaydı arayın (QA-NC-...)
+Açık Uygunsuzluk (NC) kaydı bulunamadı,Açık Uygunsuzluk (NC) kaydı bulunamadı
+BOM Operasyonları,BOM Operasyonları
+Batch {0} does not belong to Item {1}.,{0} partisi {1} kalemine ait değildir.
+Batch {0} does not exist.,{0} partisi mevcut değildir.
+Batch {0} is disabled.,{0} partisi devre dışıdır.
+Boş bırakılırsa yalnızca işçilik / yeniden işlem kaydı oluşturulur.,Boş bırakılırsa yalnızca işçilik / yeniden işlem kaydı oluşturulur.
+Bu Yarımamul (WIP) rework iş emrinde ek hammadde bulunmuyor (yalnızca işçilik). Doğrudan serbest bırakabilirsiniz.,Bu Yarımamul (WIP) rework iş emrinde ek hammadde bulunmuyor (yalnızca işçilik). Doğrudan serbest bırakabilirsiniz.
+Bu İş Emrine bağlı açık Yarımamul (WIP) Rework İş Emirleri bulunmaktadır: {0},Bu İş Emrine bağlı açık Yarımamul (WIP) Rework İş Emirleri bulunmaktadır: {0}
+Cannot cancel Work Order {0} while submitted linked Rework Work Orders exist: {1}. Cancel the linked Rework Work Orders first.,{0} numaralı İş Emrine bağlı onaylı Rework İş Emirleri ({1}) bulunduğu için iptal edilemez. Önce bağlı Rework İş Emirlerini iptal edin.
+Company is required to resolve the Rework Expense Account.,Rework Gider Hesabını çözümlemek için Şirket zorunludur.
+Company {0} is missing Rework Expense Account configuration.,{0} şirketi için Rework Gider Hesabı yapılandırması eksik.
+Customer / ECO Revision,Müşteri / ECO Revizyonu
+Depo / Karantina Mamulü,Depo / Karantina Mamulü
+Depo seçin...,Depo seçin...
+"ERPNext forbids Stock-type accounts as Difference Account, and 151 Stock warehouse accounts cannot be used.","ERPNext, Fark Hesabı olarak Stok tipindeki hesaplara izin vermez ve 151 Stok ambar hesapları kullanılamaz."
+Ek Hammaddeler,Ek Hammaddeler
+Ek hammadde için kaynak depo zorunludur: {0},Ek hammadde için kaynak depo zorunludur: {0}
+Ek hammadde miktarı sıfırdan büyük olmalıdır: {0},Ek hammadde miktarı sıfırdan büyük olmalıdır: {0}
+Ek hammadde operasyonu ({0}) bu iş emrinin operasyon listesinde yer almamaktadır.,Ek hammadde operasyonu ({0}) bu iş emrinin operasyon listesinde yer almamaktadır.
+"Ek hammadde satırlarında Hammadde, Miktar (> 0) ve Kaynak Depo zorunludur.","Ek hammadde satırlarında Hammadde, Miktar (> 0) ve Kaynak Depo zorunludur."
+Ek hammadde satırı yok (yalnızca işçilikli rework).,Ek hammadde satırı yok (yalnızca işçilikli rework).
+En az bir operasyon eklenmelidir.,En az bir operasyon eklenmelidir.
+Eşleşen hammadde bulunamadı,Eşleşen hammadde bulunamadı
+Finished Good,Stoklaşmış Mamul
+Geçerli bir ek hammadde kodu seçilmelidir: {0},Geçerli bir ek hammadde kodu seçilmelidir: {0}
+Geçerli bir operasyon seçilmelidir: {0},Geçerli bir operasyon seçilmelidir: {0}
+Geçersiz Rework Kapsamı: {0}. Finished Good veya In-Process (WIP) seçilmelidir.,Geçersiz Rework Kapsamı: {0}. Finished Good veya In-Process (WIP) seçilmelidir.
+Geçersiz rework filtresi: {0},Geçersiz rework filtresi: {0}
+Hammadde Ekle,Hammadde Ekle
+Hammadde kodu veya adı...,Hammadde kodu veya adı...
+Hedef Depo,Hedef Depo
+In-Process (WIP),Yarımamul (WIP) İçi
+"Insufficient stock for Batch {0} of Item {1} in Warehouse {2}: required {3}, available {4}.","{2} deposunda {1} kaleminin {0} partisi için yetersiz stok: gereken {3}, mevcut {4}."
+"Insufficient stock for Item {0} in Warehouse {1}: required {2}, available {3}.","{1} deposunda {0} kalemi için yetersiz stok: gereken {2}, mevcut {3}."
+Invalid rework filter: {0},Geçersiz rework filtresi: {0}
+Is Rework,Rework Mü?
+Is Rework Base Item,Rework Ana Mamulü Mü?
+Kalite Hatası / Tamir,Kalite Hatası / Tamir
+Kalite Hatası / Tamir modunda Uygunsuzluk (NC) seçimi zorunludur.,Kalite Hatası / Tamir modunda Uygunsuzluk (NC) seçimi zorunludur.
+Kalite Hatası / Tamir modunda zorunludur,Kalite Hatası / Tamir modunda zorunludur
+Kaynak Depo / Parti,Kaynak Depo / Parti
+Lütfen bir Ana İş Emri seçin.,Lütfen bir Ana İş Emri seçin.
+Lütfen bir mamul seçin.,Lütfen bir mamul seçin.
+Lütfen hedef depo seçin.,Lütfen hedef depo seçin.
+Lütfen kaynak depo seçin.,Lütfen kaynak depo seçin.
+Mamul,Mamul
+Miktar sıfırdan büyük olmalıdır.,Miktar sıfırdan büyük olmalıdır.
+Müşteri / ECO Revizyonu,Müşteri / ECO Revizyonu
+Non Conformance,Uygunsuzluk (NC)
+Non Conformance is mandatory when Rework Reason is {0}.,Revizyon Nedeni {0} olduğunda Uygunsuzluk (NC) zorunludur.
+Non Conformance {0} does not exist.,{0} numaralı Uygunsuzluk (NC) kaydı bulunamadı.
+Non Conformance {0} must be in Open status (current status: {1}).,{0} numaralı Uygunsuzluk (NC) kaydı Open durumunda olmalıdır (mevcut durum: {1}).
+Operasyon Ekle,Operasyon Ekle
+Operasyon için iş istasyonu zorunludur: {0},Operasyon için iş istasyonu zorunludur: {0}
+Operasyon süresi sıfırdan büyük olmalıdır: {0},Operasyon süresi sıfırdan büyük olmalıdır: {0}
+Operasyonel Eksik / Sayım Farkı,Operasyonel Eksik / Sayım Farkı
+Operational Shortage / Missing Component,Operasyonel Eksik / Sayım Farkı
+Opsiyonel (Yalnızca Open kayıtlar),Opsiyonel (Yalnızca Open kayıtlar)
+Otomatik FIFO,Otomatik FIFO
+Otomatik FIFO (Seçilmezse),Otomatik FIFO (Seçilmezse)
+Parent Work Order,Ana İş Emri
+Parent Work Order is mandatory when Rework Scope is In-Process (WIP).,Rework Kapsamı Yarımamul (WIP) İçi olduğunda Ana İş Emri zorunludur.
+Parent Work Order is not allowed when Rework Scope is Finished Good.,Rework Kapsamı Stoklaşmış Mamul olduğunda Ana İş Emri seçilemez.
+Parent Work Order {0} cannot be a Rework Work Order.,{0} numaralı Ana İş Emri bir Rework İş Emri olamaz.
+Parent Work Order {0} does not exist.,{0} numaralı Ana İş Emri bulunamadı.
+Parent Work Order {0} must be submitted and in Not Started or In Process status.,{0} numaralı Ana İş Emri onaylanmış olmalı ve Not Started veya In Process durumunda bulunmalıdır.
+Parent Work Order {0} must belong to Company {1}.,{0} numaralı Ana İş Emri {1} şirketine ait olmalıdır.
+Planlanan Tarihler,Planlanan Tarihler
+Quality Defect / Repair,Kalite Hatası / Tamir
+REWORK,REWORK
+RWK-WO serisi ile Stoklaşmış Mamul veya Yarımamul (WIP) revizyonu,RWK-WO serisi ile Stoklaşmış Mamul veya Yarımamul (WIP) revizyonu
+Revizyon Nedeni,Revizyon Nedeni
+Rework,Rework
+Rework Expense Account,Rework Gider Hesabı
+Rework Expense Account is not configured on Company {0}. Configure it before posting rework material issues.,{0} şirketi üzerinde Rework Gider Hesabı yapılandırılmamış. Rework malzeme çıkışı yapmadan önce hesabı tanımlayın.
+Rework Filter,Rework Filtresi
+Rework Filtresi,Rework Filtresi
+Rework Gider Çıkışı,Rework Gider Çıkışı
+Rework Issue Cost,Rework Gider Maliyeti
+Rework Kapsamı,Rework Kapsamı
+Rework Manufacture,Rework Üretim Girişi
+Rework Material Consumption,Rework Malzeme Tüketimi
+Rework Material Issue,Rework Malzeme Çıkışı
+Rework Reason,Revizyon Nedeni
+Rework Reason is required for Rework Scope {0}.,{0} Rework Kapsamı için Revizyon Nedeni zorunludur.
+Rework Reason {0} is not allowed for Rework Scope {1}.,{0} Revizyon Nedeni {1} Rework Kapsamı için kullanılamaz.
+Rework Scope,Rework Kapsamı
+Rework Scope is required and must be Finished Good or In-Process (WIP).,Rework Kapsamı zorunludur ve Finished Good veya In-Process (WIP) olmalıdır.
+Rework Shortage Account,Rework Eksik Telafi Hesabı
+Rework Source Batch,Rework Kaynak Partisi
+Rework Source Warehouse,Rework Kaynak Deposu
+Rework Source Warehouse is mandatory when Rework Scope is Finished Good.,Rework Kapsamı Stoklaşmış Mamul olduğunda Rework Kaynak Deposu zorunludur.
+Rework Source Warehouse {0} cannot be a Group warehouse.,{0} Rework Kaynak Deposu bir Grup deposu olamaz.
+Rework Source Warehouse {0} does not exist.,{0} numaralı Rework Kaynak Deposu bulunamadı.
+Rework Source Warehouse {0} is disabled.,{0} Rework Kaynak Deposu devre dışıdır.
+Rework Source Warehouse {0} must belong to Company {1}.,{0} Rework Kaynak Deposu {1} şirketine ait olmalıdır.
+Rework Work Order,Rework İş Emri
+"Rework account {0} for Company {1} must belong to the company, be non-group, and not be Stock type.","{1} şirketi için {0} rework hesabı şirkete ait, grup dışı ve Stok tipinde olmayan bir hesap olmalıdır."
+Rework İş Emri,Rework İş Emri
+Rework İş Emri oluşturulamadı.,Rework İş Emri oluşturulamadı.
+Rework İş Emri oluşturulurken bir hata oluştu.,Rework İş Emri oluşturulurken bir hata oluştu.
+Satırı Sil,Satırı Sil
+Seçilen mamul ({0}) Ana İş Emri mamulü ({1}) ile eşleşmelidir.,Seçilen mamul ({0}) Ana İş Emri mamulü ({1}) ile eşleşmelidir.
+Sonuç bulunamadı,Sonuç bulunamadı
+Source Batch,Kaynak Parti
+Standart,Standart
+Stok kontrol ediliyor...,Stok kontrol ediliyor...
+Stoklaşmış Mamul,Stoklaşmış Mamul
+Süre (dk),Süre (dk)
+Taslak Rework Oluştur,Taslak Rework Oluştur
+Taslak Rework İş Emri Oluşturuldu: {0},Taslak Rework İş Emri Oluşturuldu: {0}
+"Tüm operasyon satırlarında Operasyon, İş İstasyonu ve Süre (> 0) dolu olmalıdır.","Tüm operasyon satırlarında Operasyon, İş İstasyonu ve Süre (> 0) dolu olmalıdır."
+Uygun aktif İş Emri bulunamadı,Uygun aktif İş Emri bulunamadı
+Uygunsuzluk (NC),Uygunsuzluk (NC)
+Varsayılan REWORK operasyonu düzenlenebilir veya BOM operasyonu eklenebilir.,Varsayılan REWORK operasyonu düzenlenebilir veya BOM operasyonu eklenebilir.
+Work Order cannot reference itself as Parent Work Order.,İş Emri kendisini Ana İş Emri olarak referans gösteremez.
+Yarımamul (WIP) Rework iş emirleri için mamul girişi oluşturulamaz.,Yarımamul (WIP) Rework iş emirleri için mamul girişi oluşturulamaz.
+Yarımamul (WIP) Rework: Mamul stok girişi yapılmaz; yalnızca ek tüketim ve işçilik kaydedilir.,Yarımamul (WIP) Rework: Mamul stok girişi yapılmaz; yalnızca ek tüketim ve işçilik kaydedilir.
+Yarımamul (WIP) İçi,Yarımamul (WIP) İçi
+Yarımamul (WIP) İçi rework için Ana İş Emri zorunludur.,Yarımamul (WIP) İçi rework için Ana İş Emri zorunludur.
+"Yarımamul Rework: Yalnızca ek tüketim / işçilik kaydedilir, mamul stok girişi yapılmaz.","Yarımamul Rework: Yalnızca ek tüketim / işçilik kaydedilir, mamul stok girişi yapılmaz."
+Yeni Rework (Revizyon) İş Emri,Yeni Rework (Revizyon) İş Emri
+Yeni Rework İş Emri,Yeni Rework İş Emri
+{0} Açık Rework,{0} Açık Rework
+{0} dk,{0} dk
+{0} geçerli JSON formatında olmalıdır.,{0} geçerli JSON formatında olmalıdır.
+"{0} kalemi için {1} deposunda yeterli parti stoğu bulunamadı (Gereken: {2}, Mevcut: {3}).","{0} kalemi için {1} deposunda yeterli parti stoğu bulunamadı (Gereken: {2}, Mevcut: {3})."
+{0} liste formatında olmalıdır.,{0} liste formatında olmalıdır.
+{0} satırları nesne formatında olmalıdır.,{0} satırları nesne formatında olmalıdır.
+{0} {1} cannot be a Group account.,{0} {1} bir Grup hesabı olamaz.
+{0} {1} cannot be a Stock-type account.{2},{0} {1} Stok tipinde bir hesap olamaz.{2}
+{0} {1} must belong to Company {2}.,"{0} {1}, {2} şirketine ait olmalıdır."
+Örn: 170-1,Örn: 170-1
+Örn: 190-01,Örn: 190-01
+İlave Kullanılacak Hammaddeler,İlave Kullanılacak Hammaddeler

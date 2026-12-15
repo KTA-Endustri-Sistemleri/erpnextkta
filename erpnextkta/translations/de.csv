@@ -2364,3 +2364,144 @@ Yetkilendirme Tarihi,Autorisiert Am
 Bu cihazın paylaşımlı terminal yetkisini kaldırmak istediğinizden emin misiniz?,Möchten Sie die gemeinsame Terminalberechtigung für dieses Gerät wirklich widerrufen?
 Cihazın paylaşımlı terminal yetkisi kaldırıldı.,Gemeinsame Terminalberechtigung für dieses Gerät widerrufen.
 Cihazın yetkisi kaldırılamadı.,Geräteberechtigung konnte nicht widerrufen werden.
+Aktif standart İş Emri arayın...,Aktiven Standard-Fertigungsauftrag suchen...
+Ana İş Emri,Übergeordneter Fertigungsauftrag
+Ana İş Emri Miktarı,Menge des Übergeordneten Fertigungsauftrags
+Ana İş Emri bulunamadı: {0},Übergeordneter Fertigungsauftrag nicht gefunden: {0}
+Açık Ana İş Emri İçi,Offener Übergeordneter Fertigungsauftrag
+Açık NC kaydı arayın (QA-NC-...),Offenen NC-Eintrag suchen (QA-NC-...)
+Açık Uygunsuzluk (NC) kaydı bulunamadı,Kein offener Abweichungsbericht (NC) gefunden
+BOM Operasyonları,Stücklisten-Arbeitsgänge
+Batch {0} does not belong to Item {1}.,Charge {0} gehört nicht zu Artikel {1}.
+Batch {0} does not exist.,Charge {0} existiert nicht.
+Batch {0} is disabled.,Charge {0} ist deaktiviert.
+Boş bırakılırsa yalnızca işçilik / yeniden işlem kaydı oluşturulur.,"Wenn leer gelassen, wird nur ein Arbeitszeit- / Nacharbeitseintrag erstellt."
+Bu Yarımamul (WIP) rework iş emrinde ek hammadde bulunmuyor (yalnızca işçilik). Doğrudan serbest bırakabilirsiniz.,Dieser In-Process-(WIP)-Nacharbeitsauftrag enthält keine zusätzlichen Rohstoffe (nur Arbeitszeit). Sie können ihn direkt freigeben.
+Bu İş Emrine bağlı açık Yarımamul (WIP) Rework İş Emirleri bulunmaktadır: {0},Dieser Fertigungsauftrag hat offene verknüpfte In-Process-(WIP)-Nacharbeitsaufträge: {0}
+Cannot cancel Work Order {0} while submitted linked Rework Work Orders exist: {1}. Cancel the linked Rework Work Orders first.,"Fertigungsauftrag {0} kann nicht storniert werden, solange gebuchte verknüpfte Nacharbeitsaufträge vorhanden sind: {1}. Stornieren Sie zuerst die verknüpften Nacharbeitsaufträge."
+Company is required to resolve the Rework Expense Account.,"Unternehmen ist erforderlich, um das Nacharbeitsaufwandskonto zu ermitteln."
+Company {0} is missing Rework Expense Account configuration.,Für Unternehmen {0} fehlt die Konfiguration des Nacharbeitsaufwandskontos.
+Customer / ECO Revision,Kunden- / ECO-Revision
+Depo / Karantina Mamulü,Lager- / Quarantäne-Fertigerzeugnis
+Depo seçin...,Lager auswählen...
+"ERPNext forbids Stock-type accounts as Difference Account, and 151 Stock warehouse accounts cannot be used.","ERPNext verbietet Bestandskonten als Differenzkonto, und 151-Lagerbestandskonten können nicht verwendet werden."
+Ek Hammaddeler,Zusätzliche Rohstoffe
+Ek hammadde için kaynak depo zorunludur: {0},Ausgangslager ist für zusätzlichen Rohstoff erforderlich: {0}
+Ek hammadde miktarı sıfırdan büyük olmalıdır: {0},Die Menge des zusätzlichen Rohstoffs muss größer als Null sein: {0}
+Ek hammadde operasyonu ({0}) bu iş emrinin operasyon listesinde yer almamaktadır.,Der Arbeitsgang des zusätzlichen Rohstoffs ({0}) ist nicht in der Arbeitsgangliste dieses Fertigungsauftrags enthalten.
+"Ek hammadde satırlarında Hammadde, Miktar (> 0) ve Kaynak Depo zorunludur.","Zeilen für zusätzliche Rohstoffe erfordern Artikel, Menge (> 0) und Ausgangslager."
+Ek hammadde satırı yok (yalnızca işçilikli rework).,Keine zusätzlichen Rohstoffzeilen (reine Arbeitszeit-Nacharbeit).
+En az bir operasyon eklenmelidir.,Mindestens ein Arbeitsgang muss hinzugefügt werden.
+Eşleşen hammadde bulunamadı,Kein passender Rohstoff gefunden
+Finished Good,Fertigerzeugnis
+Geçerli bir ek hammadde kodu seçilmelidir: {0},Ein gültiger Code für den zusätzlichen Rohstoff muss ausgewählt werden: {0}
+Geçerli bir operasyon seçilmelidir: {0},Ein gültiger Arbeitsgang muss ausgewählt werden: {0}
+Geçersiz Rework Kapsamı: {0}. Finished Good veya In-Process (WIP) seçilmelidir.,Ungültiger Nacharbeitsbereich: {0}. Wählen Sie Fertigerzeugnis oder In-Process (WIP).
+Geçersiz rework filtresi: {0},Ungültiger Nacharbeitsfilter: {0}
+Hammadde Ekle,Rohstoff Hinzufügen
+Hammadde kodu veya adı...,Rohstoffcode oder -name...
+Hedef Depo,Ziellager
+In-Process (WIP),In Bearbeitung (WIP)
+"Insufficient stock for Batch {0} of Item {1} in Warehouse {2}: required {3}, available {4}.","Unzureichender Bestand für Charge {0} von Artikel {1} in Lager {2}: benötigt {3}, verfügbar {4}."
+"Insufficient stock for Item {0} in Warehouse {1}: required {2}, available {3}.","Unzureichender Bestand für Artikel {0} in Lager {1}: benötigt {2}, verfügbar {3}."
+Invalid rework filter: {0},Ungültiger Nacharbeitsfilter: {0}
+Is Rework,Ist Nacharbeit
+Is Rework Base Item,Ist Nacharbeits-Basisartikel
+Kalite Hatası / Tamir,Qualitätsmangel / Reparatur
+Kalite Hatası / Tamir modunda Uygunsuzluk (NC) seçimi zorunludur.,Im Modus Qualitätsmangel / Reparatur ist die Auswahl eines Abweichungsberichts (NC) erforderlich.
+Kalite Hatası / Tamir modunda zorunludur,Erforderlich im Modus Qualitätsmangel / Reparatur
+Kaynak Depo / Parti,Ausgangslager / Charge
+Lütfen bir Ana İş Emri seçin.,Bitte wählen Sie einen übergeordneten Fertigungsauftrag aus.
+Lütfen bir mamul seçin.,Bitte wählen Sie einen Artikel aus.
+Lütfen hedef depo seçin.,Bitte wählen Sie ein Ziellager aus.
+Lütfen kaynak depo seçin.,Bitte wählen Sie ein Ausgangslager aus.
+Mamul,Fertigerzeugnis
+Miktar sıfırdan büyük olmalıdır.,Die Menge muss größer als Null sein.
+Müşteri / ECO Revizyonu,Kunden- / ECO-Revision
+Non Conformance,Abweichungsbericht (NC)
+Non Conformance is mandatory when Rework Reason is {0}.,"Abweichungsbericht (NC) ist erforderlich, wenn der Nacharbeitsgrund {0} ist."
+Non Conformance {0} does not exist.,Abweichungsbericht {0} existiert nicht.
+Non Conformance {0} must be in Open status (current status: {1}).,Abweichungsbericht {0} muss den Status Offen haben (aktueller Status: {1}).
+Operasyon Ekle,Arbeitsgang Hinzufügen
+Operasyon için iş istasyonu zorunludur: {0},Arbeitsplatz ist für Arbeitsgang erforderlich: {0}
+Operasyon süresi sıfırdan büyük olmalıdır: {0},Die Arbeitsgangdauer muss größer als Null sein: {0}
+Operasyonel Eksik / Sayım Farkı,Betriebsbedingter Fehlbestand / Fehlteil
+Operational Shortage / Missing Component,Betriebsbedingter Fehlbestand / Fehlteil
+Opsiyonel (Yalnızca Open kayıtlar),Optional (Nur offene Einträge)
+Otomatik FIFO,Automatisches FIFO
+Otomatik FIFO (Seçilmezse),Automatisches FIFO (Falls Nicht Ausgewählt)
+Parent Work Order,Übergeordneter Fertigungsauftrag
+Parent Work Order is mandatory when Rework Scope is In-Process (WIP).,"Übergeordneter Fertigungsauftrag ist erforderlich, wenn der Nacharbeitsbereich In-Process (WIP) ist."
+Parent Work Order is not allowed when Rework Scope is Finished Good.,"Übergeordneter Fertigungsauftrag ist unzulässig, wenn der Nacharbeitsbereich Fertigerzeugnis ist."
+Parent Work Order {0} cannot be a Rework Work Order.,Der übergeordnete Fertigungsauftrag {0} darf kein Nacharbeitsauftrag sein.
+Parent Work Order {0} does not exist.,Übergeordneter Fertigungsauftrag {0} existiert nicht.
+Parent Work Order {0} must be submitted and in Not Started or In Process status.,Der übergeordnete Fertigungsauftrag {0} muss gebucht sein und sich im Status Nicht Begonnen oder In Bearbeitung befinden.
+Parent Work Order {0} must belong to Company {1}.,Der übergeordnete Fertigungsauftrag {0} muss zu Unternehmen {1} gehören.
+Planlanan Tarihler,Geplante Termine
+Quality Defect / Repair,Qualitätsmangel / Reparatur
+REWORK,REWORK
+RWK-WO serisi ile Stoklaşmış Mamul veya Yarımamul (WIP) revizyonu,Fertigerzeugnis- oder In-Process-(WIP)-Nacharbeit mit Serie RWK-WO
+Revizyon Nedeni,Nacharbeitsgrund
+Rework,Nacharbeit
+Rework Expense Account,Nacharbeitsaufwandskonto
+Rework Expense Account is not configured on Company {0}. Configure it before posting rework material issues.,Das Nacharbeitsaufwandskonto ist für Unternehmen {0} nicht konfiguriert. Richten Sie es vor der Buchung von Nacharbeitsmaterialentnahmen ein.
+Rework Filter,Nacharbeitsfilter
+Rework Filtresi,Nacharbeitsfilter
+Rework Gider Çıkışı,Nacharbeits-Aufwandsentnahme
+Rework Issue Cost,Nacharbeits-Entnahmekosten
+Rework Kapsamı,Nacharbeitsbereich
+Rework Manufacture,Nacharbeits-Fertigung
+Rework Material Consumption,Nacharbeits-Materialverbrauch
+Rework Material Issue,Nacharbeits-Materialentnahme
+Rework Reason,Nacharbeitsgrund
+Rework Reason is required for Rework Scope {0}.,Für Nacharbeitsbereich {0} ist ein Nacharbeitsgrund erforderlich.
+Rework Reason {0} is not allowed for Rework Scope {1}.,Nacharbeitsgrund {0} ist für Nacharbeitsbereich {1} nicht zulässig.
+Rework Scope,Nacharbeitsbereich
+Rework Scope is required and must be Finished Good or In-Process (WIP).,Nacharbeitsbereich ist erforderlich und muss Fertigerzeugnis oder In-Process (WIP) sein.
+Rework Shortage Account,Nacharbeits-Fehlbestandskonto
+Rework Source Batch,Nacharbeits-Ausgangscharge
+Rework Source Warehouse,Nacharbeits-Ausgangslager
+Rework Source Warehouse is mandatory when Rework Scope is Finished Good.,"Nacharbeits-Ausgangslager ist erforderlich, wenn der Nacharbeitsbereich Fertigerzeugnis ist."
+Rework Source Warehouse {0} cannot be a Group warehouse.,Nacharbeits-Ausgangslager {0} darf kein Gruppenlager sein.
+Rework Source Warehouse {0} does not exist.,Nacharbeits-Ausgangslager {0} existiert nicht.
+Rework Source Warehouse {0} is disabled.,Nacharbeits-Ausgangslager {0} ist deaktiviert.
+Rework Source Warehouse {0} must belong to Company {1}.,Nacharbeits-Ausgangslager {0} muss zu Unternehmen {1} gehören.
+Rework Work Order,Nacharbeitsauftrag
+"Rework account {0} for Company {1} must belong to the company, be non-group, and not be Stock type.","Das Nacharbeitskonto {0} für Unternehmen {1} muss zum Unternehmen gehören, ein Einzelkonto sein und darf kein Bestandskonto sein."
+Rework İş Emri,Nacharbeitsauftrag
+Rework İş Emri oluşturulamadı.,Nacharbeitsauftrag konnte nicht erstellt werden.
+Rework İş Emri oluşturulurken bir hata oluştu.,Beim Erstellen des Nacharbeitsauftrags ist ein Fehler aufgetreten.
+Satırı Sil,Zeile Entfernen
+Seçilen mamul ({0}) Ana İş Emri mamulü ({1}) ile eşleşmelidir.,Der ausgewählte Artikel ({0}) muss mit dem Artikel des übergeordneten Fertigungsauftrags ({1}) übereinstimmen.
+Sonuç bulunamadı,Keine Ergebnisse gefunden
+Source Batch,Ausgangscharge
+Standart,Standard
+Stok kontrol ediliyor...,Bestand wird geprüft...
+Stoklaşmış Mamul,Fertigerzeugnis
+Süre (dk),Dauer (Min.)
+Taslak Rework Oluştur,Nacharbeit Als Entwurf Erstellen
+Taslak Rework İş Emri Oluşturuldu: {0},Nacharbeitsauftrag als Entwurf erstellt: {0}
+"Tüm operasyon satırlarında Operasyon, İş İstasyonu ve Süre (> 0) dolu olmalıdır.","In allen Arbeitsgangzeilen müssen Arbeitsgang, Arbeitsplatz und Dauer (> 0) ausgefüllt sein."
+Uygun aktif İş Emri bulunamadı,Kein geeigneter aktiver Fertigungsauftrag gefunden
+Uygunsuzluk (NC),Abweichungsbericht (NC)
+Varsayılan REWORK operasyonu düzenlenebilir veya BOM operasyonu eklenebilir.,Der Standard-Arbeitsgang REWORK kann bearbeitet oder Stücklisten-Arbeitsgänge hinzugefügt werden.
+Work Order cannot reference itself as Parent Work Order.,Ein Fertigungsauftrag kann nicht auf sich selbst als übergeordneter Fertigungsauftrag verweisen.
+Yarımamul (WIP) Rework iş emirleri için mamul girişi oluşturulamaz.,Für In-Process-(WIP)-Nacharbeitsaufträge kann kein Fertigerzeugniseingang erstellt werden.
+Yarımamul (WIP) Rework: Mamul stok girişi yapılmaz; yalnızca ek tüketim ve işçilik kaydedilir.,In-Process-(WIP)-Nacharbeit: Es wird kein Fertigerzeugnisbestand gebucht; es werden nur zusätzlicher Verbrauch und Arbeitszeit erfasst.
+Yarımamul (WIP) İçi,In Bearbeitung (WIP)
+Yarımamul (WIP) İçi rework için Ana İş Emri zorunludur.,Für In-Process-(WIP)-Nacharbeit ist ein übergeordneter Fertigungsauftrag erforderlich.
+"Yarımamul Rework: Yalnızca ek tüketim / işçilik kaydedilir, mamul stok girişi yapılmaz.",In-Process-Nacharbeit: Es werden nur zusätzlicher Verbrauch / Arbeitszeit erfasst; es erfolgt kein Fertigerzeugnis-Bestandseingang.
+Yeni Rework (Revizyon) İş Emri,Neuer Nacharbeitsauftrag
+Yeni Rework İş Emri,Neuer Nacharbeitsauftrag
+{0} Açık Rework,{0} Offene Nacharbeit
+{0} dk,{0} Min.
+{0} geçerli JSON formatında olmalıdır.,{0} muss im gültigen JSON-Format vorliegen.
+"{0} kalemi için {1} deposunda yeterli parti stoğu bulunamadı (Gereken: {2}, Mevcut: {3}).","Unzureichender Chargenbestand für Artikel {0} im Lager {1} (Benötigt: {2}, Verfügbar: {3})."
+{0} liste formatında olmalıdır.,{0} muss im Listenformat vorliegen.
+{0} satırları nesne formatında olmalıdır.,{0}-Zeilen müssen im Objektformat vorliegen.
+{0} {1} cannot be a Group account.,{0} {1} darf kein Gruppenkonto sein.
+{0} {1} cannot be a Stock-type account.{2},{0} {1} darf kein Bestandskonto sein.{2}
+{0} {1} must belong to Company {2}.,{0} {1} muss zu Unternehmen {2} gehören.
+Örn: 170-1,z. B. 170-1
+Örn: 190-01,z. B. 190-01
+İlave Kullanılacak Hammaddeler,Zusätzlich Zu Verbrauchende Rohstoffe
