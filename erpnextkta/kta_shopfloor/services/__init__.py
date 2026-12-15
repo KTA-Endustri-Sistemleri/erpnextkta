@@ -31,6 +31,13 @@ from erpnextkta.kta_shopfloor.services.reservation_deficit_service import (
     get_central_warehouse,
     get_line_reservation_deficits,
 )
+from erpnextkta.kta_shopfloor.services.rework_service import (
+    create_rework_work_order,
+    get_rework_defaults,
+    get_rework_source_stock,
+    search_active_parent_work_orders,
+    search_open_non_conformances,
+)
 
 __all__ = [
     "BackflushService",
@@ -39,6 +46,7 @@ __all__ = [
     "confirm_operation",
     "create_consumption_entry",
     "create_finished_goods_entry",
+    "create_rework_work_order",
     "execute_line_transfer",
     "execute_production_supply_return",
     "get_central_warehouse",
@@ -49,8 +57,12 @@ __all__ = [
     "get_operation_completion_report",
     "get_production_warehouses",
     "get_raw_material_return_warehouses",
+    "get_rework_defaults",
+    "get_rework_source_stock",
     "is_valid_production_warehouse",
     "is_valid_raw_material_return_warehouse",
     "resolve_lifo_batches",
+    "search_active_parent_work_orders",
     "search_line_transfer_items",
+    "search_open_non_conformances",
 ]

@@ -15,6 +15,20 @@ from erpnextkta.overrides.company_wip_validation import (
 
 OPEN_WIP_THRESHOLD = 0.01
 _CONFIRMATION_REMARKS_RE = re.compile(r"KTA Production Confirmation:\s*([^\r\n]+)")
+_REWORK_SCOPE_IN_PROCESS = "In-Process (WIP)"
+_TERMINAL_REWORK_STATUSES = ("Completed", "Closed", "Cancelled")
+_ACTIVE_PARENT_STATUSES = ("Not Started", "In Process")
+_REWORK_FILTER_ALIASES = {
+    "": "all",
+    "all": "all",
+    "tümü": "all",
+    "tumu": "all",
+    "hepsi": "all",
+    "standard": "standard",
+    "standart": "standard",
+    "rework": "rework",
+    "revizyon": "rework",
+}
 
 WIP_VALUATION_ALLOWED_ROLES = (
     "System Manager",
@@ -22,6 +36,33 @@ WIP_VALUATION_ALLOWED_ROLES = (
     "Accounts Manager",
     "Accounts User",
 )
+
+
+def _normalize_rework_filter(rework_filter: str | None = None) -> str:
+    """Normalize rework filter values across English and Turkish aliases."""
+    if rework_filter is None:
+        return "all"
+    raw = str(rework_filter).strip().lower()
+    if raw in _REWORK_FILTER_ALIASES:
+        return _REWORK_FILTER_ALIASES[raw]
+    frappe.throw(
+        _("Invalid rework filter: {0}").format(rework_filter),
+        frappe.ValidationError,
+    )
+
+
+def _has_rework_wo_columns() -> bool:
+    """Return True when Rework custom fields exist on Work Order."""
+    return all(
+        frappe.db.has_column("Work Order", col)
+        for col in (
+            "custom_is_rework",
+            "custom_rework_scope",
+            "custom_rework_reason",
+            "custom_parent_work_order",
+            "custom_non_conformance",
+        )
+    )
 
 
 def can_view_wip_valuation_report(user: str | None = None) -> bool:
@@ -46,6 +87,7 @@ def execute(filters=None):
     filters = frappe._dict(filters or {})
     view_mode = (filters.get("view_mode") or "Tree View").strip()
     is_flat_2d = view_mode == "Flat 2D (Pivot)"
+    rework_mode = _normalize_rework_filter(filters.get("rework_filter"))
 
     company = _resolve_company(filters)
     if not company:
@@ -88,10 +130,21 @@ def execute(filters=None):
         wo_status=filters.get("wo_status"),
     )
 
+    rework_meta_by_wo = _fetch_wo_rework_metadata(
+        tuple(dict.fromkeys(row["work_order"] for row in raw_rows))
+    )
+    open_parent_wos = _resolve_open_parent_work_orders(
+        raw_rows=raw_rows,
+        rework_meta_by_wo=rework_meta_by_wo,
+    )
+
     level_0_rows = _build_level_0_rows(
         raw_rows=raw_rows,
         company_currency=company_currency,
         only_open_wip=only_open_wip,
+        rework_meta_by_wo=rework_meta_by_wo,
+        open_parent_wos=open_parent_wos,
+        rework_mode=rework_mode,
     )
 
     fg_qty_by_wo: dict[str, float] = {}
@@ -133,6 +186,7 @@ def execute(filters=None):
             classic_fg_qty_by_wo=classic_fg_qty_by_wo,
             wo_qty_by_wo=wo_qty_by_wo,
             fg_qty_by_wo=fg_qty_by_wo,
+            rework_meta_by_wo=rework_meta_by_wo,
         )
 
     if search_term and level_0_rows:
@@ -177,8 +231,17 @@ def execute(filters=None):
 
 
 def _matches_wip_search(wo_row: dict, ops: list[dict], search_term: str) -> bool:
-    """Return True if search_term matches Work Order fields or child operation/material fields."""
-    for field in ("work_order", "production_item", "item_name", "wo_status"):
+    """Return True if search_term matches Work Order fields, rework links, or child operation/material fields."""
+    for field in (
+        "work_order",
+        "production_item",
+        "item_name",
+        "wo_status",
+        "parent_work_order",
+        "non_conformance",
+        "rework_scope",
+        "rework_reason",
+    ):
         val = wo_row.get(field)
         if val and search_term in str(val).lower():
             return True
@@ -218,6 +281,44 @@ def _resolve_company(filters: dict) -> str | None:
     return resolved
 
 
+def _get_rework_metadata_columns() -> list[dict]:
+    """Return shared rework metadata column definitions for Tree and Flat 2D views."""
+    return [
+        {
+            "label": _("Is Rework"),
+            "fieldname": "is_rework",
+            "fieldtype": "Check",
+            "width": 85,
+        },
+        {
+            "label": _("Rework Scope"),
+            "fieldname": "rework_scope",
+            "fieldtype": "Data",
+            "width": 135,
+        },
+        {
+            "label": _("Rework Reason"),
+            "fieldname": "rework_reason",
+            "fieldtype": "Data",
+            "width": 185,
+        },
+        {
+            "label": _("Parent Work Order"),
+            "fieldname": "parent_work_order",
+            "fieldtype": "Link",
+            "options": "Work Order",
+            "width": 165,
+        },
+        {
+            "label": _("Non Conformance"),
+            "fieldname": "non_conformance",
+            "fieldtype": "Link",
+            "options": "Non Conformance",
+            "width": 150,
+        },
+    ]
+
+
 def get_columns(sortable: bool = True) -> list[dict]:
     """Return column definitions for KTA WIP Valuation Report."""
     columns = [
@@ -246,6 +347,7 @@ def get_columns(sortable: bool = True) -> list[dict]:
             "fieldtype": "Data",
             "width": 130,
         },
+        *_get_rework_metadata_columns(),
         {
             "label": _("Qty To Manufacture"),
             "fieldname": "qty",
@@ -338,6 +440,13 @@ def get_columns(sortable: bool = True) -> list[dict]:
             "width": 180,
         },
         {
+            "label": _("Rework Issue Cost"),
+            "fieldname": "rework_issue_cost",
+            "fieldtype": "Currency",
+            "options": "currency",
+            "width": 155,
+        },
+        {
             "label": _("Last Posting Date"),
             "fieldname": "last_posting_date",
             "fieldtype": "Date",
@@ -369,6 +478,7 @@ def get_flat_2d_columns() -> list[dict]:
             "fieldtype": "Data",
             "width": 130,
         },
+        *_get_rework_metadata_columns(),
         {
             "label": _("FG Item Code"),
             "fieldname": "item_code",
@@ -428,6 +538,13 @@ def get_flat_2d_columns() -> list[dict]:
             "fieldtype": "Currency",
             "options": "currency",
             "width": 145,
+        },
+        {
+            "label": _("Rework Issue Cost"),
+            "fieldname": "rework_issue_cost",
+            "fieldtype": "Currency",
+            "options": "currency",
+            "width": 155,
         },
         {
             "label": _("Operation"),
@@ -769,6 +886,167 @@ def _fetch_je_wip_gl_rows(
     )
 
 
+def _fetch_rework_issue_gl_rows(
+    company: str,
+    as_of_date: str,
+    work_order: str | None = None,
+    wo_status: str | None = None,
+) -> list[dict]:
+    """Aggregate GL-exact 710/730 expense from submitted Rework Material Issue Stock Entries."""
+    if not frappe.db.has_column("Stock Entry", "custom_rework_work_order"):
+        return []
+
+    conditions = [
+        "gle.is_cancelled = 0",
+        "gle.company = %(company)s",
+        "gle.posting_date <= %(as_of_date)s",
+        "se.docstatus = 1",
+        "se.stock_entry_type = 'Rework Material Issue'",
+        "IFNULL(se.custom_rework_work_order, '') != ''",
+        "COALESCE(acc.account_type, '') != 'Stock'",
+    ]
+    params: dict = {
+        "company": company,
+        "as_of_date": as_of_date,
+    }
+
+    if work_order:
+        conditions.append("se.custom_rework_work_order = %(work_order)s")
+        params["work_order"] = work_order
+
+    if wo_status:
+        conditions.append("wo.status = %(wo_status)s")
+        params["wo_status"] = wo_status
+
+    where_clause = " AND ".join(conditions)
+
+    return frappe.db.sql(
+        f"""
+        SELECT
+            se.custom_rework_work_order AS work_order,
+            wo.production_item,
+            COALESCE(NULLIF(wo.item_name, ''), item.item_name, wo.production_item) AS item_name,
+            wo.status AS wo_status,
+            wo.qty,
+            wo.produced_qty,
+            MAX(gle.posting_date) AS last_posting_date,
+            0.0 AS consumed_value,
+            0.0 AS fg_transferred_value,
+            0.0 AS wip_adjustment_value,
+            0.0 AS wip_in_wip_account,
+            0.0 AS wip_in_adjustment_account,
+            SUM(gle.debit - gle.credit) AS rework_issue_cost
+        FROM `tabGL Entry` gle
+        INNER JOIN `tabStock Entry` se
+            ON se.name = gle.voucher_no
+           AND gle.voucher_type = 'Stock Entry'
+        INNER JOIN `tabWork Order` wo
+            ON wo.name = se.custom_rework_work_order
+        LEFT JOIN `tabItem` item
+            ON item.name = wo.production_item
+        LEFT JOIN `tabAccount` acc
+            ON acc.name = gle.account
+        WHERE {where_clause}
+        GROUP BY
+            se.custom_rework_work_order,
+            wo.production_item,
+            COALESCE(NULLIF(wo.item_name, ''), item.item_name, wo.production_item),
+            wo.status,
+            wo.qty,
+            wo.produced_qty
+        ORDER BY se.custom_rework_work_order ASC
+        """,
+        params,
+        as_dict=True,
+    )
+
+
+def _fetch_submitted_rework_wo_rows(
+    company: str,
+    as_of_date: str,
+    work_order: str | None = None,
+    wo_status: str | None = None,
+) -> list[dict]:
+    """Discover submitted Rework Work Orders active or confirmed as of date even with zero 151 GL entries."""
+    if not _has_rework_wo_columns():
+        return []
+
+    conditions = [
+        "wo.docstatus = 1",
+        "wo.company = %(company)s",
+        "COALESCE(wo.custom_is_rework, 0) = 1",
+        """(
+            EXISTS (
+                SELECT 1
+                FROM `tabKTA Production Confirmation` kpc_ex
+                WHERE kpc_ex.docstatus = 1
+                  AND kpc_ex.work_order = wo.name
+                  AND kpc_ex.posting_date <= %(as_of_date)s
+            )
+            OR (
+                DATE(wo.creation) <= %(as_of_date)s
+                AND (
+                    wo.planned_start_date IS NULL
+                    OR DATE(wo.planned_start_date) <= %(as_of_date)s
+                )
+            )
+        )""",
+    ]
+    params: dict = {
+        "company": company,
+        "as_of_date": as_of_date,
+    }
+
+    if work_order:
+        conditions.append("wo.name = %(work_order)s")
+        params["work_order"] = work_order
+
+    if wo_status:
+        conditions.append("wo.status = %(wo_status)s")
+        params["wo_status"] = wo_status
+
+    where_clause = " AND ".join(conditions)
+
+    return frappe.db.sql(
+        f"""
+        SELECT
+            wo.name AS work_order,
+            wo.production_item,
+            COALESCE(NULLIF(wo.item_name, ''), item.item_name, wo.production_item) AS item_name,
+            wo.status AS wo_status,
+            wo.qty,
+            wo.produced_qty,
+            MAX(kpc.posting_date) AS conf_last_posting_date,
+            DATE(wo.creation) AS wo_creation_date,
+            0.0 AS consumed_value,
+            0.0 AS fg_transferred_value,
+            0.0 AS wip_adjustment_value,
+            0.0 AS wip_in_wip_account,
+            0.0 AS wip_in_adjustment_account,
+            0.0 AS rework_issue_cost
+        FROM `tabWork Order` wo
+        LEFT JOIN `tabItem` item
+            ON item.name = wo.production_item
+        LEFT JOIN `tabKTA Production Confirmation` kpc
+            ON kpc.work_order = wo.name
+           AND kpc.docstatus = 1
+           AND kpc.posting_date <= %(as_of_date)s
+        WHERE {where_clause}
+        GROUP BY
+            wo.name,
+            wo.production_item,
+            COALESCE(NULLIF(wo.item_name, ''), item.item_name, wo.production_item),
+            wo.status,
+            wo.qty,
+            wo.produced_qty,
+            DATE(wo.creation)
+        ORDER BY wo.name ASC
+        """,
+        params,
+        as_dict=True,
+    )
+
+
 def _fetch_wip_gl_rows(
     company: str,
     as_of_date: str,
@@ -777,7 +1055,7 @@ def _fetch_wip_gl_rows(
     work_order: str | None = None,
     wo_status: str | None = None,
 ) -> list[dict]:
-    """Merge GL-exact WIP rows from Stock Entries and Journal Entries by Work Order."""
+    """Merge GL-exact WIP rows from Stock Entries, Journal Entries, Rework Issues, and Rework WOs."""
     se_rows = _fetch_se_wip_gl_rows(
         company=company,
         as_of_date=as_of_date,
@@ -794,6 +1072,18 @@ def _fetch_wip_gl_rows(
         work_order=work_order,
         wo_status=wo_status,
     )
+    rework_issue_rows = _fetch_rework_issue_gl_rows(
+        company=company,
+        as_of_date=as_of_date,
+        work_order=work_order,
+        wo_status=wo_status,
+    )
+    rework_wo_rows = _fetch_submitted_rework_wo_rows(
+        company=company,
+        as_of_date=as_of_date,
+        work_order=work_order,
+        wo_status=wo_status,
+    )
 
     numeric_fields = (
         "consumed_value",
@@ -801,9 +1091,10 @@ def _fetch_wip_gl_rows(
         "wip_adjustment_value",
         "wip_in_wip_account",
         "wip_in_adjustment_account",
+        "rework_issue_cost",
     )
     merged: dict[str, dict] = {}
-    for row in (*se_rows, *je_rows):
+    for row in (*se_rows, *je_rows, *rework_issue_rows):
         wo_name = row["work_order"]
         existing = merged.get(wo_name)
         if not existing:
@@ -819,16 +1110,118 @@ def _fetch_wip_gl_rows(
             existing.get("last_posting_date"), row.get("last_posting_date")
         )
 
+    for row in rework_wo_rows:
+        wo_name = row["work_order"]
+        conf_date = row.get("conf_last_posting_date")
+        existing = merged.get(wo_name)
+        if existing:
+            if conf_date:
+                existing["last_posting_date"] = _later_date(
+                    existing.get("last_posting_date"), conf_date
+                )
+            continue
+
+        merged[wo_name] = {
+            **row,
+            **{field: flt(row.get(field)) for field in numeric_fields},
+            "last_posting_date": conf_date or row.get("wo_creation_date"),
+        }
+
     return sorted(merged.values(), key=lambda r: r["work_order"])
 
 
-def _is_open_wip(row: dict) -> bool:
-    """Return True if any WIP or difference balance exceeds the rounding threshold."""
+def _fetch_wo_rework_metadata(work_orders: tuple[str, ...]) -> dict[str, dict]:
+    """Fetch Rework metadata fields for a tuple of Work Orders."""
+    if not work_orders or not _has_rework_wo_columns():
+        return {}
+
+    rows = frappe.get_all(
+        "Work Order",
+        filters={"name": ["in", list(work_orders)]},
+        fields=[
+            "name",
+            "custom_is_rework",
+            "custom_rework_scope",
+            "custom_rework_reason",
+            "custom_parent_work_order",
+            "custom_non_conformance",
+        ],
+    )
+    return {row["name"]: row for row in rows if row.get("name")}
+
+
+def _has_open_wip_balances(row: dict) -> bool:
+    """Return True if any 151/710.20 WIP or difference balance exceeds the rounding threshold."""
     return (
         abs(flt(row.get("wip_balance"), 2)) > OPEN_WIP_THRESHOLD
         or abs(flt(row.get("wip_in_wip_account"), 2)) > OPEN_WIP_THRESHOLD
         or abs(flt(row.get("wip_in_adjustment_account"), 2)) > OPEN_WIP_THRESHOLD
     )
+
+
+def _compute_raw_wip_balance(raw: dict) -> float:
+    """Compute rounded WIP balance from a raw merged GL row."""
+    consumed_value = flt(raw.get("consumed_value"), 2) or 0.0
+    fg_transferred_value = flt(raw.get("fg_transferred_value"), 2) or 0.0
+    wip_adjustment_value = flt(raw.get("wip_adjustment_value"), 2) or 0.0
+    return flt(consumed_value - fg_transferred_value + wip_adjustment_value, 2) or 0.0
+
+
+def _resolve_open_parent_work_orders(
+    raw_rows: list[dict],
+    rework_meta_by_wo: dict[str, dict],
+) -> set[str]:
+    """Return Work Order names that have open WIP balances or active non-terminal statuses."""
+    row_by_wo = {row["work_order"]: row for row in raw_rows}
+    open_parents: set[str] = set()
+    missing_parents: set[str] = set()
+
+    for row in raw_rows:
+        wo_name = row["work_order"]
+        raw_with_bal = {**row, "wip_balance": _compute_raw_wip_balance(row)}
+        if (
+            _has_open_wip_balances(raw_with_bal)
+            or (row.get("wo_status") or "") in _ACTIVE_PARENT_STATUSES
+        ):
+            open_parents.add(wo_name)
+
+        meta = rework_meta_by_wo.get(wo_name) or {}
+        parent_wo = meta.get("custom_parent_work_order")
+        if (
+            cint(meta.get("custom_is_rework") or 0) == 1
+            and meta.get("custom_rework_scope") == _REWORK_SCOPE_IN_PROCESS
+            and parent_wo
+            and parent_wo not in row_by_wo
+        ):
+            missing_parents.add(parent_wo)
+
+    if missing_parents:
+        parent_rows = frappe.get_all(
+            "Work Order",
+            filters={"name": ["in", sorted(missing_parents)]},
+            fields=["name", "status"],
+        )
+        for p_row in parent_rows:
+            if (p_row.get("status") or "") in _ACTIVE_PARENT_STATUSES:
+                open_parents.add(p_row["name"])
+
+    return open_parents
+
+
+def _is_open_wip(row: dict, open_parent_wos: set[str] | None = None) -> bool:
+    """Return True if row has open WIP balance or is an active/open-parent In-Process Rework WO."""
+    if _has_open_wip_balances(row):
+        return True
+    if (
+        cint(row.get("is_rework") or 0) == 1
+        and row.get("rework_scope") == _REWORK_SCOPE_IN_PROCESS
+    ):
+        if (row.get("wo_status") or "") not in _TERMINAL_REWORK_STATUSES:
+            return True
+        parent_wo = row.get("parent_work_order")
+        if parent_wo and open_parent_wos and parent_wo in open_parent_wos:
+            return True
+    return False
 
 
 def _later_date(d1, d2):
@@ -852,11 +1245,23 @@ def _build_level_0_rows(
     raw_rows: list[dict],
     company_currency: str,
     only_open_wip: int,
+    rework_meta_by_wo: dict[str, dict] | None = None,
+    open_parent_wos: set[str] | None = None,
+    rework_mode: str = "all",
 ) -> list[dict]:
-    """Normalize Level-0 Work Order rows, compute wip_balance, and filter open WIP."""
+    """Normalize Level-0 Work Order rows, compute wip_balance, and apply open-WIP and rework filters."""
+    rework_meta_by_wo = rework_meta_by_wo or {}
     rows: list[dict] = []
     for raw in raw_rows:
         wo_name = raw.get("work_order")
+        meta = rework_meta_by_wo.get(wo_name) or {}
+        is_rework = cint(meta.get("custom_is_rework") or 0)
+
+        if rework_mode == "standard" and is_rework != 0:
+            continue
+        if rework_mode == "rework" and is_rework != 1:
+            continue
+
         consumed_value = flt(raw.get("consumed_value"), 2) or 0.0
         fg_transferred_value = flt(raw.get("fg_transferred_value"), 2) or 0.0
         wip_adjustment_value = flt(raw.get("wip_adjustment_value"), 2) or 0.0
@@ -869,6 +1274,11 @@ def _build_level_0_rows(
             "production_item": raw.get("production_item"),
             "item_name": raw.get("item_name"),
             "wo_status": raw.get("wo_status"),
+            "is_rework": is_rework,
+            "rework_scope": meta.get("custom_rework_scope") or None,
+            "rework_reason": meta.get("custom_rework_reason") or None,
+            "parent_work_order": meta.get("custom_parent_work_order") or None,
+            "non_conformance": meta.get("custom_non_conformance") or None,
             "qty": flt(raw.get("qty"), 6) or 0.0,
             "produced_qty": flt(raw.get("produced_qty"), 6) or 0.0,
             "required_qty": None,
@@ -884,6 +1294,7 @@ def _build_level_0_rows(
             "wip_in_wip_account": flt(raw.get("wip_in_wip_account"), 2) or 0.0,
             "wip_in_adjustment_account": flt(raw.get("wip_in_adjustment_account"), 2)
             or 0.0,
+            "rework_issue_cost": flt(raw.get("rework_issue_cost"), 2) or 0.0,
             "last_posting_date": raw.get("last_posting_date"),
             "currency": company_currency,
             "indent": 0,
@@ -893,7 +1304,7 @@ def _build_level_0_rows(
             "work_order_ref": wo_name,
         }
 
-        if only_open_wip and not _is_open_wip(row):
+        if only_open_wip and not _is_open_wip(row, open_parent_wos):
             continue
 
         rows.append(row)
@@ -1008,13 +1419,18 @@ def _apply_classic_manufacture_to_level_0(
         )
 
 
-def _fetch_consumption_sed_rows(
+def _query_outward_sed_rows(
     company: str,
     as_of_date: str,
     work_orders: tuple[str, ...],
-    include_classic_manufacture: bool = False,
+    wo_link_field: str,
+    se_filter_clause: str,
+    sle_filter_clause: str = "",
 ) -> list[dict]:
-    """Fetch submitted consumption Stock Entry Detail rows joined with aggregated SLE values."""
+    """Fetch outward Stock Entry Detail rows joined with aggregated SLE qty/value."""
+    if wo_link_field not in ("work_order", "custom_rework_work_order"):
+        raise ValueError(f"Unsupported Stock Entry Work Order link: {wo_link_field}")
+
     has_custom_orig = frappe.db.has_column("Stock Entry Detail", "custom_original_item")
     has_orig = frappe.db.has_column("Stock Entry Detail", "original_item")
     has_custom_conf = frappe.db.has_column("Stock Entry", "custom_confirmation")
@@ -1026,18 +1442,13 @@ def _fetch_consumption_sed_rows(
     custom_conf_col = (
         "se.custom_confirmation" if has_custom_conf else "'' AS custom_confirmation"
     )
-    purpose_condition = (
-        "se.purpose IN ('Material Consumption for Manufacture', 'Manufacture')"
-        if include_classic_manufacture
-        else "se.purpose = 'Material Consumption for Manufacture'"
-    )
 
     return frappe.db.sql(
         f"""
         SELECT
             se.name AS se_name,
             se.purpose,
-            se.work_order,
+            se.{wo_link_field} AS work_order,
             se.posting_date,
             se.remarks,
             {custom_conf_col},
@@ -1065,15 +1476,16 @@ def _fetch_consumption_sed_rows(
               AND sle.voucher_type = 'Stock Entry'
               AND sle.company = %(company)s
               AND sle.posting_date <= %(as_of_date)s
-              AND se_sle.work_order IN %(work_orders)s
+              AND se_sle.{wo_link_field} IN %(work_orders)s
+              {sle_filter_clause}
             GROUP BY sle.voucher_detail_no
         ) sle_agg
             ON sle_agg.voucher_detail_no = sed.name
         WHERE se.docstatus = 1
-          AND {purpose_condition}
+          AND {se_filter_clause}
           AND se.company = %(company)s
           AND se.posting_date <= %(as_of_date)s
-          AND se.work_order IN %(work_orders)s
+          AND se.{wo_link_field} IN %(work_orders)s
           AND IFNULL(sed.s_warehouse, '') != ''
         """,
         {
@@ -1082,6 +1494,47 @@ def _fetch_consumption_sed_rows(
             "work_orders": work_orders,
         },
         as_dict=True,
+    )
+
+
+def _fetch_consumption_sed_rows(
+    company: str,
+    as_of_date: str,
+    work_orders: tuple[str, ...],
+    include_classic_manufacture: bool = False,
+) -> list[dict]:
+    """Fetch submitted consumption Stock Entry Detail rows joined with aggregated SLE values."""
+    purpose_condition = (
+        "se.purpose IN ('Material Consumption for Manufacture', 'Manufacture')"
+        if include_classic_manufacture
+        else "se.purpose = 'Material Consumption for Manufacture'"
+    )
+    return _query_outward_sed_rows(
+        company=company,
+        as_of_date=as_of_date,
+        work_orders=work_orders,
+        wo_link_field="work_order",
+        se_filter_clause=purpose_condition,
+    )
+
+
+def _fetch_rework_issue_sed_rows(
+    company: str,
+    as_of_date: str,
+    work_orders: tuple[str, ...],
+) -> list[dict]:
+    """Fetch submitted Rework Material Issue Stock Entry Detail rows joined with SLE values."""
+    if not work_orders or not frappe.db.has_column(
+        "Stock Entry", "custom_rework_work_order"
+    ):
+        return []
+    return _query_outward_sed_rows(
+        company=company,
+        as_of_date=as_of_date,
+        work_orders=work_orders,
+        wo_link_field="custom_rework_work_order",
+        se_filter_clause="se.stock_entry_type = 'Rework Material Issue'",
+        sle_filter_clause="AND se_sle.stock_entry_type = 'Rework Material Issue'",
     )
 
 
@@ -1328,8 +1781,12 @@ def _format_consumption_source(sources: set[str], consumed_qty: float) -> str:
         return _("Shopfloor Confirmation")
     if sources == {"Classic Manufacture"}:
         return _("Classic Manufacture")
-    if len(sources) > 1:
+    if sources == {"Rework Material Issue"}:
+        return _("Rework Material Issue")
+    if sources == {"Shopfloor Confirmation", "Classic Manufacture"}:
         return _("Shopfloor + Classic")
+    if len(sources) > 1:
+        return " + ".join(_(src) for src in sorted(sources))
     if sources:
         return _(next(iter(sources)))
     return _("BOM Only (Unconsumed)")
@@ -1392,21 +1849,35 @@ def _fetch_consumption_breakdown(
     classic_fg_qty_by_wo: dict[str, float] | None = None,
     wo_qty_by_wo: dict[str, float] | None = None,
     fg_qty_by_wo: dict[str, float] | None = None,
+    rework_meta_by_wo: dict[str, dict] | None = None,
 ) -> dict[str, list[dict]]:
-    """Fetch and group SLE-exact consumption, BOM requirements, and confirmed qty by WO -> Op -> Material."""
+    """Fetch and group SLE-exact consumption, Rework Issues, BOM requirements, and confirmed qty by WO -> Op -> Material."""
     if not work_orders:
         return {}
 
     wo_tuple = tuple(dict.fromkeys(work_orders))
+    if rework_meta_by_wo is None:
+        rework_meta_by_wo = _fetch_wo_rework_metadata(wo_tuple)
+
     sed_rows = _fetch_consumption_sed_rows(
         company,
         as_of_date,
         wo_tuple,
         include_classic_manufacture=include_classic_manufacture,
     )
+    rework_issue_sed_rows = _fetch_rework_issue_sed_rows(
+        company,
+        as_of_date,
+        wo_tuple,
+    )
     op_confirmed = _fetch_operation_confirmed_qty(wo_tuple, as_of_date)
     req_items = _fetch_wo_required_items(wo_tuple)
-    if not sed_rows and not op_confirmed and not req_items:
+    if (
+        not sed_rows
+        and not rework_issue_sed_rows
+        and not op_confirmed
+        and not req_items
+    ):
         return {}
 
     if fg_qty_by_wo is None:
@@ -1422,19 +1893,23 @@ def _fetch_consumption_breakdown(
     unassigned_label = _("Unassigned Operation")
 
     mat_agg: dict[tuple[str, str, str, str], dict] = {}
-    for row in sed_rows:
-        operation = _resolve_row_operation(row, se_to_op, conf_to_op, wo_item_ops)
-        key = (row["work_order"], operation, row["item_code"], row.get("uom") or "")
+
+    def _get_or_create_mat_entry(
+        wo_name: str, operation: str, item_code: str, item_name: str, uom: str
+    ) -> dict:
+        key = (wo_name, operation, item_code, uom)
         entry = mat_agg.get(key)
         if not entry:
             entry = {
-                "work_order": row["work_order"],
+                "work_order": wo_name,
                 "operation": operation,
-                "item_code": row["item_code"],
-                "item_name": row.get("item_name") or row["item_code"],
-                "uom": row.get("uom") or "",
+                "item_code": item_code,
+                "item_name": item_name or item_code,
+                "uom": uom,
                 "raw_consumed_qty": 0.0,
+                "raw_wip_consumed_qty": 0.0,
                 "raw_consumed_value": 0.0,
+                "raw_rework_issue_cost": 0.0,
                 "required_qty": 0.0,
                 "bom_idx": 999999,
                 "sources": set(),
@@ -1442,19 +1917,40 @@ def _fetch_consumption_breakdown(
                 "last_posting_date": None,
             }
             mat_agg[key] = entry
+        return entry
 
-        entry["raw_consumed_qty"] += flt(row.get("consumed_qty"))
-        entry["raw_consumed_value"] += flt(row.get("consumed_value"))
-        if row.get("purpose") == "Manufacture":
-            entry["sources"].add("Classic Manufacture")
-        else:
-            entry["sources"].add("Shopfloor Confirmation")
-        for orig in (row.get("custom_original_item"), row.get("original_item")):
-            if orig:
-                entry["orig_candidates"].add(orig)
-        entry["last_posting_date"] = _later_date(
-            entry["last_posting_date"], row.get("posting_date")
-        )
+    for is_rework_issue, source_rows in (
+        (False, sed_rows),
+        (True, rework_issue_sed_rows),
+    ):
+        for row in source_rows:
+            operation = _resolve_row_operation(row, se_to_op, conf_to_op, wo_item_ops)
+            entry = _get_or_create_mat_entry(
+                row["work_order"],
+                operation,
+                row["item_code"],
+                row.get("item_name") or row["item_code"],
+                row.get("uom") or "",
+            )
+            row_qty = flt(row.get("consumed_qty"))
+            entry["raw_consumed_qty"] += row_qty
+            if is_rework_issue:
+                entry["raw_rework_issue_cost"] += flt(row.get("consumed_value"))
+                entry["sources"].add("Rework Material Issue")
+            else:
+                entry["raw_wip_consumed_qty"] += row_qty
+                entry["raw_consumed_value"] += flt(row.get("consumed_value"))
+                entry["sources"].add(
+                    "Classic Manufacture"
+                    if row.get("purpose") == "Manufacture"
+                    else "Shopfloor Confirmation"
+                )
+            for orig in (row.get("custom_original_item"), row.get("original_item")):
+                if orig:
+                    entry["orig_candidates"].add(orig)
+            entry["last_posting_date"] = _later_date(
+                entry["last_posting_date"], row.get("posting_date")
+            )
 
     for req in req_items:
         matched = _find_matching_consumed_material(req, mat_agg)
@@ -1464,29 +1960,13 @@ def _fetch_consumption_breakdown(
             continue
 
         op_name = req["operation"] or unassigned_label
-        key = (
+        entry = _get_or_create_mat_entry(
             req["work_order"],
             op_name,
             req["item_code"],
+            req.get("item_name") or req["item_code"],
             req.get("stock_uom") or "",
         )
-        entry = mat_agg.get(key)
-        if not entry:
-            entry = {
-                "work_order": req["work_order"],
-                "operation": op_name,
-                "item_code": req["item_code"],
-                "item_name": req.get("item_name") or req["item_code"],
-                "uom": req.get("stock_uom") or "",
-                "raw_consumed_qty": 0.0,
-                "raw_consumed_value": 0.0,
-                "required_qty": 0.0,
-                "bom_idx": cint(req.get("idx")) or 999999,
-                "sources": set(),
-                "orig_candidates": set(),
-                "last_posting_date": None,
-            }
-            mat_agg[key] = entry
         entry["required_qty"] += flt(req.get("required_qty"))
         entry["bom_idx"] = min(entry["bom_idx"], cint(req.get("idx")) or 999999)
 
@@ -1496,25 +1976,30 @@ def _fetch_consumption_breakdown(
         wo_name = entry["work_order"]
         op_name = entry["operation"]
         qty = flt(entry["raw_consumed_qty"], 6) or 0.0
+        wip_src_qty = flt(entry["raw_wip_consumed_qty"], 6) or 0.0
         req_qty = flt(entry["required_qty"], 6) or 0.0
         rem_qty = flt(req_qty - qty, 6) or 0.0
         val = flt(entry["raw_consumed_value"], 2) or 0.0
+        issue_cost = flt(entry["raw_rework_issue_cost"], 2) or 0.0
 
         wo_qty = flt(wo_qty_by_wo.get(wo_name), 6) or 0.0
         fg_qty = flt(fg_qty_by_wo.get(wo_name), 6) or 0.0
-        if qty <= 0:
+        if wip_src_qty <= 0:
             wip_qty = 0.0
             wip_value = 0.0
         else:
-            if req_qty > 0 and wo_qty > 0:
+            if req_qty > 0 and wo_qty > 0 and wip_src_qty == qty:
                 fg_absorbed_qty = fg_qty * (req_qty / wo_qty)
             elif wo_qty > 0:
-                fg_absorbed_qty = qty * min(fg_qty / wo_qty, 1.0)
+                fg_absorbed_qty = wip_src_qty * min(fg_qty / wo_qty, 1.0)
             else:
                 fg_absorbed_qty = 0.0
-            wip_qty = max(0.0, flt(qty - fg_absorbed_qty, 6)) or 0.0
-            wip_value = flt(entry["raw_consumed_value"] * (wip_qty / qty), 2) or 0.0
+            wip_qty = max(0.0, flt(wip_src_qty - fg_absorbed_qty, 6)) or 0.0
+            wip_value = (
+                flt(entry["raw_consumed_value"] * (wip_qty / wip_src_qty), 2) or 0.0
+            )
 
+        total_mat_cost = flt(val + issue_cost, 2) or 0.0
         material_data = {
             "item_code": entry["item_code"],
             "item_name": entry["item_name"],
@@ -1525,7 +2010,9 @@ def _fetch_consumption_breakdown(
             "wip_qty": wip_qty,
             "wip_value": wip_value,
             "consumed_value": val,
-            "unit_rate": (flt(val / qty, 4) or 0.0) if qty else 0.0,
+            "rework_issue_cost": issue_cost,
+            "total_material_value": total_mat_cost,
+            "unit_rate": (flt(total_mat_cost / qty, 4) or 0.0) if qty else 0.0,
             "consumption_source": _format_consumption_source(entry["sources"], qty),
             "bom_idx": entry["bom_idx"],
             "last_posting_date": entry["last_posting_date"],
@@ -1538,11 +2025,13 @@ def _fetch_consumption_breakdown(
                 "operation": op_name,
                 "op_sequence": op_order.get((wo_name, op_name)),
                 "raw_consumed_value": 0.0,
+                "raw_rework_issue_cost": 0.0,
                 "last_posting_date": None,
                 "materials": [],
             },
         )
         op_bucket["raw_consumed_value"] += entry["raw_consumed_value"]
+        op_bucket["raw_rework_issue_cost"] += entry["raw_rework_issue_cost"]
         op_bucket["last_posting_date"] = _later_date(
             op_bucket["last_posting_date"], entry["last_posting_date"]
         )
@@ -1555,6 +2044,7 @@ def _fetch_consumption_breakdown(
                 "operation": op_name,
                 "op_sequence": op_order.get((wo_name, op_name)),
                 "raw_consumed_value": 0.0,
+                "raw_rework_issue_cost": 0.0,
                 "last_posting_date": conf_info.get("last_posting_date"),
                 "materials": [],
             }
@@ -1568,6 +2058,11 @@ def _fetch_consumption_breakdown(
             else 0.0
         )
         fg_qty = flt(fg_qty_by_wo.get(wo_name), 6) or 0.0
+        meta = rework_meta_by_wo.get(wo_name) or {}
+        is_in_process_rework = (
+            cint(meta.get("custom_is_rework") or 0) == 1
+            and meta.get("custom_rework_scope") == _REWORK_SCOPE_IN_PROCESS
+        )
         for bucket in wo_ops.values():
             op_name = bucket["operation"]
             if op_name == unassigned_label:
@@ -1586,7 +2081,9 @@ def _fetch_consumption_breakdown(
                     flt(shopfloor_confirmed + classic_qty, 6) or 0.0
                 )
                 bucket["wip_qty"] = (
-                    max(0.0, flt(bucket["confirmed_qty"] - fg_qty, 6)) or 0.0
+                    0.0
+                    if is_in_process_rework
+                    else (max(0.0, flt(bucket["confirmed_qty"] - fg_qty, 6)) or 0.0)
                 )
             bucket["wip_value"] = (
                 flt(sum(flt(m.get("wip_value")) for m in bucket["materials"]), 2) or 0.0
@@ -1602,6 +2099,9 @@ def _fetch_consumption_breakdown(
         )
         for bucket in sorted_ops:
             bucket["consumed_value"] = flt(bucket["raw_consumed_value"], 2) or 0.0
+            bucket["rework_issue_cost"] = (
+                flt(bucket.get("raw_rework_issue_cost"), 2) or 0.0
+            )
             bucket["materials"].sort(
                 key=lambda m: (m.get("bom_idx", 999999), m["item_code"])
             )
@@ -1620,6 +2120,11 @@ def _make_operation_row(wo_name: str, op_entry: dict, company_currency: str) -> 
         "production_item": "",
         "item_name": "",
         "wo_status": "",
+        "is_rework": None,
+        "rework_scope": "",
+        "rework_reason": "",
+        "parent_work_order": "",
+        "non_conformance": "",
         "qty": None,
         "produced_qty": None
         if confirmed_qty is None
@@ -1636,6 +2141,7 @@ def _make_operation_row(wo_name: str, op_entry: dict, company_currency: str) -> 
         "wip_balance": flt(op_entry.get("wip_value"), 2) or 0.0,
         "wip_in_wip_account": None,
         "wip_in_adjustment_account": None,
+        "rework_issue_cost": flt(op_entry.get("rework_issue_cost"), 2) or 0.0,
         "last_posting_date": op_entry.get("last_posting_date"),
         "currency": company_currency,
         "indent": 1,
@@ -1661,6 +2167,11 @@ def _make_material_row(
         "production_item": item_code,
         "item_name": mat_entry.get("item_name") or item_code,
         "wo_status": "",
+        "is_rework": None,
+        "rework_scope": "",
+        "rework_reason": "",
+        "parent_work_order": "",
+        "non_conformance": "",
         "qty": None,
         "produced_qty": None,
         "required_qty": flt(mat_entry.get("required_qty"), 6) or 0.0,
@@ -1675,6 +2186,7 @@ def _make_material_row(
         "wip_balance": flt(mat_entry.get("wip_value"), 2) or 0.0,
         "wip_in_wip_account": None,
         "wip_in_adjustment_account": None,
+        "rework_issue_cost": flt(mat_entry.get("rework_issue_cost"), 2) or 0.0,
         "last_posting_date": mat_entry.get("last_posting_date"),
         "currency": company_currency,
         "indent": 2,
@@ -1697,6 +2209,11 @@ def _build_flat_2d_row_base(
         "posting_date": wo_row.get("last_posting_date"),
         "work_order": wo_row["work_order"],
         "wo_status": wo_row.get("wo_status") or "",
+        "is_rework": cint(wo_row.get("is_rework") or 0),
+        "rework_scope": wo_row.get("rework_scope") or "",
+        "rework_reason": wo_row.get("rework_reason") or "",
+        "parent_work_order": wo_row.get("parent_work_order") or "",
+        "non_conformance": wo_row.get("non_conformance") or "",
         "item_code": wo_row.get("production_item") or "",
         "item_name": wo_row.get("item_name") or "",
         "planned_qty": flt(wo_row.get("qty"), 6) or 0.0,
@@ -1706,6 +2223,7 @@ def _build_flat_2d_row_base(
         "wo_classic_fg_value": flt(classic_fg_value, 2) or 0.0,
         "wo_scrap_value": 0.0,
         "wo_wip_balance": flt(wo_row.get("wip_balance"), 2) or 0.0,
+        "rework_issue_cost": flt(wo_row.get("rework_issue_cost"), 2) or 0.0,
         "currency": company_currency,
     }
 
@@ -1802,7 +2320,12 @@ def _build_flat_2d_rows(
                         "remaining_qty": flt(mat_entry.get("remaining_qty"), 6) or 0.0,
                         "wip_qty": flt(mat_entry.get("wip_qty"), 6) or 0.0,
                         "stock_uom": mat_entry.get("uom") or "",
-                        "raw_material_value": flt(mat_entry.get("consumed_value"), 2)
+                        "raw_material_value": flt(
+                            mat_entry.get("total_material_value")
+                            if mat_entry.get("total_material_value") is not None
+                            else mat_entry.get("consumed_value"),
+                            2,
+                        )
                         or 0.0,
                         "raw_material_wip_value": flt(mat_entry.get("wip_value"), 2)
                         or 0.0,
@@ -1823,6 +2346,11 @@ def _build_tree_total_row(
         "production_item": "",
         "item_name": "",
         "wo_status": "",
+        "is_rework": None,
+        "rework_scope": "",
+        "rework_reason": "",
+        "parent_work_order": "",
+        "non_conformance": "",
         "qty": flt(sum(flt(r.get("qty")) for r in level_0_rows), 6),
         "produced_qty": flt(sum(flt(r.get("produced_qty")) for r in level_0_rows), 6),
         "required_qty": None,
@@ -1846,6 +2374,9 @@ def _build_tree_total_row(
         ),
         "wip_in_adjustment_account": flt(
             sum(flt(r.get("wip_in_adjustment_account")) for r in level_0_rows), 2
+        ),
+        "rework_issue_cost": flt(
+            sum(flt(r.get("rework_issue_cost")) for r in level_0_rows), 2
         ),
         "last_posting_date": None,
         "currency": company_currency,
@@ -1978,13 +2509,43 @@ def _fetch_wip_filter_options(company: str | None) -> dict:
             if has_je_wo
             else ""
         )
+        rework_se_union = (
+            """
+            UNION
+            SELECT DISTINCT se.custom_rework_work_order AS name
+            FROM `tabStock Entry` se
+            WHERE se.docstatus = 1
+              AND se.company = %(company)s
+              AND IFNULL(se.custom_rework_work_order, '') != ''
+            """
+            if frappe.db.has_column("Stock Entry", "custom_rework_work_order")
+            else ""
+        )
+        rework_wo_union = (
+            """
+            UNION
+            SELECT wo_rwk.name AS name
+            FROM `tabWork Order` wo_rwk
+            WHERE wo_rwk.docstatus = 1
+              AND wo_rwk.company = %(company)s
+              AND COALESCE(wo_rwk.custom_is_rework, 0) = 1
+            """
+            if _has_rework_wo_columns()
+            else ""
+        )
+        is_rework_col = (
+            "COALESCE(wo.custom_is_rework, 0) AS is_rework"
+            if _has_rework_wo_columns()
+            else "0 AS is_rework"
+        )
         work_orders = frappe.db.sql(
             f"""
             SELECT
                 wo.name,
                 wo.production_item,
                 COALESCE(NULLIF(wo.item_name, ''), wo.production_item) AS item_name,
-                wo.status
+                wo.status,
+                {is_rework_col}
             FROM (
                 SELECT DISTINCT se.work_order AS name
                 FROM `tabStock Entry` se
@@ -1992,6 +2553,8 @@ def _fetch_wip_filter_options(company: str | None) -> dict:
                   AND se.company = %(company)s
                   AND IFNULL(se.work_order, '') != ''
                 {je_union}
+                {rework_se_union}
+                {rework_wo_union}
             ) refs
             INNER JOIN `tabWork Order` wo
                 ON wo.name = refs.name

@@ -3,8 +3,9 @@
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import cint, flt
 
+from erpnextkta.kta_shopfloor.services.backflush_service import BackflushService
 from erpnextkta.kta_shopfloor.services.confirmation_service import ConfirmationService
 
 ALLOWED_REVERSAL_ROLES = {
@@ -111,6 +112,9 @@ class ReversalService:
                 _rollback_work_order_progress(
                     wo, operation, yield_qty, wo_produced_before
                 )
+                if cint(wo.get("custom_is_rework") or 0) == 1:
+                    BackflushService.sync_rework_consumed_qty(wo)
+                    BackflushService.sync_rework_work_order_reservations(wo)
 
             frappe.db.release_savepoint(savepoint_name)
 
@@ -347,14 +351,21 @@ def _cancel_linked_stock_entries(conf_doc) -> list[str]:
         if se_name not in stock_entries_to_cancel:
             stock_entries_to_cancel.append(se_name)
 
-    cancelled: list[str] = []
+    se_docs: list = []
     for se_name in stock_entries_to_cancel:
         se = frappe.get_doc("Stock Entry", se_name)
         if se.docstatus == 1:
-            se.flags.ignore_permissions = True
-            se.flags.ignore_links = True
-            se.cancel()
-            cancelled.append(se_name)
+            se_docs.append(se)
+
+    # Cancel Manufacture entries first so finished goods / WO status rollback precedes material reversals
+    se_docs.sort(key=lambda d: 0 if d.purpose == "Manufacture" else 1)
+
+    cancelled: list[str] = []
+    for se in se_docs:
+        se.flags.ignore_permissions = True
+        se.flags.ignore_links = True
+        se.cancel()
+        cancelled.append(se.name)
 
     return cancelled
 
@@ -497,17 +508,30 @@ def _rollback_work_order_progress(
     )
     is_milestone = is_last_op or not ops
 
-    if is_milestone:
-        wo_produced_after = flt(
-            frappe.db.get_value("Work Order", wo.name, "produced_qty")
-        )
-        if wo_produced_after == wo_produced_before:
-            # Stock Entry cancellation did not decrement produced_qty directly
-            new_produced = max(0.0, wo_produced_before - yield_qty)
-            frappe.db.set_value("Work Order", wo.name, "produced_qty", new_produced)
-        else:
-            new_produced = wo_produced_after
+    wo_produced_after = flt(frappe.db.get_value("Work Order", wo.name, "produced_qty"))
+    new_produced = wo_produced_after
+    if is_milestone and wo_produced_after == wo_produced_before:
+        # Stock Entry cancellation did not decrement produced_qty directly
+        new_produced = max(0.0, wo_produced_before - yield_qty)
+        frappe.db.set_value("Work Order", wo.name, "produced_qty", new_produced)
 
-        wo_status = frappe.db.get_value("Work Order", wo.name, "status")
-        if wo_status == "Completed" and (not wo_qty or new_produced < wo_qty):
-            frappe.db.set_value("Work Order", wo.name, "status", "In Process")
+    wo_status = frappe.db.get_value("Work Order", wo.name, "status")
+    if hasattr(wo, "get_status") and wo_status not in (
+        "Closed",
+        "Stopped",
+        "Cancelled",
+    ):
+        wo.produced_qty = new_produced
+        target_status = wo.get_status(wo_status)
+        if (
+            isinstance(target_status, str)
+            and target_status
+            and target_status != wo_status
+        ):
+            frappe.db.set_value("Work Order", wo.name, "status", target_status)
+    elif (
+        is_milestone
+        and wo_status == "Completed"
+        and (not wo_qty or new_produced < wo_qty)
+    ):
+        frappe.db.set_value("Work Order", wo.name, "status", "In Process")

@@ -30,6 +30,21 @@ from erpnextkta.kta_shopfloor.services.reservation_deficit_service import (
     get_line_reservation_deficits,
 )
 from erpnextkta.kta_shopfloor.services.reversal_service import ReversalService
+from erpnextkta.kta_shopfloor.services.rework_service import (
+    create_rework_work_order as create_rework_work_order_service,
+)
+from erpnextkta.kta_shopfloor.services.rework_service import (
+    get_rework_defaults as get_rework_defaults_service,
+)
+from erpnextkta.kta_shopfloor.services.rework_service import (
+    get_rework_source_stock as get_rework_source_stock_service,
+)
+from erpnextkta.kta_shopfloor.services.rework_service import (
+    search_active_parent_work_orders as search_active_parent_work_orders_service,
+)
+from erpnextkta.kta_shopfloor.services.rework_service import (
+    search_open_non_conformances as search_open_non_conformances_service,
+)
 from erpnextkta.kta_shopfloor.services.wip_valuation_service import (
     export_flat_2d_excel,
     get_wip_valuation_report_data,
@@ -48,6 +63,7 @@ from erpnextkta.kta_shopfloor.services.work_order_service import (
 from erpnextkta.kta_shopfloor.services.work_order_service import (
     get_work_order_print_options as get_work_order_print_options_service,
 )
+from erpnextkta.overrides.work_order import get_open_linked_rework_work_orders
 
 
 @frappe.whitelist()
@@ -181,8 +197,14 @@ def get_shopfloor_hub_context(barcode: str | None = None) -> dict:
         )
         selected_operation = default_op_name
 
-    source_wh = getattr(wo, "source_warehouse", None) or getattr(
-        wo, "wip_warehouse", None
+    source_wh = (
+        getattr(wo, "source_warehouse", None)
+        or wo.get("custom_rework_source_warehouse")
+        or getattr(wo, "wip_warehouse", None)
+    )
+    is_rework = cint(wo.get("custom_is_rework") or 0)
+    open_linked_rework_wos = (
+        get_open_linked_rework_work_orders(wo.name) if is_rework == 0 else []
     )
 
     return {
@@ -197,6 +219,15 @@ def get_shopfloor_hub_context(barcode: str | None = None) -> dict:
         "custom_released_with_shortage": cint(
             wo.get("custom_released_with_shortage") or 0
         ),
+        "custom_is_rework": is_rework,
+        "custom_rework_scope": wo.get("custom_rework_scope") or None,
+        "custom_rework_reason": wo.get("custom_rework_reason") or None,
+        "custom_non_conformance": wo.get("custom_non_conformance") or None,
+        "custom_parent_work_order": wo.get("custom_parent_work_order") or None,
+        "custom_rework_source_warehouse": wo.get("custom_rework_source_warehouse")
+        or None,
+        "custom_rework_source_batch": wo.get("custom_rework_source_batch") or None,
+        "open_linked_rework_wos": open_linked_rework_wos,
         "source_warehouse": source_wh,
         "fg_warehouse": getattr(wo, "fg_warehouse", None),
         "company": wo.company,
@@ -313,6 +344,7 @@ def get_active_work_orders(
     include_drafts: int = 0,
     fiscal_year: str | None = None,
     order_by: str | None = None,
+    rework_filter: str = "all",
 ) -> list[dict]:
     """Retrieve Work Orders for Shopfloor Hub drawers (Operations & Work Orders views).
 
@@ -329,7 +361,17 @@ def get_active_work_orders(
     - order_by: Custom order by clause. Defaults to 'name desc' when status is 'Completed',
       otherwise defaults to 'name asc'.
     - limit: Limit record count if > 0. If None, 0, or omitted, returns all matching records.
+    - rework_filter: Case-insensitive filter ('all', 'standard', 'rework').
     """
+    normalized_rework_filter = (
+        str(rework_filter).strip().lower() if rework_filter is not None else "all"
+    ) or "all"
+    if normalized_rework_filter not in ("all", "standard", "rework"):
+        frappe.throw(
+            _("Geçersiz rework filtresi: {0}").format(rework_filter),
+            frappe.ValidationError,
+        )
+
     filters: dict[str, object] = {}
 
     target_company = _resolve_target_company(company)
@@ -362,6 +404,13 @@ def get_active_work_orders(
     else:
         filters["docstatus"] = 1
         filters["status"] = ["in", ["Not Started", "In Process"]]
+
+    has_rework_cols = frappe.db.has_column("Work Order", "custom_is_rework")
+    if has_rework_cols:
+        if normalized_rework_filter == "standard":
+            filters["custom_is_rework"] = 0
+        elif normalized_rework_filter == "rework":
+            filters["custom_is_rework"] = 1
 
     if effective_status == "Completed" or fiscal_year:
         start_date = None
@@ -428,6 +477,16 @@ def get_active_work_orders(
         "planned_end_date",
         "modified",
     ]
+    if has_rework_cols:
+        fields.extend(
+            [
+                "custom_is_rework",
+                "custom_rework_scope",
+                "custom_rework_reason",
+                "custom_non_conformance",
+                "custom_parent_work_order",
+            ]
+        )
 
     limit_records = cint(limit) if (limit is not None and cint(limit) > 0) else None
 
@@ -447,10 +506,42 @@ def get_active_work_orders(
         limit=limit_records,
     )
 
+    standard_wo_names: list[str] = []
     for row in records:
         row["qty"] = flt(row.get("qty") or 0)
         row["produced_qty"] = flt(row.get("produced_qty") or 0)
         row["docstatus"] = cint(row.get("docstatus") or 0)
+        row["custom_is_rework"] = cint(row.get("custom_is_rework") or 0)
+        row["custom_rework_scope"] = row.get("custom_rework_scope") or None
+        row["custom_rework_reason"] = row.get("custom_rework_reason") or None
+        row["custom_non_conformance"] = row.get("custom_non_conformance") or None
+        row["custom_parent_work_order"] = row.get("custom_parent_work_order") or None
+        row["open_linked_rework_wos"] = []
+        if row["custom_is_rework"] == 0 and row.get("name"):
+            standard_wo_names.append(row["name"])
+
+    if standard_wo_names and frappe.db.has_column(
+        "Work Order", "custom_parent_work_order"
+    ):
+        linked_rows = frappe.get_all(
+            "Work Order",
+            filters={
+                "custom_parent_work_order": ["in", standard_wo_names],
+                "custom_is_rework": 1,
+                "docstatus": 1,
+                "status": ["in", ["Not Started", "In Process"]],
+            },
+            fields=["name", "custom_parent_work_order"],
+            order_by="creation asc",
+        )
+        linked_by_parent: dict[str, list[str]] = {}
+        for lr in linked_rows:
+            parent_wo = lr.get("custom_parent_work_order")
+            if parent_wo:
+                linked_by_parent.setdefault(parent_wo, []).append(lr["name"])
+        for row in records:
+            if row["custom_is_rework"] == 0:
+                row["open_linked_rework_wos"] = linked_by_parent.get(row["name"], [])
 
     return records
 
@@ -522,6 +613,80 @@ def create_work_order(
         company=company,
         customer=customer,
     )
+
+
+@frappe.whitelist(methods=["POST"])
+def create_rework_work_order(
+    rework_scope: str,
+    rework_reason: str,
+    qty: float,
+    item_code: str | None = None,
+    parent_work_order: str | None = None,
+    non_conformance: str | None = None,
+    source_warehouse: str | None = None,
+    source_batch: str | None = None,
+    fg_warehouse: str | None = None,
+    operations: list[dict] | str | None = None,
+    extra_items: list[dict] | str | None = None,
+    planned_start_date: str | None = None,
+    planned_end_date: str | None = None,
+    company: str | None = None,
+) -> dict:
+    """Create a Draft Rework Work Order (RWK-WO-.YYYY.-) for Finished Good or In-Process (WIP)."""
+    return create_rework_work_order_service(
+        rework_scope=rework_scope,
+        rework_reason=rework_reason,
+        qty=qty,
+        item_code=item_code,
+        parent_work_order=parent_work_order,
+        non_conformance=non_conformance,
+        source_warehouse=source_warehouse,
+        source_batch=source_batch,
+        fg_warehouse=fg_warehouse,
+        operations=operations,
+        extra_items=extra_items,
+        planned_start_date=planned_start_date,
+        planned_end_date=planned_end_date,
+        company=company,
+    )
+
+
+@frappe.whitelist()
+def get_rework_source_stock(
+    item_code: str, warehouse: str, batch_no: str | None = None
+) -> dict:
+    """API endpoint returning Bin and FIFO-sorted batch stock for Finished Good rework source."""
+    return get_rework_source_stock_service(
+        item_code=item_code,
+        warehouse=warehouse,
+        batch_no=batch_no,
+    )
+
+
+@frappe.whitelist()
+def search_open_non_conformances(query: str = "", limit: int = 20) -> list[dict]:
+    """API endpoint searching Open Non Conformance records for rework linkage."""
+    return search_open_non_conformances_service(query=query, limit=limit)
+
+
+@frappe.whitelist()
+def search_active_parent_work_orders(
+    query: str = "", company: str | None = None, limit: int = 20
+) -> list[dict]:
+    """API endpoint searching active submitted standard Work Orders for In-Process rework."""
+    return search_active_parent_work_orders_service(
+        query=query,
+        company=company,
+        limit=limit,
+    )
+
+
+@frappe.whitelist()
+def get_rework_defaults(
+    item_code: str | None = None, company: str | None = None
+) -> dict:
+    """API endpoint returning rework default warehouses, REWORK op, and BOM operations."""
+    return get_rework_defaults_service(item_code=item_code, company=company)
 
 
 @frappe.whitelist()
