@@ -1608,6 +1608,24 @@ flowchart LR
       <li>
         <strong>Eşlik Eden Ana Veri ve 2026 Yeniden Sınıflandırma Yamaları:</strong> <code>erpnextkta.patches.v4_6.fix_accounting_master_defaults</code> yaması şirket ve ürün grubu (<code>HAMMADDELER</code> / <code>ÜRÜNLER</code>) varsayılan maliyet hesaplarını (<code>620.01</code>, <code>621.01</code>, <code>731.01</code>) hizalarken, <code>erpnextkta.patches.v4_6.post_2026_accounting_reclassifications</code> yaması 2026 açık dönemine ait depo hesap geçişi (<code>150.01.001 &rarr; 150.01.004</code>), klasik <code>Manufacture</code> ayna kapanışı (<code>710.20 &harr; 197.01.001</code>), Ocak–Şubat raf transferi (<code>710.20 &rarr; 150.01.001</code>) ve teslimat SMM sınıflandırmalarını (<code>710.20 &rarr; 621.01</code> ile çoklu döviz uyumlu <code>600/601 &rarr; 620.01</code>) idempotent olarak mahsuplaştırır.
       </li>
+      <li>
+        <strong>Kasım Sonrası İade İrsaliyesi SMM Sınıflandırma Yaması (<code>v4_15_1</code>):</strong> <code>erpnextkta.patches.v4_15_1.reclassify_post_nov_dn_return_income</code> geçiş yaması, önceki <code>[KTA-RECLASS-2026-DN-INCOME]</code> kaydının tarihinden sonra (veya varsayılan kesme tarihi <code>2026-11-29</code> sonrasında) eski sevkiyatlardan oluşturulan <code>Delivery Note</code> iade irsaliyelerinin <code>Income</code> (<code>600</code>/<code>601</code>) hesaplarına yazdığı tutarları <code>dry_run</code>, dönem kilidi uyumu ve çoklu döviz (<code>multi_currency</code>) destekli, idempotent <code>[KTA-RECLASS-2026-DN-RETURN-INCOME]</code> <code>Journal Entry</code> kaydıyla <code>620.01</code> hesabına aktarır.
+      </li>
+    </ul>
+  </div>
+
+  <div class="callout-box">
+    <div class="callout-title">🛡️ Muhasebe Hesap Korumaları (<code>overrides/accounting_guards.py</code>)</div>
+    <ul>
+      <li>
+        <strong><code>KTAStockEntry</code> (<code>get_item_details</code> &amp; <code>validate</code>):</strong> Sürekli envanter açık şirketlerde <code>Material Issue</code> ve açılış (<code>is_opening="Yes"</code>) dışındaki <code>Stock Entry</code> fişlerinde <code>Cost of Goods Sold</code> (<code>620.01</code>/<code>621.01</code>) tipli <code>expense_account</code> değerini (WIP <code>151.01.002</code> satırlarına dokunmadan) otomatik olarak şirketin <code>stock_adjustment_account</code> (<code>710.20</code>) hesabına yönlendirir; böylece mamul <code>Item Group</code> varsayılanının transfer/giriş fişlerinde COGS uyarısı ve yanlış yevmiye oluşturması önlenir.
+      </li>
+      <li>
+        <strong><code>KTADeliveryNote</code> (<code>validate</code>):</strong> Sürekli envanter açık şirketlerde teslimat irsaliyelerinde (özellikle eski sevkiyatlardan oluşturulan <code>is_return = 1</code> iade irsaliyelerinde) <code>expense_account</code> alanında <code>Income</code> (<code>600</code>/<code>601</code>) köklü hesap taşınıyorsa <code>Item</code> / <code>Item Group</code> / <code>Company</code> varsayılanlarından çözümlenen geçerli SMM gider hesabına (<code>620.01</code>/<code>621.01</code>) çevirir.
+      </li>
+      <li>
+        <strong><code>KTASalesInvoice</code> (<code>validate</code>):</strong> İade faturalarında (<code>is_return = 1</code>, Credit Note) <code>610.xx</code> dışındaki <code>income_account</code> satırlarını (ör. eski faturadan kopyalanan <code>600</code>/<code>601</code> hesaplarını) <code>Item Default</code> kalıcı varsayılanını bozmadan şirketin satıştan iade hesabına (<code>610.01</code> veya ilk <code>610.%</code> yaprak hesabı) yönlendirir; ayrıca <code>update_stock = 1</code> iken <code>expense_account</code> üzerindeki <code>Income</code> hesaplarını düzeltir.
+      </li>
     </ul>
   </div>
 

@@ -794,6 +794,40 @@ class TestAccountingReclassificationPatches(KTABaseTestCase):
         )
         dn.insert(ignore_permissions=True)
         dn.submit()
+        # Simulate pre-guard historical Delivery Note GL state where Income accounts (600/601) were debited
+        frappe.db.sql(
+            """
+            DELETE FROM `tabGL Entry`
+            WHERE voucher_type = 'Delivery Note'
+              AND voucher_no = %s
+              AND account IN (%s, %s)
+            """,
+            (dn.name, self.acc_620, self.acc_621),
+        )
+        for account, currency, debit_try, debit_ac in (
+            (self.acc_600, "TRY", 100.0, 100.0),
+            (self.acc_601, "EUR", 150.0, 4.29),
+        ):
+            frappe.get_doc(
+                {
+                    "doctype": "GL Entry",
+                    "company": self.company,
+                    "posting_date": "2026-06-15",
+                    "fiscal_year": "2026",
+                    "voucher_type": "Delivery Note",
+                    "voucher_no": dn.name,
+                    "account": account,
+                    "against": self.acc_152_01,
+                    "cost_center": self.cost_center,
+                    "account_currency": currency,
+                    "debit": debit_try,
+                    "credit": 0.0,
+                    "debit_in_account_currency": debit_ac,
+                    "credit_in_account_currency": 0.0,
+                    "is_opening": "No",
+                    "is_cancelled": 0,
+                }
+            ).db_insert()
 
         # Verify dry_run=True computes all 5 amounts without mutating DB
         dry_res = post_2026_accounting_reclassifications(
