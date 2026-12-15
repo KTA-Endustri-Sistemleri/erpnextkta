@@ -15,6 +15,10 @@ from erpnextkta.kta_stock.services.relabeling_service import (
     sync_batch_label_to_ledger_balance,
     upsert_box_label,
 )
+from erpnextkta.overrides.accounting_guards import (
+    replace_non_issue_cogs_accounts,
+    resolve_stock_adjustment_for_cogs,
+)
 from erpnextkta.overrides.company_wip_validation import (
     get_validated_wip_consumption_account,
 )
@@ -774,8 +778,23 @@ class KTAStockEntry(StockEntry):
 
         super().update_work_order()
 
+    @frappe.whitelist()
+    def get_item_details(self, args: dict | None = None, for_update: bool = False):
+        """Redirect COGS expense_account to Stock Adjustment for non-Issue Stock Entries."""
+        ret = super().get_item_details(args=args, for_update=for_update)
+        replacement = resolve_stock_adjustment_for_cogs(
+            self.company,
+            ret.get("expense_account"),
+            self.purpose,
+            self.get("is_opening"),
+        )
+        if replacement:
+            ret["expense_account"] = replacement
+        return ret
+
     def validate(self):
         self._apply_wip_consumption_account()
+        replace_non_issue_cogs_accounts(self)
         self._validate_single_item_package_split()
 
         # 1. Standart ERPNext kontrollerini yap
