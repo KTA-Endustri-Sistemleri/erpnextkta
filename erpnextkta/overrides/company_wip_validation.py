@@ -24,36 +24,113 @@ def _is_valid_wip_account(acc, company: str) -> bool:
     return (acc.account_type or "") != "Stock"
 
 
-def validate_wip_consumption_account(doc, method=None):
-    """Validate Company.custom_wip_consumption_account on Company save/validate."""
-    wip_account = doc.get("custom_wip_consumption_account")
-    if not wip_account:
+def _validate_company_account(
+    doc, fieldname: str, field_label: str, stock_note: str = ""
+) -> None:
+    """Validate that an optional Account link on Company is same-company, non-group, and non-Stock."""
+    account_name = doc.get(fieldname)
+    if not account_name:
         return
 
-    acc = _fetch_wip_account_details(wip_account)
+    acc = _fetch_wip_account_details(account_name)
     if not acc or acc.company != doc.name:
         frappe.throw(
-            _("WIP Consumption Account {0} must belong to Company {1}.").format(
-                frappe.bold(wip_account), frappe.bold(doc.name)
+            _("{0} {1} must belong to Company {2}.").format(
+                field_label, frappe.bold(account_name), frappe.bold(doc.name)
             ),
             frappe.ValidationError,
         )
 
     if cint(acc.is_group):
         frappe.throw(
-            _("WIP Consumption Account {0} cannot be a Group account.").format(
-                frappe.bold(wip_account)
+            _("{0} {1} cannot be a Group account.").format(
+                field_label, frappe.bold(account_name)
             ),
             frappe.ValidationError,
         )
 
     if (acc.account_type or "") == "Stock":
+        suffix = f" {stock_note}" if stock_note else ""
         frappe.throw(
-            _(
-                "WIP Consumption Account {0} cannot be a Stock-type account. ERPNext forbids Stock-type accounts as Difference Account, and 151 Stock warehouse accounts cannot be used."
-            ).format(frappe.bold(wip_account)),
+            _("{0} {1} cannot be a Stock-type account.{2}").format(
+                field_label, frappe.bold(account_name), suffix
+            ),
             frappe.ValidationError,
         )
+
+
+def validate_wip_consumption_account(doc, method=None):
+    """Validate Company.custom_wip_consumption_account on Company save/validate."""
+    _validate_company_account(
+        doc,
+        "custom_wip_consumption_account",
+        _("WIP Consumption Account"),
+        stock_note=_(
+            "ERPNext forbids Stock-type accounts as Difference Account, and 151 Stock warehouse accounts cannot be used."
+        ),
+    )
+
+
+def validate_rework_accounts(doc, method=None) -> None:
+    """Validate Company rework expense and shortage accounts on Company save/validate."""
+    _validate_company_account(
+        doc, "custom_rework_expense_account", _("Rework Expense Account")
+    )
+    _validate_company_account(
+        doc, "custom_rework_shortage_account", _("Rework Shortage Account")
+    )
+
+
+def get_validated_rework_expense_account(
+    company: str | None, rework_reason: str | None = None
+) -> str:
+    """Resolve and validate the rework expense account for a Company and rework reason."""
+    if not company:
+        frappe.throw(
+            _("Company is required to resolve the Rework Expense Account."),
+            frappe.ValidationError,
+        )
+
+    if not frappe.db.has_column("Company", "custom_rework_expense_account"):
+        frappe.throw(
+            _("Company {0} is missing Rework Expense Account configuration.").format(
+                frappe.bold(company)
+            ),
+            frappe.ValidationError,
+        )
+
+    fields = ["custom_rework_expense_account"]
+    if frappe.db.has_column("Company", "custom_rework_shortage_account"):
+        fields.append("custom_rework_shortage_account")
+
+    company_accounts = (
+        frappe.db.get_value("Company", company, fields, as_dict=True) or frappe._dict()
+    )
+
+    acc_name = None
+    if rework_reason == "Operational Shortage / Missing Component":
+        acc_name = company_accounts.get("custom_rework_shortage_account")
+    if not acc_name:
+        acc_name = company_accounts.get("custom_rework_expense_account")
+
+    if not acc_name:
+        frappe.throw(
+            _(
+                "Rework Expense Account is not configured on Company {0}. Configure it before posting rework material issues."
+            ).format(frappe.bold(company)),
+            frappe.ValidationError,
+        )
+
+    acc = _fetch_wip_account_details(acc_name)
+    if not _is_valid_wip_account(acc, company):
+        frappe.throw(
+            _(
+                "Rework account {0} for Company {1} must belong to the company, be non-group, and not be Stock type."
+            ).format(frappe.bold(acc_name), frappe.bold(company)),
+            frappe.ValidationError,
+        )
+
+    return acc.name
 
 
 def get_validated_wip_consumption_account(company: str | None) -> str | None:
