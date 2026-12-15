@@ -13,6 +13,10 @@ from erpnextkta.kta_shopfloor.services.line_transfer_service import (
     get_sibling_production_sources,
     is_valid_production_warehouse,
 )
+from erpnextkta.overrides.work_order import (
+    REWORK_SCOPE_WIP,
+    get_open_linked_rework_work_orders,
+)
 
 
 class ConfirmationService:
@@ -175,7 +179,7 @@ class ConfirmationService:
                     c_doc.db_set("milestone_confirmation", conf_doc.name)
                     c_doc.milestone_confirmation = conf_doc.name
 
-            consumption_se, fg_se, stock_entries = _trigger_backflush(
+            consumption_se, issue_se, fg_se, stock_entries = _trigger_backflush(
                 wo=wo,
                 operation=operation,
                 yield_qty=yield_qty,
@@ -185,30 +189,49 @@ class ConfirmationService:
                 target_op_qty=target_op_qty,
             )
 
-            stock_entry_name = fg_se or consumption_se
+            stock_entry_name = fg_se or consumption_se or issue_se
             if stock_entry_name:
                 conf_doc.db_set("stock_entry", stock_entry_name)
                 conf_doc.stock_entry = stock_entry_name
 
-            if consumption_se and catchup_confs:
+            catchup_se = consumption_se or issue_se
+            if catchup_se and catchup_confs:
                 for c_doc in catchup_confs:
-                    c_doc.db_set("stock_entry", consumption_se)
-                    c_doc.stock_entry = consumption_se
+                    c_doc.db_set("stock_entry", catchup_se)
+                    c_doc.stock_entry = catchup_se
 
             _update_work_order_progress(
                 wo, is_milestone, is_final, yield_qty, wo_produced_before
             )
 
+            if cint(wo.get("custom_is_rework") or 0) == 1:
+                BackflushService.sync_rework_work_order_reservations(wo)
+
+            warnings: list[str] = []
+            if is_milestone and cint(wo.get("custom_is_rework") or 0) == 0:
+                open_rework_wos = get_open_linked_rework_work_orders(wo.name)
+                if open_rework_wos:
+                    warnings.append(
+                        _(
+                            "Bu İş Emrine bağlı açık Yarımamul (WIP) Rework İş Emirleri bulunmaktadır: {0}"
+                        ).format(", ".join(open_rework_wos))
+                    )
+
             frappe.db.release_savepoint(savepoint_name)
+
+            for warning_msg in warnings:
+                frappe.msgprint(warning_msg, indicator="orange")
 
             return {
                 "success": True,
                 "confirmation": conf_doc.name,
                 "stock_entry": stock_entry_name,
                 "consumption_stock_entry": consumption_se,
+                "issue_stock_entry": issue_se,
                 "stock_entries": stock_entries,
                 "catchup_confirmations": [c.name for c in catchup_confs],
                 "is_final": is_final,
+                "warnings": warnings,
             }
 
         except Exception:
@@ -261,8 +284,8 @@ class ConfirmationService:
         if not raw_materials:
             return {"has_shortage": False, "shortages": []}
 
-        # Aggregate required quantities per (item_code, target_warehouse)
-        aggregated: dict[tuple[str, str], dict] = {}
+        # Aggregate required quantities per (item_code, target_warehouse, source_batch)
+        aggregated: dict[tuple[str, str, str], dict] = {}
         for item in raw_materials:
             item_code = item.get("item_code")
             if not item_code:
@@ -275,21 +298,25 @@ class ConfirmationService:
             if not target_wh:
                 continue
 
-            key = (item_code, target_wh)
+            source_batch = item.get("custom_source_batch") or ""
+            key = (item_code, target_wh, source_batch)
             if key not in aggregated:
                 aggregated[key] = {
                     "item_code": item_code,
                     "item_name": item.get("item_name") or item_code,
                     "target_warehouse": target_wh,
+                    "source_batch": source_batch,
                     "required_qty": 0.0,
                     "stock_uom": item.get("stock_uom") or item.get("uom") or "Nos",
                 }
             aggregated[key]["required_qty"] += flt(item.get("qty") or 0.0)
 
         shortages: list[dict] = []
-        for (item_code, target_wh), data in aggregated.items():
+        for (item_code, target_wh, source_batch), data in aggregated.items():
             req_qty = flt(data["required_qty"], 4)
-            actual_qty = _get_consumable_warehouse_qty(item_code, target_wh)
+            actual_qty = _get_consumable_warehouse_qty(
+                item_code, target_wh, batch_no=source_batch or None
+            )
 
             if actual_qty < req_qty:
                 shortage_qty = flt(req_qty - max(0.0, actual_qty), 4)
@@ -299,7 +326,10 @@ class ConfirmationService:
                 prod_warehouses = []
                 for w in raw_prod_warehouses:
                     usable_qty = flt(
-                        _get_consumable_warehouse_qty(item_code, w["warehouse"]), 4
+                        _get_consumable_warehouse_qty(
+                            item_code, w["warehouse"], batch_no=source_batch or None
+                        ),
+                        4,
                     )
                     if usable_qty <= 0:
                         continue
@@ -738,13 +768,26 @@ def _trigger_backflush(
     is_milestone: bool,
     conf_name: str,
     target_op_qty: float | None = None,
-) -> tuple[str | None, str | None, list[dict]]:
+) -> tuple[str | None, str | None, str | None, list[dict]]:
     consumption_se = None
+    issue_se = None
     fg_se = None
     stock_entries = []
 
-    if is_milestone:
-        consumption_se = BackflushService.create_consumption_entry(
+    is_rework = cint(wo.get("custom_is_rework") or 0) == 1
+    rework_scope = wo.get("custom_rework_scope")
+
+    consumption_se = BackflushService.create_consumption_entry(
+        wo,
+        operation,
+        yield_qty,
+        is_final=is_final,
+        confirmation_name=conf_name,
+        target_op_qty=target_op_qty,
+    )
+
+    if is_rework:
+        issue_se = BackflushService.create_rework_issue_entry(
             wo,
             operation,
             yield_qty,
@@ -752,17 +795,10 @@ def _trigger_backflush(
             confirmation_name=conf_name,
             target_op_qty=target_op_qty,
         )
+
+    if is_milestone and not (is_rework and rework_scope == REWORK_SCOPE_WIP):
         fg_se = BackflushService.create_finished_goods_entry(
             wo, yield_qty, is_final=is_final, confirmation_name=conf_name
-        )
-    else:
-        consumption_se = BackflushService.create_consumption_entry(
-            wo,
-            operation,
-            yield_qty,
-            is_final=is_final,
-            confirmation_name=conf_name,
-            target_op_qty=target_op_qty,
         )
 
     if consumption_se:
@@ -772,6 +808,16 @@ def _trigger_backflush(
                 "purpose": "Material Consumption for Manufacture",
                 "type": "consumption",
                 "label": _("Tüketim"),
+            }
+        )
+    if issue_se:
+        stock_entries.append(
+            {
+                "name": issue_se,
+                "purpose": "Material Issue",
+                "stock_entry_type": "Rework Material Issue",
+                "type": "rework_issue",
+                "label": _("Rework Gider Çıkışı"),
             }
         )
     if fg_se:
@@ -784,7 +830,7 @@ def _trigger_backflush(
             }
         )
 
-    return consumption_se, fg_se, stock_entries
+    return consumption_se, issue_se, fg_se, stock_entries
 
 
 def _update_operation_progress(
@@ -885,7 +931,9 @@ def _is_production_warehouse(
     return is_valid_production_warehouse(warehouse, peer_warehouse=target_warehouse)
 
 
-def _get_consumable_warehouse_qty(item_code: str, warehouse: str) -> float:
+def _get_consumable_warehouse_qty(
+    item_code: str, warehouse: str, batch_no: str | None = None
+) -> float:
     """Return usable stock quantity in a warehouse, capped by available batch qty for batch items."""
     bin_qty = flt(
         frappe.db.get_value(
@@ -919,5 +967,8 @@ def _get_consumable_warehouse_qty(item_code: str, warehouse: str) -> float:
             }
         )
     )
-    batch_qty = sum(flt(qty) for qty in (batches or {}).values() if flt(qty) > 0)
+    if batch_no:
+        batch_qty = flt((batches or {}).get(batch_no) or 0.0)
+    else:
+        batch_qty = sum(flt(qty) for qty in (batches or {}).values() if flt(qty) > 0)
     return min(bin_qty, batch_qty)

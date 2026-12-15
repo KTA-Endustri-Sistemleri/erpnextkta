@@ -2297,7 +2297,7 @@ class TestWIPValuationReport(KTABaseTestCase):
         self.assertEqual(flt(row_uncons["consumed_value"], 2), 0.0)
 
     def test_flat_2d_view_mode_and_excel_export_payload(self):
-        """Flat 2D (Pivot) returns 26 denormalized columns without indent, preserves KPI summary, and exports valid XLSX."""
+        """Flat 2D (Pivot) returns 32 denormalized columns without indent, preserves KPI summary, and exports valid XLSX."""
         op_no_rm = create_test_erpnext_operation(
             "_Test WIP Rep Op No RM", self.workstation
         )
@@ -2383,6 +2383,11 @@ class TestWIPValuationReport(KTABaseTestCase):
             "posting_date",
             "work_order",
             "wo_status",
+            "is_rework",
+            "rework_scope",
+            "rework_reason",
+            "parent_work_order",
+            "non_conformance",
             "item_code",
             "item_name",
             "planned_qty",
@@ -2392,6 +2397,7 @@ class TestWIPValuationReport(KTABaseTestCase):
             "wo_classic_fg_value",
             "wo_scrap_value",
             "wo_wip_balance",
+            "rework_issue_cost",
             "operation",
             "op_sequence",
             "op_confirmed_qty",
@@ -2407,7 +2413,7 @@ class TestWIPValuationReport(KTABaseTestCase):
             "raw_material_wip_value",
             "consumption_source",
         ]
-        self.assertEqual(len(cols_2d), 26)
+        self.assertEqual(len(cols_2d), 32)
         self.assertEqual([c["fieldname"] for c in cols_2d], expected_fieldnames)
         self.assertTrue(all(c.get("sortable") is True for c in cols_2d))
 
@@ -2467,8 +2473,8 @@ class TestWIPValuationReport(KTABaseTestCase):
             }
         )
         self.assertEqual(len(xlsx_data), 5)
-        self.assertEqual(len(xlsx_data[0]), 26)
-        self.assertEqual(len(col_widths), 26)
+        self.assertEqual(len(xlsx_data[0]), 32)
+        self.assertEqual(len(col_widths), 32)
         self.assertTrue(
             all(
                 row[1] != frappe._("Total") and row[0] != "Total"
@@ -2748,7 +2754,7 @@ class TestWIPValuationReport(KTABaseTestCase):
                 "only_open_wip": 1,
             }
         )
-        self.assertEqual(len(xlsx_data[0]), 26)
+        self.assertEqual(len(xlsx_data[0]), 32)
         self.assertIn(frappe._("Op WIP Qty"), xlsx_data[0])
         self.assertIn(frappe._("In-WIP Qty"), xlsx_data[0])
         self.assertIn(frappe._("Raw Material WIP Value"), xlsx_data[0])
