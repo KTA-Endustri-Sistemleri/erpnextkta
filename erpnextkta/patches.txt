@@ -35,3 +35,4 @@ erpnextkta.patches.v4_7.remove_legacy_wip_script_report
 erpnextkta.patches.v4_7.disable_legacy_item_naming_rules
 erpnextkta.patches.v4_10.reset_unstarted_skip_transfer_work_orders
 erpnextkta.patches.v4_15_1.reclassify_post_nov_dn_return_income
+erpnextkta.patches.v4_16_0.setup_shopfloor_rework

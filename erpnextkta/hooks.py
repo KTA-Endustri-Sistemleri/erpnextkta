@@ -203,7 +203,10 @@ doc_events = {
         "on_update": "erpnextkta.kta_asset_maintenance.events.on_asset_maintenance_update"
     },
     "Company": {
-        "validate": "erpnextkta.overrides.company_wip_validation.validate_wip_consumption_account"
+        "validate": [
+            "erpnextkta.overrides.company_wip_validation.validate_wip_consumption_account",
+            "erpnextkta.overrides.company_wip_validation.validate_rework_accounts",
+        ]
     },
     "Employee": {
         "before_save": "erpnextkta.kta_stock.pda_user_guard.mark_pure_pda_website_user_before_employee_save",
@@ -403,6 +406,18 @@ fixtures = [
                     "Stock Entry Type-custom_etiket_basilabilir",
                     "Stock Entry Type-custom_etiket_sablonu",
                     "Company-custom_wip_consumption_account",
+                    "Company-custom_rework_expense_account",
+                    "Company-custom_rework_shortage_account",
+                    "Work Order-custom_is_rework",
+                    "Work Order-custom_rework_scope",
+                    "Work Order-custom_rework_reason",
+                    "Work Order-custom_non_conformance",
+                    "Work Order-custom_parent_work_order",
+                    "Work Order-custom_rework_source_warehouse",
+                    "Work Order-custom_rework_source_batch",
+                    "Work Order Item-custom_is_rework_base_item",
+                    "Work Order Item-custom_source_batch",
+                    "Stock Entry-custom_rework_work_order",
                     "Journal Entry Account-custom_work_order",
                     "Employee-custom_pda_pin",
                 ],
@@ -422,6 +437,7 @@ fixtures = [
                     "Asset Maintenance Task-maintenance_type-options",
                     "Purchase Receipt-status-options",
                     "Work Order-skip_transfer-default",
+                    "Work Order-naming_series-options",
                 ],
             ]
         ],
