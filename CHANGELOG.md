@@ -3,6 +3,54 @@
 
 
 
+## 🚀 v4.15.1 (2026-12-15)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **accounting**: guard Stock Entry, DN, SI returns and backfill
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Continuous integration
+
+    
+      
+      
+        
+- remove per-repo deploy workflow in favor of centralized .github-private deploy
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.15.0 (2026-12-11)
 
 
