@@ -63,6 +63,17 @@ frappe.query_reports["Capacity Planning Report"] = {
 			"get_data": function(txt) {
 				return frappe.db.get_link_options("Warehouse", txt);
 			}
+		},
+		{
+			"fieldname": "rework_filter",
+			"label": __("Rework Filter"),
+			"fieldtype": "Select",
+			"options": [
+				{ "label": __("All"), "value": "All" },
+				{ "label": __("Standard"), "value": "Standard" },
+				{ "label": __("Rework"), "value": "Rework" }
+			],
+			"default": "All"
 		}
 	],
 

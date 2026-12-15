@@ -28,6 +28,17 @@ frappe.query_reports["Production Start Week"] = {
 			"label": __("Yalnızca Ürün Bazlı Grupla"),
 			"fieldtype": "Check",
 			"default": 0
+		},
+		{
+			"fieldname": "rework_filter",
+			"label": __("Rework Filter"),
+			"fieldtype": "Select",
+			"options": [
+				{ "label": __("All"), "value": "All" },
+				{ "label": __("Standard"), "value": "Standard" },
+				{ "label": __("Rework"), "value": "Rework" }
+			],
+			"default": "All"
 		}
 	],
 

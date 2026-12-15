@@ -1,12 +1,90 @@
+import frappe
+from frappe import _
+
+_REWORK_FILTER_ALIASES = {
+    "": "all",
+    "all": "all",
+    "tümü": "all",
+    "tumu": "all",
+    "hepsi": "all",
+    "standard": "standard",
+    "standart": "standard",
+    "rework": "rework",
+    "revizyon": "rework",
+}
+
+IN_PROCESS_WIP_SCOPE = "In-Process (WIP)"
+
+
+def normalize_rework_filter(rework_filter: str | None = None) -> str:
+    """Normalize rework filter values across English and Turkish aliases."""
+    if rework_filter is None:
+        return "all"
+    raw = str(rework_filter).strip().lower()
+    if raw in _REWORK_FILTER_ALIASES:
+        return _REWORK_FILTER_ALIASES[raw]
+    frappe.throw(
+        _("Invalid rework filter: {0}").format(rework_filter),
+        frappe.ValidationError,
+    )
+
+
+def build_rework_wo_sql_condition(
+    rework_filter: str | None = None, alias: str = ""
+) -> tuple[str, dict]:
+    """Build parameterized SQL condition that always excludes In-Process (WIP) rework WOs."""
+    normalized = normalize_rework_filter(rework_filter)
+    clean_alias = (alias or "").strip().rstrip(".")
+    prefix = f"{clean_alias}." if clean_alias else ""
+    col_is_rework = f"{prefix}custom_is_rework"
+    col_scope = f"{prefix}custom_rework_scope"
+
+    conditions = [
+        f"NOT (COALESCE({col_is_rework}, 0) = 1 AND COALESCE({col_scope}, '') = %(rework_wip_scope)s)"
+    ]
+    params: dict[str, object] = {"rework_wip_scope": IN_PROCESS_WIP_SCOPE}
+
+    if normalized == "standard":
+        conditions.append(f"COALESCE({col_is_rework}, 0) = %(rework_is_rework)s")
+        params["rework_is_rework"] = 0
+    elif normalized == "rework":
+        conditions.append(f"COALESCE({col_is_rework}, 0) = %(rework_is_rework)s")
+        params["rework_is_rework"] = 1
+
+    return " AND ".join(conditions), params
+
+
+def build_rework_wo_orm_filters(
+    rework_filter: str | None = None,
+) -> tuple[dict, list | None]:
+    """Build Frappe ORM (filters, or_filters) pair matching build_rework_wo_sql_condition."""
+    normalized = normalize_rework_filter(rework_filter)
+    if normalized == "standard":
+        return {}, [
+            ["Work Order", "custom_is_rework", "=", 0],
+            ["Work Order", "custom_is_rework", "is", "not set"],
+        ]
+    if normalized == "rework":
+        return {
+            "custom_is_rework": 1,
+            "custom_rework_scope": ["!=", IN_PROCESS_WIP_SCOPE],
+        }, None
+    return {}, [
+        ["Work Order", "custom_is_rework", "=", 0],
+        ["Work Order", "custom_is_rework", "is", "not set"],
+        ["Work Order", "custom_rework_scope", "!=", IN_PROCESS_WIP_SCOPE],
+    ]
+
+
 def get_modern_summary_html(summary_list):
     if not summary_list:
         return None
-        
+
     cards_html = ""
     for item in summary_list:
         label = item.get("label", "").upper()
         value = item.get("value", 0)
-        
+
         indicator = item.get("indicator", "Blue").lower()
         if indicator == "red":
             bg_color = "#fee2e2"
@@ -28,13 +106,15 @@ def get_modern_summary_html(summary_list):
             bg_color = "#f3e8ff"
             text_color = "#9333ea"
             icon_svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>'
-            
+
         if isinstance(value, (int, float)):
-            formatted_val = f"{value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-            if formatted_val.endswith(",00"): formatted_val = formatted_val[:-3]
+            formatted_val = (
+                f"{value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+            )
+            formatted_val = formatted_val.removesuffix(",00")
         else:
             formatted_val = str(value)
-            
+
         cards_html += f"""
             <div class="mrp-summary-card">
                 <div class="mrp-card-icon" style="background: {bg_color}; color: {text_color};">
@@ -46,7 +126,7 @@ def get_modern_summary_html(summary_list):
                 </div>
             </div>
         """
-        
+
     style = """
     <style>
         .mrp-summary-container {
