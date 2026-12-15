@@ -146,7 +146,7 @@
 <div class="kta-doc-hero">
   <span class="kta-doc-hero-icon">⚡</span>
   <h1>Shopfloor Hub (Çoklu Görünüm Üretim Kokpiti)</h1>
-  <p>Altı entegre görünümle (<code>Work Orders</code>, <code>Operations</code>, <code>Teyitler</code>, <code>Work Cards</code>, <code>Line Transfers</code>, <code>Reports</code>) iş emri oluşturma, hammadde stok uygunluk kontrolü ve üretime serbest bırakma, gerçek zamanlı operasyon teyidi, orantısal hammadde sarfiyatı (261 Backflush), mamul girişi (101 GR), çoklu iş emri teyit izleme ve toplu SAP CORS ters kayıt, çalışma kartı ve alt operasyon analitiği ile üretim hatları arası tek adımlı stok aktarımı süreçlerini yöneten bağımsız atölye kokpiti.</p>
+  <p>Altı entegre görünümle (<code>Work Orders</code>, <code>Operations</code>, <code>Teyitler</code>, <code>Work Cards</code>, <code>Line Transfers</code>, <code>Reports</code>) standart ve <strong>Rework / Revizyon</strong> (<code>RWK-WO-.YYYY.-</code>) iş emri oluşturma, hammadde stok uygunluk kontrolü ve üretime serbest bırakma, gerçek zamanlı operasyon teyidi, orantısal hammadde sarfiyatı (261 Backflush), mamul girişi (101 GR), çoklu iş emri teyit izleme ve toplu SAP CORS ters kayıt, çalışma kartı ve alt operasyon analitiği ile üretim hatları arası tek adımlı stok aktarımı süreçlerini yöneten bağımsız atölye kokpiti.</p>
 </div>
 
 <div class="kta-doc-section">
@@ -223,11 +223,12 @@
       </div>
       <p class="flow-card-desc">
         <strong>İş Emri Oluşturma ve Serbest Bırakma Merkezi:</strong> Sol panelde
-        <em>Tümü</em>, <em>Taslak</em> ve <em>Serbest</em> filtreleriyle iş
-        emirlerini listeler. Hızlı iş emri açma, hedef miktar düzenleme (quantity
-        scaling), <strong>Hammadde Uygunluk Matrisi</strong> ile stok kontrolü
-        ve eksik parça uyarılı serbest bırakmayı (<em>Shortage-Allowed Release</em>)
-        sağlar.
+        <em>Tümü</em>, <em>Taslak</em> ve <em>Serbest</em> durum sekmeleri ile
+        <em>Tümü / Standart / Rework</em> filtresini kullanarak iş emirlerini
+        listeler. Hızlı standart ve <strong>Rework</strong> (<code>RWK-WO-.YYYY.-</code>)
+        iş emri açma, hedef miktar düzenleme (quantity scaling), <strong>Hammadde
+        Uygunluk Matrisi</strong> ile stok kontrolü ve eksik parça uyarılı serbest
+        bırakmayı (<em>Shortage-Allowed Release</em>) sağlar.
       </p>
     </div>
 
@@ -579,6 +580,87 @@ flowchart TD
         </li>
       </ul>
     </div>
+
+    <div class="step-item">
+      <h4>7. Rework (Revizyon) İş Emirleri (<code>RWK-WO-.YYYY.-</code>) ve 4 Senaryolu Akış</h4>
+      <p>
+        Karantina/iade depolarındaki bitmiş ürünlerin revizyonu veya üretim hattında devam eden bir ana iş emrindeki yarımamullerin tamiri/eksik parça telafisi için <code>Work Orders</code> sekmesinde <strong><code>+ Yeni İş Emri Aç</code></strong> butonunun yanında ayrı <strong><code>🔧 Yeni Rework İş Emri</code></strong> butonu bulunur. Rework iş emirleri standart <code>MFG-WO-.YYYY.-</code> serisinden ayrışmak üzere otomatik olarak <strong><code>RWK-WO-.YYYY.-</code></strong> serisi ve <code>custom_is_rework = 1</code> bayrağıyla açılır; kenar çubuğu, serbest bırakma paneli ve raporlarda <span class="co11n-badge amber">REWORK</span> rozeti ile işaretlenir ve <strong><code>Tümü / Standart / Rework</code></strong> filtresiyle süzülebilir.
+      </p>
+
+      <h5>A. İki Kapsam &times; Üç Neden = 4 Geçerli Rework Senaryosu</h5>
+      <p>
+        <code>CreateReworkWorkOrderModal</code> penceresinde seçilen <strong>Rework Kapsamı</strong> (<code>Rework Scope</code>) ile izin verilen <strong>Revizyon Nedeni</strong> (<code>Rework Reason</code>) dinamik olarak sınırlandırılır ve sunucu tarafında (<code>KTAWorkOrder.validate</code>) da denetlenir:
+      </p>
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th>Kapsam (<code>custom_rework_scope</code>)</th>
+            <th>Neden (<code>custom_rework_reason</code>)</th>
+            <th>NC (<code>QA-NC-*</code>)</th>
+            <th>Ana İş Emri</th>
+            <th>Operasyon / Malzeme &amp; Stok Akışı</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="co11n-badge blue">Finished Good</span><br/>(Stoklaşmış Mamul)</td>
+            <td><strong>Customer / ECO Revision</strong><br/>(Müşteri / ECO Revizyonu)</td>
+            <td>Opsiyonel<br/>(Yalnızca <code>Open</code>)</td>
+            <td>Yasak (Boş)</td>
+            <td>Kaynak depodaki (varsayılan <code>190-01</code>) mamul + varsa ek parçalar <code>Rework Material Consumption</code> ile <code>151.01.002 (WIP)</code> hesabına alınır; son operasyonda <code>Rework Manufacture</code> ile yeni parti ve kutu etiketi basılarak <code>170-1</code> deposuna (<code>152.01</code>) alınır.</td>
+          </tr>
+          <tr>
+            <td><span class="co11n-badge blue">Finished Good</span><br/>(Stoklaşmış Mamul)</td>
+            <td><strong>Quality Defect / Repair</strong><br/>(Kalite Hatası / Tamir)</td>
+            <td><strong>Zorunlu</strong><br/>(Yalnızca <code>Open</code>)</td>
+            <td>Yasak (Boş)</td>
+            <td>Kaynak depodaki mamul (<code>custom_is_rework_base_item = 1</code>) <code>Rework Material Consumption</code> ile <code>151.01.002 (WIP)</code> hesabına girer; varsa ek parçalar <strong>tüm operasyonlarda</strong> (<code>idx = 1, 2, ...</code>) <code>Rework Material Issue</code> ile doğrudan <code>Company.custom_rework_expense_account</code> (<code>710/730</code>) giderine yazılır. Son operasyonda <code>Rework Manufacture</code> ile yalnız kaynak mamul maliyeti <code>152.01</code>'e devreder.</td>
+          </tr>
+          <tr>
+            <td><span class="co11n-badge purple">In-Process (WIP)</span><br/>(Yarımamul İçi)</td>
+            <td><strong>Quality Defect / Repair</strong><br/>(Kalite Hatası / Tamir)</td>
+            <td><strong>Zorunlu</strong><br/>(Yalnızca <code>Open</code>)</td>
+            <td><strong>Zorunlu</strong><br/>(Aktif Standart WO)</td>
+            <td>Karantina mamul satırı <strong>eklenmez</strong>. Ek parçalar varsa tüm operasyonlarda <code>Rework Material Issue</code> ile doğrudan <code>Company.custom_rework_expense_account</code> (<code>710/730</code>) giderine yazılır; ana iş emrinin WIP havuzuna dokunulmaz. <strong>Mamul girişi ve yeni parti/etiket kesinlikle YAPILMAZ.</strong></td>
+          </tr>
+          <tr>
+            <td><span class="co11n-badge purple">In-Process (WIP)</span><br/>(Yarımamul İçi)</td>
+            <td><strong>Operational Shortage / Missing Component</strong><br/>(Operasyonel Eksik / Sayım Farkı)</td>
+            <td>Opsiyonel<br/>(Yalnızca <code>Open</code>)</td>
+            <td><strong>Zorunlu</strong><br/>(Aktif Standart WO)</td>
+            <td>Karantina mamul satırı <strong>eklenmez</strong>. Telafi/eksik parçalar tüm operasyonlarda <code>Rework Material Issue</code> ile <code>Company.custom_rework_shortage_account</code> (boşsa <code>custom_rework_expense_account</code>) <code>710/730</code> giderine yazılır; <strong>mamul girişi ve yeni parti/etiket YAPILMAZ.</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout-box warning">
+        <div class="callout-title">🚫 Engellenen Kapsam &times; Neden Eşleşmeleri ve NC Kuralı</div>
+        <ul>
+          <li><strong><code>In-Process (WIP) &times; Customer / ECO Revision</code> Yasaktır:</strong> Müşteri / mühendislik değişikliği revizyonları yalnızca stoklaşmış/iade mamuller için geçerlidir; açık bir ana iş emrinin WIP maliyet havuzuna dışarıdan değer artıran ek maliyet enjekte edilmesine izin verilmez.</li>
+          <li><strong><code>Finished Good &times; Operational Shortage / Missing Component</code> Yasaktır:</strong> Operasyonlar arası sayım farkı veya eksik bileşen telafisi yalnızca hat içinde devam eden (<code>In-Process (WIP)</code>) iş emirleri için geçerlidir.</li>
+          <li><strong><code>Non Conformance</code> Kuralı:</strong> <code>Quality Defect / Repair</code> nedeninde <code>Non Conformance</code> seçimi zorunludur; <code>Customer / ECO Revision</code> ve <code>Operational Shortage / Missing Component</code> modlarında opsiyoneldir. Oluşturma ve onay sırasında yalnızca <code>Open</code> durumdaki NC kayıtları seçilebilir; ancak zaten onaylanmış bir Rework İş Emrinde NC kaydı sonradan <code>Resolved</code> durumuna geçtiğinde iş emri güncelleme veya kapanış akışı engellenmez.</li>
+        </ul>
+      </div>
+
+      <h5>B. Standart İstasyon/Operasyon, Yalnızca İşçilikli Rework, Kaynak Depo/FIFO ve Ana İş Emri Korumaları</h5>
+      <ul>
+        <li>
+          <strong>Standart <code>50-0000</code> İstasyonu ve <code>REWORK</code> Operasyonu:</strong> Modal açıldığında otomatik olarak standart <strong><code>50-0000 Rework / Tamir İstasyonu</code></strong> ve <strong><code>REWORK</code></strong> operasyonu (<code>15</code> dk varsayılan, düzenlenebilir) hazır yüklenir. Kullanıcı isterse süreyi/istasyonu düzenleyebilir veya ürünün aktif BOM operasyonlarından (<code>OP10</code>, <code>OP20</code> vb.) ek/alternatif operasyon seçebilir.
+        </li>
+        <li>
+          <strong>Ek Hammaddesiz (Yalnızca İşçilikli) Rework:</strong> <em>İlave Kullanılacak Hammaddeler</em> tablosu hem <code>Finished Good</code> hem de <code>In-Process (WIP)</code> kapsamda boş bırakılabilir. Ek parça tanımlanmamış bir <code>In-Process (WIP)</code> rework iş emri doğrudan serbest bırakılabilir; teyit verildiğinde stok fişi oluşturulmadan yalnızca <code>KTA Production Confirmation</code> ve operasyon ilerlemesi kaydedilir.
+        </li>
+        <li>
+          <strong>Düzenlenebilir Kaynak Depo, Zorunlu Stok Yeterliliği ve FIFO Öncelikli Hibrit Parti (<code>Finished Good</code>):</strong> Kaynak depo varsayılan olarak <code>190-01</code> çözülür ancak şirkete ait diğer aktif grup-dışı depolar da seçilebilir. Oluşturma ve serbest bırakma (<code>on_submit</code>) aşamasında seçilen kaynak depoda (ve seçilmişse kaynak partide) hedef miktar kadar fiili stok bulunması zorunludur. Kaynak parti seçilirse o parti tüketilir; boş bırakılırsa (<em>Otomatik FIFO</em>) ERPNext FIFO motoru kaynak depodaki en eski partiyi otomatik tahsis eder.
+        </li>
+        <li>
+          <strong>3 Yeni <code>Stock Entry Type</code> &amp; Hurda Politikası:</strong> Sistem standart üretim hareketlerinden ayrışmak için <strong><code>Rework Material Consumption</code></strong>, <strong><code>Rework Material Issue</code></strong> ve <strong><code>Rework Manufacture</code></strong> (etiket basılabilir) fiş tiplerini kullanır. Kurtarılamayan hurda çıkışları için mevcut <strong><code>Scrap for Manufacturing</code></strong> fişi kullanılmaya devam eder; kısmi sağlam çıkışlarda ise mevcut <strong>"Son Teyit (Kalanı Kapat)"</strong> (<code>is_final_confirmation = 1</code>) short-close mekanizması işler.
+        </li>
+        <li>
+          <strong>Ana İş Emri (<code>custom_parent_work_order</code>) Korumaları:</strong> Aynı onaylı standart ana iş emrine (<code>Not Started</code> / <code>In Process</code>) <strong>birden fazla</strong> <code>In-Process (WIP)</code> Rework İş Emri bağlanabilir. Bağlı onaylı (<code>docstatus = 1</code>) Rework İş Emri varken ana iş emrinin iptal edilmesi engellenir. Ana iş emrinin son operasyon teyidinde bağlı açık (<code>Not Started</code> / <code>In Process</code>) Rework İş Emirleri varsa kullanıcıya bilgilendirici turuncu bir uyarı gösterilir, ancak ana iş emrinin tamamlanması engellenmez.
+        </li>
+      </ul>
+    </div>
   </div>
 
   <div class="callout-box success">
@@ -684,8 +766,15 @@ flowchart TD
     <div class="step-item">
       <h4>Adım 4: Teyit Et Butonu</h4>
       <p>
-        <code>Teyit Et</code> butonuna bastığınızda işlem onaylanır; sistem otomatik olarak teyit belgesini ve stok fişini oluşturarak ekranda direkt tıklanabilir bağlantılar sunar. Geçmiş teyitler listesinden her bir <strong>Teyit No</strong> ve ilişkili stok fişi incelenebilir.
+        <code>Teyit Et</code> butonuna bastığınızda işlem onaylanır; sistem otomatik olarak teyit belgesini ve stok fişini oluşturarak ekranda direkt tıklanabilir bağlantılar sunar (Rework gider çıkışları <code>Rework Gider Çıkışı</code> bağlantısıyla görünür). Geçmiş teyitler listesinden her bir <strong>Teyit No</strong> ve ilişkili stok fişi incelenebilir.
       </p>
+      <div class="callout-box warning">
+        <div class="callout-title">🔧 Yarımamul (WIP) Rework &amp; Ana İş Emri Teyit Davranışı</div>
+        <ul>
+          <li><strong><code>In-Process (WIP)</code> Rework Son Operasyon Koruması:</strong> İçine BOM'un final operasyonu eklenmiş olsa dahi <code>In-Process (WIP)</code> Rework iş emrinde son operasyon seçildiğinde mamul stok girişi notu yerine <em>"Yarımamul Rework: Yalnızca ek tüketim / işçilik kaydedilir, mamul stok girişi yapılmaz."</em> uyarısı gösterilir ve <code>Rework Manufacture</code> tetiklenmez.</li>
+          <li><strong>Ana İş Emri Açık Rework Uyarısı (Engellemez):</strong> Standart bir ana iş emrinde bağlı açık <code>In-Process (WIP)</code> Rework iş emirleri varken son operasyon teyit ekranında bilgilendirici uyarı bandı ve teyit sonrasında bloklamayan uyarı bildirimi gösterilir.</li>
+        </ul>
+      </div>
     </div>
   </div>
 
@@ -1174,7 +1263,7 @@ flowchart LR
     <div class="step-item">
       <h4>5. KTA WIP Valuation Report (<code>wip_valuation</code> — Maliyet ve Muhasebe)</h4>
       <p>
-        Kataloğun <strong>Maliyet ve Muhasebe</strong> kategorisindeki yerleşik raporu (<code>reports/registry.ts</code> &mdash; <code>id: "wip_valuation"</code>; bileşenler: <code>WipValuationReport.vue</code>, <code>WipValuationFilters.vue</code>, <code>WipValuationTreeTable.vue</code>, <code>WipValuationFlatTable.vue</code>) önceki bağımsız Desk Script Report'un yerini alarak Shopfloor Hub içinde doğrudan çalışır. <code>System Manager</code>, <code>Manufacturing Manager</code>, <code>Accounts Manager</code>, <code>Accounts User</code> (ve <code>Administrator</code>) rollerine açıktır; <code>Manufacturing User</code> rolü raporu görmez ve API çağrılarında <code>PermissionError</code> alır. Üretim rolü olmayan muhasebe kullanıcıları (<code>Accounts User</code> / <code>Accounts Manager</code>) için yalnızca <code>Raporlar</code> sekmesi ve <em>Maliyet ve Muhasebe</em> raporu görüntülenir, üretim sekmeleri ile <code>İş Emrine Git</code> bağlantıları gizlenir. 8 orijinal filtre + serbest metin <code>Search</code>, 5 KPI kartı, 19 sütunlu 3 seviyeli <code>Tree View</code>, 26 sütunlu <code>Flat 2D (Pivot)</code>, terminal açık WIP vurgusu, tek tıkla <code>Export 2D Excel</code> (<code>.xlsx</code>) ve <code>Export CSV</code> (<code>CSV İndir</code>) dahil tüm yeteneklerin ayrıntılı muhasebe kuralları <strong>Bölüm 5.F</strong>'de açıklanmıştır.
+        Kataloğun <strong>Maliyet ve Muhasebe</strong> kategorisindeki yerleşik raporu (<code>reports/registry.ts</code> &mdash; <code>id: "wip_valuation"</code>; bileşenler: <code>WipValuationReport.vue</code>, <code>WipValuationFilters.vue</code>, <code>WipValuationTreeTable.vue</code>, <code>WipValuationFlatTable.vue</code>) önceki bağımsız Desk Script Report'un yerini alarak Shopfloor Hub içinde doğrudan çalışır. <code>System Manager</code>, <code>Manufacturing Manager</code>, <code>Accounts Manager</code>, <code>Accounts User</code> (ve <code>Administrator</code>) rollerine açıktır; <code>Manufacturing User</code> rolü raporu görmez ve API çağrılarında <code>PermissionError</code> alır. Üretim rolü olmayan muhasebe kullanıcıları (<code>Accounts User</code> / <code>Accounts Manager</code>) için yalnızca <code>Raporlar</code> sekmesi ve <em>Maliyet ve Muhasebe</em> raporu görüntülenir, üretim sekmeleri ile <code>İş Emrine Git</code> bağlantıları gizlenir. <code>Rework Filter</code> (<code>All / Standard / Rework</code>) dahil genişletilmiş filtreler + serbest metin <code>Search</code>, 5 KPI kartı, <strong>25 sütunlu</strong> 3 seviyeli <code>Tree View</code>, <strong>32 sütunlu</strong> <code>Flat 2D (Pivot)</code>, terminal açık WIP vurgusu, tek tıkla <code>Export 2D Excel</code> (<code>.xlsx</code>) ve <code>Export CSV</code> (<code>CSV İndir</code>) dahil tüm yeteneklerin ayrıntılı muhasebe kuralları <strong>Bölüm 5.F</strong>'de açıklanmıştır.
       </p>
     </div>
   </div>
@@ -1653,28 +1742,28 @@ flowchart LR
         </td>
       </tr>
       <tr>
-        <td><strong>Filtreler (8 Orijinal + Serbest Metin <code>Search</code>)</strong></td>
+        <td><strong>Filtreler (9 Temel Filtre + Serbest Metin <code>Search</code>)</strong></td>
         <td>
-          <code>Company</code> (Şirket), <code>As Of Date</code> (Tarih İtibarıyla), <code>Work Order</code> (İş Emri), <code>Work Order Status</code> (<code>All</code>, <code>In Process</code>, <code>Not Started</code>, <code>Completed</code>, <code>Stopped</code>, <code>Closed</code>, <code>Cancelled</code>), <code>Only Open WIP</code> (Yalnızca Açık WIP — varsayılan olarak işaretlidir), <code>Show Operation &amp; Material Breakdown</code> (Operasyon ve Malzeme Kırılımını Göster — varsayılan olarak işaretlidir), <code>Include Classic Manufacture</code> (Klasik Üretimleri Dahil Et — varsayılan olarak işaretlidir), <code>View Mode</code> (Görünüm Modu: <code>Tree View</code> veya <code>Flat 2D (Pivot)</code>) ve yeni serbest metin <strong><code>Search</code></strong> filtresi (İş Emri, Mamul kodu/adı, Operasyon veya Hammadde kodu/adı üzerinde eşleşme yapar; ağaç hiyerarşisini koruyarak eşleşen iş emirlerinin alt satırlarını tutar ve hem <code>Total</code> satırını hem de 5 KPI kartını filtrelenmiş sonuca göre yeniden hesaplar).
+          <code>Company</code> (Şirket), <code>As Of Date</code> (Tarih İtibarıyla), <code>Work Order</code> (İş Emri), <code>Work Order Status</code> (<code>All</code>, <code>In Process</code>, <code>Not Started</code>, <code>Completed</code>, <code>Stopped</code>, <code>Closed</code>, <code>Cancelled</code>), <strong><code>Rework Filter</code></strong> (<code>All</code>, <code>Standard</code>, <code>Rework</code> — varsayılan <code>All</code>), <code>Only Open WIP</code> (Yalnızca Açık WIP — varsayılan olarak işaretlidir), <code>Show Operation &amp; Material Breakdown</code> (Operasyon ve Malzeme Kırılımını Göster — varsayılan olarak işaretlidir), <code>Include Classic Manufacture</code> (Klasik Üretimleri Dahil Et — varsayılan olarak işaretlidir), <code>View Mode</code> (Görünüm Modu: <code>Tree View</code> veya <code>Flat 2D (Pivot)</code>) ve serbest metin <strong><code>Search</code></strong> filtresi (İş Emri, Ana İş Emri, Uygunsuzluk <code>NC</code>, Rework Kapsamı/Nedeni, Mamul kodu/adı, Operasyon veya <code>Rework Material Issue</code> dahil Hammadde kodu/adı üzerinde eşleşme yapar; ağaç hiyerarşisini koruyarak eşleşen iş emirlerinin alt satırlarını tutar ve hem <code>Total</code> satırını hem de 5 KPI kartını filtrelenmiş sonuca göre yeniden hesaplar).
         </td>
       </tr>
       <tr>
-        <td><strong>19 Sütunlu 3 Seviyeli Ağaç Kırılımı, Tüketilmemiş BOM &amp; Hibrit Klasik Üretim Desteği</strong></td>
+        <td><strong>25 Sütunlu 3 Seviyeli Ağaç Kırılımı, Rework İzleme &amp; Hibrit Klasik Üretim Desteği</strong></td>
         <td>
-          <code>Tree View</code> modu <strong>19 sütunlu</strong> ve 3 seviyeli <code>Work Order</code> (Seviye 0) &rarr; <code>Operation</code> (Seviye 1) &rarr; <code>Raw Material</code> (Seviye 2) yapısında sunulur. Başlangıçta tüm iş emirleri derinlik 0'da daraltılmış (collapsed) olarak açılır; başlık ve satırlardaki <strong><code>Expand All</code> / <code>Collapse All</code></strong> (<code>Tümünü Genişlet</code> / <code>Tümünü Daralt</code>) düğmeleriyle dallar tek tıkla açılıp kapatılabilir. <code>Show Operation &amp; Material Breakdown</code> kapatıldığında tüm sütunlar istemci tarafında (<code>SortableTh.vue</code>) sıralanabilir. Seviye 0 iş emri satırları (ve yalnızca Seviye 0'ı toplayan alt <code>Total</code> satırı) muhasebedeki (<code>151</code> + <code>710.20</code>) gerçek GL WIP bakiyesini korur; Seviye 0 <strong><code>Produced / Confirmed Qty</code></strong> (ve <code>Flat 2D</code> görünümündeki <strong><code>FG Produced / Confirmed Qty</code></strong>) sütunu da canlı <code>Work Order.produced_qty</code> yerine <code>As Of Date</code> (<code>&le; as_of_date</code>) tarihine kadar mamul ambarına giren fiili miktarı (<code>Include Classic Manufacture</code> filtresine uyumlu olarak) esas alır. Seviye 1 (<code>indent = 1</code>) operasyon satırları operasyon bazında <code>Consumed Value</code> özetinin yanı sıra <strong><code>Produced / Confirmed Qty</code></strong> (Üretilen / Teyit Edilen Miktar) kolonunda o operasyona <code>As Of Date</code> tarihine kadar verilen onaylı teyit miktarını (<code>KTA Production Confirmation.yield_qty</code>), <strong><code>In-WIP Qty</code></strong> (Yarımamül Miktarı) kolonunda ise <code>(Operasyon Teyit Miktarı - Mamul Çıkış Miktarı)</code> hesabıyla o operasyondan çıkıp henüz nihai mamule dönüşmemiş adetleri ve tahmini operasyon <code>WIP Balance</code> kırılımını gösterir. Seviye 2 ise <code>Material Consumption for Manufacture</code> ve <code>Stock Ledger Entry</code> kayıtlarından gelen <code>Required Qty</code> (Reçete Gereken Miktar), <code>Consumed Qty</code>, <code>Remaining Qty</code> (<code>Required Qty - Consumed Qty</code>), <strong><code>In-WIP Qty</code></strong> (<code>Tüketilen - Mamule Emilen</code>; örneğin önceki operasyon tamamlanmış ama son montajda N adet kalmışsa o N adetlik hammaddenin yarımamülde bekleyen miktarı), <code>UOM</code>, ağırlıklı <code>Unit Rate</code> (<code>Consumed Value / Consumed Qty</code>), SLE-exact <code>Consumed Value</code> ve tahmini hammadde <code>WIP Balance</code> tutarını listeler. Henüz hiç tüketilmemiş reçete bileşenleri <code>0</code> tüketimli <code>BOM Only (Unconsumed)</code> satırları olarak ağaca ve 2B çıktısına dahil edilir; muadil/ikame hammadde kullanıldığında ise ikame kalem orijinal BOM kalemiyle eşleştirilerek <code>Required Qty</code> / <code>Remaining Qty</code> çift sayımı önlenir. Operasyonu eşleşmeyen tüketimler <code>Unassigned Operation</code> altında toplanır.<br /><br />
+          <code>Tree View</code> modu <strong>25 sütunlu</strong> (19 çekirdek WIP + 5 Rework üstverisi + <code>Rework Issue Cost</code>) ve 3 seviyeli <code>Work Order</code> (Seviye 0) &rarr; <code>Operation</code> (Seviye 1) &rarr; <code>Raw Material</code> (Seviye 2) yapısında sunulur. Başlangıçta tüm iş emirleri derinlik 0'da daraltılmış (collapsed) olarak açılır; başlık ve satırlardaki <strong><code>Expand All</code> / <code>Collapse All</code></strong> (<code>Tümünü Genişlet</code> / <code>Tümünü Daralt</code>) düğmeleriyle dallar tek tıkla açılıp kapatılabilir. <code>Show Operation &amp; Material Breakdown</code> kapatıldığında tüm sütunlar istemci tarafında (<code>SortableTh.vue</code>) sıralanabilir. Seviye 0 iş emri satırları (ve yalnızca Seviye 0'ı toplayan alt <code>Total</code> satırı) muhasebedeki (<code>151</code> + <code>710.20</code>) gerçek GL WIP bakiyesini korur; <code>Rework Material Issue</code> (<code>710/730</code>) çıkışları ise <code>151</code> WIP dengesini bozmadan ayrı <strong><code>Rework Issue Cost</code></strong> sütununda izlenir (<code>In-Process (WIP)</code> rework iş emirleri <code>Only Open WIP</code> açıkken hem kendileri açık olduğu sürece hem de bağlı <code>Parent Work Order</code> açık WIP taşıdığı sürece görünür kalır; her ikisi kapandığında kapanır). Seviye 0 <strong><code>Produced / Confirmed Qty</code></strong> (ve <code>Flat 2D</code> görünümündeki <strong><code>FG Produced / Confirmed Qty</code></strong>) sütunu da canlı <code>Work Order.produced_qty</code> yerine <code>As Of Date</code> (<code>&le; as_of_date</code>) tarihine kadar mamul ambarına giren fiili miktarı (<code>Include Classic Manufacture</code> filtresine uyumlu olarak) esas alır. Seviye 1 (<code>indent = 1</code>) operasyon satırları operasyon bazında <code>Consumed Value</code> özetinin yanı sıra <strong><code>Produced / Confirmed Qty</code></strong> kolonunda o operasyona <code>As Of Date</code> tarihine kadar verilen onaylı teyit miktarını (<code>KTA Production Confirmation.yield_qty</code>), <strong><code>In-WIP Qty</code></strong> kolonunda ise <code>(Operasyon Teyit Miktarı - Mamul Çıkış Miktarı)</code> hesabıyla henüz nihai mamule dönüşmemiş adetleri ve tahmini operasyon <code>WIP Balance</code> kırılımını gösterir (<code>In-Process (WIP)</code> ve <code>Rework Material Issue</code> satırlarında <code>In-WIP Qty</code> = <code>0</code> korunur). Seviye 2 ise <code>Material Consumption for Manufacture</code>, <code>Rework Material Issue</code> ve <code>Stock Ledger Entry</code> kayıtlarından gelen <code>Required Qty</code>, <code>Consumed Qty</code>, <code>Remaining Qty</code>, <strong><code>In-WIP Qty</code></strong>, <code>UOM</code>, ağırlıklı <code>Unit Rate</code>, SLE-exact <code>Consumed Value</code>, <code>Rework Issue Cost</code> ve tahmini hammadde <code>WIP Balance</code> tutarını listeler. Henüz hiç tüketilmemiş reçete bileşenleri <code>0</code> tüketimli <code>BOM Only (Unconsumed)</code> satırları olarak ağaca ve 2B çıktısına dahil edilir; muadil/ikame hammadde kullanıldığında ise ikame kalem orijinal BOM kalemiyle eşleştirilerek çift sayım önlenir. Operasyonu eşleşmeyen tüketimler <code>Unassigned Operation</code> altında toplanır.<br /><br />
           <strong><code>Include Classic Manufacture</code></strong> filtresi açıkken rapor yalnızca Shopfloor/WIP hareketi olan iş emirlerini listelemeye devam eder (saf eski klasik iş emirleri tabloyu şişirmez); ancak geçmişte klasik tek aşamalı <code>Manufacture</code> fişi de kesilmiş hibrit iş emirlerinde bu klasik fişlerin SLE hammadde çıkış değeri hem <code>Consumed Value</code> hem de <code>FG Transferred Value</code> kolonlarına eşit tutarda eklenir, klasik <code>fg_completed_qty</code> miktarı Seviye 1 operasyon <code>Produced / Confirmed Qty</code> değerine katılır ve klasik hammadde tüketimleri Seviye 2 altına yerleştirilir. Bu sayede <code>WIP Balance</code>, <code>WIP Account (151)</code> ve <code>Adjustment Account (710.20)</code> mizan mutabakatı değişmeden korunur.
         </td>
       </tr>
       <tr>
-        <td><strong>26 Sütunlu Düz 2B Pivot Görünümü, <code>Export 2D Excel</code> &amp; <code>Export CSV</code></strong></td>
+        <td><strong>32 Sütunlu Düz 2B Pivot Görünümü, <code>Export 2D Excel</code> &amp; <code>Export CSV</code></strong></td>
         <td>
-          Üst görünüm seçicisinden <strong><code>Flat 2D (Pivot)</code></strong> seçildiğinde tüm sütunları sıralanabilir <strong>26 sütunlu</strong> denormalize, doğrudan Excel Pivot tablolarına hazır bir yapı sunulur (<code>Posting Date</code>, <code>Work Order</code>, <code>Work Order Status</code>, <code>FG Item Code</code>, <code>FG Item Name</code>, <code>Planned Qty</code>, <code>FG Produced / Confirmed Qty</code>, <code>WO Consumed Value</code>, <code>WO FG / Output Value</code>, <code>WO Classic FG / Output Value</code>, <code>WO Scrap Value</code>, <code>WO WIP Balance</code>, <code>Operation</code>, <code>Op Sequence</code>, <code>Op Confirmed Qty</code>, <code>Op WIP Qty</code>, <code>Raw Material Code</code>, <code>Raw Material Name</code>, <code>Required Qty</code>, <code>Consumed Qty</code>, <code>Remaining Qty</code>, <code>In-WIP Qty</code>, <code>UOM</code>, <code>Raw Material Value</code>, <code>Raw Material WIP Value</code> ve <code>Consumption Source</code> [<code>Shopfloor Confirmation</code> / <code>Classic Manufacture</code> / <code>Shopfloor + Classic</code> / <code>BOM Only (Unconsumed)</code>]). <code>Flat 2D (Pivot)</code> görünümü ve araç çubuğundaki tek tıkla <strong><code>Export 2D Excel</code></strong> (<code>export_wip_valuation_2d_excel</code> üzerinden <code>.xlsx</code> — <code>KTA WIP Valuation 2D</code>) çıktısı, Excel Pivot tablolarında toplamların mükerrer hesaplanmasını önlemek amacıyla alt toplam (<code>Total</code>) satırı içermez. Ayrıca araç çubuğundaki <strong><code>Export CSV</code></strong> (<code>CSV İndir</code>) düğmesi aktif görünümü (19 sütunlu ağaç veya 26 sütunlu 2B) UTF-8 BOM destekli CSV olarak indirir.
+          Üst görünüm seçicisinden <strong><code>Flat 2D (Pivot)</code></strong> seçildiğinde tüm sütunları sıralanabilir <strong>32 sütunlu</strong> denormalize, doğrudan Excel Pivot tablolarına hazır bir yapı sunulur (<code>Posting Date</code>, <code>Work Order</code>, <code>Work Order Status</code>, <code>Is Rework</code>, <code>Rework Scope</code>, <code>Rework Reason</code>, <code>Parent Work Order</code>, <code>Non Conformance</code>, <code>FG Item Code</code>, <code>FG Item Name</code>, <code>Planned Qty</code>, <code>FG Produced / Confirmed Qty</code>, <code>WO Consumed Value</code>, <code>WO FG / Output Value</code>, <code>WO Classic FG / Output Value</code>, <code>WO Scrap Value</code>, <code>WO WIP Balance</code>, <code>Rework Issue Cost</code>, <code>Operation</code>, <code>Op Sequence</code>, <code>Op Confirmed Qty</code>, <code>Op WIP Qty</code>, <code>Raw Material Code</code>, <code>Raw Material Name</code>, <code>Required Qty</code>, <code>Consumed Qty</code>, <code>Remaining Qty</code>, <code>In-WIP Qty</code>, <code>UOM</code>, <code>Raw Material Value</code>, <code>Raw Material WIP Value</code> ve <code>Consumption Source</code> [<code>Shopfloor Confirmation</code> / <code>Classic Manufacture</code> / <code>Shopfloor + Classic</code> / <code>Rework Material Issue</code> / <code>BOM Only (Unconsumed)</code>]). <code>Flat 2D (Pivot)</code> görünümü ve araç çubuğundaki tek tıkla <strong><code>Export 2D Excel</code></strong> (<code>export_wip_valuation_2d_excel</code> üzerinden <code>.xlsx</code> — <code>KTA WIP Valuation 2D</code>) çıktısı, Excel Pivot tablolarında toplamların mükerrer hesaplanmasını önlemek amacıyla alt toplam (<code>Total</code>) satırı içermez. Ayrıca araç çubuğundaki <strong><code>Export CSV</code></strong> (<code>CSV İndir</code>) düğmesi aktif görünümü (25 sütunlu ağaç veya 32 sütunlu 2B) UTF-8 BOM destekli CSV olarak indirir.
         </td>
       </tr>
       <tr>
-        <td><strong>Tablo Sütunları (<code>Tree View</code> — 19 Sütun)</strong></td>
+        <td><strong>Tablo Sütunları (<code>Tree View</code> — 25 Sütun)</strong></td>
         <td>
-          <code>Work Order / Operation / Material</code>, <code>Item / Material</code>, <code>Item Name</code>, <code>Work Order Status</code>, <code>Qty To Manufacture</code>, <code>Produced / Confirmed Qty</code> (Üretilen / Teyit Edilen Miktar), <code>Required Qty</code> (Gereken Miktar), <code>Consumed Qty</code>, <code>Remaining Qty</code> (Kalan Miktar), <code>In-WIP Qty</code> (Yarımamül Miktarı), <code>UOM</code>, <code>Unit Rate</code>, <code>Consumed Value</code>, <code>FG Transferred Value</code>, <code>WIP Return / Adjustment</code> (WIP İade / Düzeltme), <code>WIP Balance</code> (Seviye 0'da gerçek GL bakiye <code>Consumed Value - FG Transferred Value + WIP Return / Adjustment</code>; Seviye 1/2'de tahmini yarımamül kırılımı), <code>WIP Account (151)</code>, <code>Adjustment Account (710.20)</code>, <code>Last Posting Date</code>.
+          <code>Work Order / Operation / Material</code>, <code>Item / Material</code>, <code>Item Name</code>, <code>Work Order Status</code>, <code>Is Rework</code>, <code>Rework Scope</code>, <code>Rework Reason</code>, <code>Parent Work Order</code>, <code>Non Conformance</code>, <code>Qty To Manufacture</code>, <code>Produced / Confirmed Qty</code>, <code>Required Qty</code>, <code>Consumed Qty</code>, <code>Remaining Qty</code>, <code>In-WIP Qty</code>, <code>UOM</code>, <code>Unit Rate</code>, <code>Consumed Value</code>, <code>FG Transferred Value</code>, <code>WIP Return / Adjustment</code>, <code>WIP Balance</code> (Seviye 0'da gerçek GL bakiye <code>Consumed Value - FG Transferred Value + WIP Return / Adjustment</code>; Seviye 1/2'de tahmini yarımamül kırılımı), <code>WIP Account (151)</code>, <code>Adjustment Account (710.20)</code>, <code>Rework Issue Cost</code>, <code>Last Posting Date</code>.
         </td>
       </tr>
       <tr>
@@ -1704,6 +1793,37 @@ flowchart LR
             </li>
           </ul>
         </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>G. Rework 7/A Muhasebe Matrisi, <code>Company</code> Hesapları ve MRP / Kapasite Rapor Kuralları</h3>
+  <p>
+    Rework iş emirleri yalnızca operasyonel kapsamı değil, 7/A muhasebe yönlendirmesini ve MRP/kapasite planlama etkisini de otomatik yönetir:
+  </p>
+  <table class="doc-table">
+    <thead>
+      <tr>
+        <th>Alan / Rapor</th>
+        <th><code>Finished Good</code> Rework</th>
+        <th><code>In-Process (WIP)</code> Rework</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong><code>Company</code> Gider Hesapları</strong></td>
+        <td><code>Quality Defect / Repair</code> ek parçaları <strong><code>custom_rework_expense_account</code></strong> (<code>710/730</code>, zorunlu, <code>is_group = 0</code>, <code>account_type != "Stock"</code>) hesabına yazılır; <code>Customer / ECO</code> ise <code>151.01.002</code> WIP üzerinden mamul maliyetine (<code>152.01</code>) geçer.</td>
+        <td><code>Quality Defect / Repair</code> ek parçaları <strong><code>custom_rework_expense_account</code></strong>; <code>Operational Shortage / Missing Component</code> telafi parçaları <strong><code>custom_rework_shortage_account</code></strong> (boşsa <code>custom_rework_expense_account</code>) <code>710/730</code> giderine yazılır. Ana WO WIP havuzuna dokunulmaz.</td>
+      </tr>
+      <tr>
+        <td><strong><code>mrp_analysis</code> &amp; <code>material_requirement</code> (<code>Bin.reserved_qty_for_production</code>)</strong></td>
+        <td>Ek hammaddeler (<code>custom_is_rework_base_item = 0</code>) rezervasyona dahil olur; <code>190-01</code> (<code>is_rejected_warehouse = 1</code>) karantina stoğu MRP kullanılabilir stoğunu bozmaz. <code>material_requirement.py</code> <code>wo_plan</code> düşümünde tüm Rework WO'lar <strong>hariç tutulur</strong> (<code>Standard</code> moduyla tam BOM patlatma korunur).</td>
+        <td>Ek/telafi hammaddeler <code>Bin.reserved_qty_for_production</code> rezervasyonuna otomatik girer; <code>material_requirement.py</code> <code>wo_plan</code> düşümünde <strong>hariç tutulur</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong><code>capacity_planning_report</code> &amp; Arz Raporları</strong><br/>(<code>work_order_planning</code>, <code>production_start_week</code>, <code>production_pipeline_analysis</code>, <code>periodic_sales_orders</code>)</td>
+        <td><strong>Dahil</strong> ve <strong><code>Rework Filter</code></strong> (<code>All / Standard / Rework</code>) ile filtrelenebilir (mamul stoğuna dönüşeceği için kapasite/arzda yer alır).</td>
+        <td><strong>Her zaman hariç</strong> (yeni mamul üretmediği için haftalık <code>Item Group</code> kapasitesi ve arz raporlarında çift sayılmaz).</td>
       </tr>
     </tbody>
   </table>
@@ -1740,7 +1860,7 @@ flowchart LR
         <h4 class="flow-card-title">2. Stok Fişi ve Maliyet Havuzu İptali</h4>
       </div>
       <p class="flow-card-desc">
-        Teyide bağlı olarak üretilmiş olan <code>Stock Entry</code> fişleri (tüketim ve mamul girişi) otomatik olarak <code>cancel</code> (<code>docstatus = 2</code>) durumuna alınır. Sarf edilen hammaddeler ambar stoklarına iade edilir ve iptal edilen fişler maliyet havuzu sorgularından otomatik düşülür; yeniden teyit verildiğinde maliyetler sıfırdan tutarlı hesaplanır.
+        Teyide bağlı olarak üretilmiş olan <code>Stock Entry</code> fişleri (tüketim, <code>Rework Material Consumption</code>, <code>Rework Material Issue</code> ve mamul / <code>Rework Manufacture</code> girişi) otomatik olarak <code>cancel</code> (<code>docstatus = 2</code>) durumuna alınır. Sarf edilen hammaddeler ambar stoklarına iade edilir, <code>Work Order Item.consumed_qty</code> senkronize edilir ve iptal edilen fişler maliyet havuzu sorgularından otomatik düşülür; yeniden teyit verildiğinde maliyetler sıfırdan tutarlı hesaplanır.
       </p>
     </div>
 
@@ -1840,11 +1960,31 @@ flowchart LR
   <ul>
     <li>
       <strong><code>get_shopfloor_hub_context</code> (İş Emri Kokpit Bağlamı):</strong>
-      Barkod, İş Emri ID veya Job Card ID üzerinden iş emri başlık bilgilerini, operasyon listesini (her operasyonda <code>completed_qty</code>, <code>pending_qty</code>, <code>status</code> ve en az bir onaylı <code>is_final_confirmation = 1</code> kaydı bulunup bulunmadığını gösteren <code>has_final_confirmation</code> alanı dahil; kısa kapanışta dahi <code>status = "Completed"</code> ve <code>pending_qty = 0.0</code> korunur) ve kullanıcının iptal yetkisini belirten <code>can_cancel_confirmations</code> (<code>System Manager</code> / <code>Manufacturing Manager</code> için <code>true</code>, <code>Manufacturing User</code> için <code>false</code>) alanını döner.
+      Barkod, İş Emri ID veya Job Card ID üzerinden iş emri başlık bilgilerini (Rework WO'larda <code>custom_is_rework</code>, <code>custom_rework_scope</code>, <code>custom_rework_reason</code>, <code>custom_non_conformance</code>, <code>custom_parent_work_order</code>, <code>custom_rework_source_warehouse</code>, <code>custom_rework_source_batch</code>; standart ana iş emirlerinde <code>open_linked_rework_wos</code> dahil), operasyon listesini (her operasyonda <code>completed_qty</code>, <code>pending_qty</code>, <code>status</code> ve en az bir onaylı <code>is_final_confirmation = 1</code> kaydı bulunup bulunmadığını gösteren <code>has_final_confirmation</code> alanı dahil; kısa kapanışta dahi <code>status = "Completed"</code> ve <code>pending_qty = 0.0</code> korunur) ve kullanıcının iptal yetkisini belirten <code>can_cancel_confirmations</code> (<code>System Manager</code> / <code>Manufacturing Manager</code> için <code>true</code>, <code>Manufacturing User</code> için <code>false</code>) alanını döner.
     </li>
     <li>
       <strong><code>get_active_work_orders</code> (Aktif İş Emirleri):</strong>
-      Varsayılan olarak ve <code>limit=0</code> gönderildiğinde sistemdeki tüm eşleşen aktif iş emirleri sınırlandırma olmaksızın listelenir. Tamamlanmış (<code>Completed</code>), kapatılmış (<code>Closed</code>), iptal edilmiş (<code>Cancelled</code>) veya durdurulmuş (<code>Stopped</code>) iş emirleri API ve arayüz katmanında filtrelenerek kokpitten elenir. <code>Operations</code> görünümünde yalnızca serbest bırakılmış (<code>docstatus = 1</code>) ve durumu <code>Not Started</code> (Başlanmamış) veya <code>In Process</code> (Devam Eden) olan iş emirleri sunulur.
+      Varsayılan olarak ve <code>limit=0</code> gönderildiğinde sistemdeki tüm eşleşen aktif iş emirleri sınırlandırma olmaksızın listelenir. Opsiyonel <code>rework_filter</code> (<code>all</code> / <code>standard</code> / <code>rework</code>) parametresi ile standart ve Rework iş emirleri ayrıştırılabilir. Tamamlanmış (<code>Completed</code>), kapatılmış (<code>Closed</code>), iptal edilmiş (<code>Cancelled</code>) veya durdurulmuş (<code>Stopped</code>) iş emirleri API ve arayüz katmanında filtrelenerek kokpitten elenir. <code>Operations</code> görünümünde yalnızca serbest bırakılmış (<code>docstatus = 1</code>) ve durumu <code>Not Started</code> (Başlanmamış) veya <code>In Process</code> (Devam Eden) olan iş emirleri sunulur.
+    </li>
+    <li>
+      <strong><code>create_rework_work_order</code> (Rework İş Emri Oluşturma):</strong>
+      <code>Work Order</code> oluşturma yetkisini doğrular; <code>rework_scope</code> (<code>Finished Good</code> / <code>In-Process (WIP)</code>), <code>rework_reason</code>, <code>qty</code>, <code>item_code</code>, <code>parent_work_order</code>, <code>non_conformance</code> (yalnızca <code>Open</code>), <code>source_warehouse</code> (varsayılan <code>190-01</code>), <code>source_batch</code> (opsiyonel FIFO), <code>fg_warehouse</code>, <code>operations</code> (varsayılan <code>REWORK</code> / <code>50-0000</code> / <code>15</code> dk), opsiyonel <code>extra_items</code>, tarihler ve <code>company</code> girdileriyle <code>RWK-WO-.YYYY.-</code> taslak Rework iş emri oluşturur.
+    </li>
+    <li>
+      <strong><code>get_rework_source_stock</code> (Rework Kaynak Depo &amp; FIFO Parti Stoğu):</strong>
+      <code>Finished Good</code> rework için seçili kaynak depodaki <code>Bin</code> kullanılabilir miktarını ve FIFO sıralı (son kullanma tarihi geçmemiş) <code>Batch</code> listesini döner.
+    </li>
+    <li>
+      <strong><code>search_open_non_conformances</code> (Açık Uygunsuzluk Arama):</strong>
+      Yalnızca <code>status = "Open"</code> olan <code>Non Conformance</code> kayıtlarını arar.
+    </li>
+    <li>
+      <strong><code>search_active_parent_work_orders</code> (Aktif Standart Ana İş Emri Arama):</strong>
+      <code>In-Process (WIP)</code> rework için onaylı (<code>docstatus = 1</code>), rework olmayan (<code>custom_is_rework = 0</code>) ve <code>Not Started</code> / <code>In Process</code> durumundaki ana iş emirlerini arar.
+    </li>
+    <li>
+      <strong><code>get_rework_defaults</code> (Rework Varsayılanları):</strong>
+      Şirket için varsayılan kaynak depo (<code>190-01</code>), hedef depo (<code>170-1</code>), seçilebilir şirket depoları, standart <code>REWORK</code> operasyonu (<code>50-0000 Rework / Tamir İstasyonu</code>, <code>15</code> dk) ve (ürün verilmişse) aktif BOM operasyonlarını döner.
     </li>
     <li>
       <strong><code>check_confirmation_materials</code> (Pre-Flight Hat Stok Kontrolü):</strong>
@@ -1904,11 +2044,11 @@ flowchart LR
     </li>
     <li>
       <strong><code>get_wip_valuation_report</code> (KTA WIP Değerleme Raporu Verisi):</strong>
-      <code>wip_valuation_service.get_wip_valuation_report_data</code> üzerinden yalnızca <code>System Manager</code>, <code>Manufacturing Manager</code>, <code>Accounts Manager</code>, <code>Accounts User</code> (ve <code>Administrator</code>) rollerinin erişimini doğrular (<code>Manufacturing User</code> için <code>PermissionError</code>). <code>company</code>, <code>as_of_date</code>, <code>work_order</code>, <code>wo_status</code>, <code>only_open_wip</code>, <code>show_consumption_details</code>, <code>include_classic_manufacture</code>, <code>view_mode</code> (<code>Tree View</code> / <code>Flat 2D (Pivot)</code>) ve <code>search</code> filtreleriyle GL-exact <code>columns</code>, <code>rows</code>, <code>total_row</code>, 5'li <code>summary</code> KPI kartlarını ve <code>filter_options</code> listesini döner.
+      <code>wip_valuation_service.get_wip_valuation_report_data</code> üzerinden yalnızca <code>System Manager</code>, <code>Manufacturing Manager</code>, <code>Accounts Manager</code>, <code>Accounts User</code> (ve <code>Administrator</code>) rollerinin erişimini doğrular (<code>Manufacturing User</code> için <code>PermissionError</code>). <code>company</code>, <code>as_of_date</code>, <code>work_order</code>, <code>wo_status</code>, <code>rework_filter</code> (<code>All</code> / <code>Standard</code> / <code>Rework</code>), <code>only_open_wip</code>, <code>show_consumption_details</code>, <code>include_classic_manufacture</code>, <code>view_mode</code> (<code>Tree View</code> / <code>Flat 2D (Pivot)</code>) ve <code>search</code> filtreleriyle GL-exact <code>columns</code> (Tree View 25 sütun, Flat 2D 32 sütun), <code>rows</code>, <code>total_row</code>, 5'li <code>summary</code> KPI kartlarını ve <code>filter_options</code> listesini döner.
     </li>
     <li>
       <strong><code>export_wip_valuation_2d_excel</code> (2B Pivot Excel İndirme):</strong>
-      Aynı rol yetki doğrulamasıyla (<code>ensure_wip_valuation_permission</code>) seçili filtreler için <code>Total</code> satırı içermeyen 26 sütunlu pivot-hazır <code>Flat 2D (Pivot)</code> verisini <code>.xlsx</code> (<code>KTA WIP Valuation 2D</code>) dosyası olarak indirir.
+      Aynı rol yetki doğrulamasıyla (<code>ensure_wip_valuation_permission</code>) seçili filtreler için <code>Total</code> satırı içermeyen 32 sütunlu pivot-hazır <code>Flat 2D (Pivot)</code> verisini <code>.xlsx</code> (<code>KTA WIP Valuation 2D</code>) dosyası olarak indirir.
     </li>
   </ul>
 </div>

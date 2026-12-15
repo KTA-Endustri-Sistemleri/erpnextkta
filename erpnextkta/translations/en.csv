@@ -2375,3 +2375,144 @@ Yetkilendirme Tarihi,Authorized On
 Bu cihazın paylaşımlı terminal yetkisini kaldırmak istediğinizden emin misiniz?,Are you sure you want to revoke shared terminal access for this device?
 Cihazın paylaşımlı terminal yetkisi kaldırıldı.,Shared terminal access revoked for this device.
 Cihazın yetkisi kaldırılamadı.,Failed to revoke device access.
+Aktif standart İş Emri arayın...,Search active standard Work Order...
+Ana İş Emri,Parent Work Order
+Ana İş Emri Miktarı,Parent Work Order Qty
+Ana İş Emri bulunamadı: {0},Parent Work Order not found: {0}
+Açık Ana İş Emri İçi,Open Parent Work Order
+Açık NC kaydı arayın (QA-NC-...),Search open NC record (QA-NC-...)
+Açık Uygunsuzluk (NC) kaydı bulunamadı,No open Non Conformance (NC) record found
+BOM Operasyonları,BOM Operations
+Batch {0} does not belong to Item {1}.,Batch {0} does not belong to Item {1}.
+Batch {0} does not exist.,Batch {0} does not exist.
+Batch {0} is disabled.,Batch {0} is disabled.
+Boş bırakılırsa yalnızca işçilik / yeniden işlem kaydı oluşturulur.,"If left empty, only a labor / rework record will be created."
+Bu Yarımamul (WIP) rework iş emrinde ek hammadde bulunmuyor (yalnızca işçilik). Doğrudan serbest bırakabilirsiniz.,This In-Process (WIP) rework work order has no extra raw materials (labor only). You can release it directly.
+Bu İş Emrine bağlı açık Yarımamul (WIP) Rework İş Emirleri bulunmaktadır: {0},This Work Order has open linked In-Process (WIP) Rework Work Orders: {0}
+Cannot cancel Work Order {0} while submitted linked Rework Work Orders exist: {1}. Cancel the linked Rework Work Orders first.,Cannot cancel Work Order {0} while submitted linked Rework Work Orders exist: {1}. Cancel the linked Rework Work Orders first.
+Company is required to resolve the Rework Expense Account.,Company is required to resolve the Rework Expense Account.
+Company {0} is missing Rework Expense Account configuration.,Company {0} is missing Rework Expense Account configuration.
+Customer / ECO Revision,Customer / ECO Revision
+Depo / Karantina Mamulü,Warehouse / Quarantine Finished Good
+Depo seçin...,Select warehouse...
+"ERPNext forbids Stock-type accounts as Difference Account, and 151 Stock warehouse accounts cannot be used.","ERPNext forbids Stock-type accounts as Difference Account, and 151 Stock warehouse accounts cannot be used."
+Ek Hammaddeler,Extra Raw Materials
+Ek hammadde için kaynak depo zorunludur: {0},Source warehouse is mandatory for extra raw material: {0}
+Ek hammadde miktarı sıfırdan büyük olmalıdır: {0},Extra raw material quantity must be greater than zero: {0}
+Ek hammadde operasyonu ({0}) bu iş emrinin operasyon listesinde yer almamaktadır.,Extra raw material operation ({0}) is not in this work order operations list.
+"Ek hammadde satırlarında Hammadde, Miktar (> 0) ve Kaynak Depo zorunludur.","Extra raw material rows require Item, Quantity (> 0), and Source Warehouse."
+Ek hammadde satırı yok (yalnızca işçilikli rework).,No extra raw material rows (labor-only rework).
+En az bir operasyon eklenmelidir.,At least one operation must be added.
+Eşleşen hammadde bulunamadı,No matching raw material found
+Finished Good,Finished Good
+Geçerli bir ek hammadde kodu seçilmelidir: {0},A valid extra raw material code must be selected: {0}
+Geçerli bir operasyon seçilmelidir: {0},A valid operation must be selected: {0}
+Geçersiz Rework Kapsamı: {0}. Finished Good veya In-Process (WIP) seçilmelidir.,Invalid Rework Scope: {0}. Select Finished Good or In-Process (WIP).
+Geçersiz rework filtresi: {0},Invalid rework filter: {0}
+Hammadde Ekle,Add Raw Material
+Hammadde kodu veya adı...,Raw material code or name...
+Hedef Depo,Target Warehouse
+In-Process (WIP),In-Process (WIP)
+"Insufficient stock for Batch {0} of Item {1} in Warehouse {2}: required {3}, available {4}.","Insufficient stock for Batch {0} of Item {1} in Warehouse {2}: required {3}, available {4}."
+"Insufficient stock for Item {0} in Warehouse {1}: required {2}, available {3}.","Insufficient stock for Item {0} in Warehouse {1}: required {2}, available {3}."
+Invalid rework filter: {0},Invalid rework filter: {0}
+Is Rework,Is Rework
+Is Rework Base Item,Is Rework Base Item
+Kalite Hatası / Tamir,Quality Defect / Repair
+Kalite Hatası / Tamir modunda Uygunsuzluk (NC) seçimi zorunludur.,Non Conformance (NC) selection is mandatory in Quality Defect / Repair mode.
+Kalite Hatası / Tamir modunda zorunludur,Mandatory in Quality Defect / Repair mode
+Kaynak Depo / Parti,Source Warehouse / Batch
+Lütfen bir Ana İş Emri seçin.,Please select a Parent Work Order.
+Lütfen bir mamul seçin.,Please select an item.
+Lütfen hedef depo seçin.,Please select a target warehouse.
+Lütfen kaynak depo seçin.,Please select a source warehouse.
+Mamul,Finished Good
+Miktar sıfırdan büyük olmalıdır.,Quantity must be greater than zero.
+Müşteri / ECO Revizyonu,Customer / ECO Revision
+Non Conformance,Non Conformance
+Non Conformance is mandatory when Rework Reason is {0}.,Non Conformance is mandatory when Rework Reason is {0}.
+Non Conformance {0} does not exist.,Non Conformance {0} does not exist.
+Non Conformance {0} must be in Open status (current status: {1}).,Non Conformance {0} must be in Open status (current status: {1}).
+Operasyon Ekle,Add Operation
+Operasyon için iş istasyonu zorunludur: {0},Workstation is mandatory for operation: {0}
+Operasyon süresi sıfırdan büyük olmalıdır: {0},Operation duration must be greater than zero: {0}
+Operasyonel Eksik / Sayım Farkı,Operational Shortage / Missing Component
+Operational Shortage / Missing Component,Operational Shortage / Missing Component
+Opsiyonel (Yalnızca Open kayıtlar),Optional (Open records only)
+Otomatik FIFO,Auto FIFO
+Otomatik FIFO (Seçilmezse),Auto FIFO (If Unselected)
+Parent Work Order,Parent Work Order
+Parent Work Order is mandatory when Rework Scope is In-Process (WIP).,Parent Work Order is mandatory when Rework Scope is In-Process (WIP).
+Parent Work Order is not allowed when Rework Scope is Finished Good.,Parent Work Order is not allowed when Rework Scope is Finished Good.
+Parent Work Order {0} cannot be a Rework Work Order.,Parent Work Order {0} cannot be a Rework Work Order.
+Parent Work Order {0} does not exist.,Parent Work Order {0} does not exist.
+Parent Work Order {0} must be submitted and in Not Started or In Process status.,Parent Work Order {0} must be submitted and in Not Started or In Process status.
+Parent Work Order {0} must belong to Company {1}.,Parent Work Order {0} must belong to Company {1}.
+Planlanan Tarihler,Planned Dates
+Quality Defect / Repair,Quality Defect / Repair
+REWORK,REWORK
+RWK-WO serisi ile Stoklaşmış Mamul veya Yarımamul (WIP) revizyonu,Finished Good or In-Process (WIP) rework with RWK-WO series
+Revizyon Nedeni,Rework Reason
+Rework,Rework
+Rework Expense Account,Rework Expense Account
+Rework Expense Account is not configured on Company {0}. Configure it before posting rework material issues.,Rework Expense Account is not configured on Company {0}. Configure it before posting rework material issues.
+Rework Filter,Rework Filter
+Rework Filtresi,Rework Filter
+Rework Gider Çıkışı,Rework Expense Issue
+Rework Issue Cost,Rework Issue Cost
+Rework Kapsamı,Rework Scope
+Rework Manufacture,Rework Manufacture
+Rework Material Consumption,Rework Material Consumption
+Rework Material Issue,Rework Material Issue
+Rework Reason,Rework Reason
+Rework Reason is required for Rework Scope {0}.,Rework Reason is required for Rework Scope {0}.
+Rework Reason {0} is not allowed for Rework Scope {1}.,Rework Reason {0} is not allowed for Rework Scope {1}.
+Rework Scope,Rework Scope
+Rework Scope is required and must be Finished Good or In-Process (WIP).,Rework Scope is required and must be Finished Good or In-Process (WIP).
+Rework Shortage Account,Rework Shortage Account
+Rework Source Batch,Rework Source Batch
+Rework Source Warehouse,Rework Source Warehouse
+Rework Source Warehouse is mandatory when Rework Scope is Finished Good.,Rework Source Warehouse is mandatory when Rework Scope is Finished Good.
+Rework Source Warehouse {0} cannot be a Group warehouse.,Rework Source Warehouse {0} cannot be a Group warehouse.
+Rework Source Warehouse {0} does not exist.,Rework Source Warehouse {0} does not exist.
+Rework Source Warehouse {0} is disabled.,Rework Source Warehouse {0} is disabled.
+Rework Source Warehouse {0} must belong to Company {1}.,Rework Source Warehouse {0} must belong to Company {1}.
+Rework Work Order,Rework Work Order
+"Rework account {0} for Company {1} must belong to the company, be non-group, and not be Stock type.","Rework account {0} for Company {1} must belong to the company, be non-group, and not be Stock type."
+Rework İş Emri,Rework Work Order
+Rework İş Emri oluşturulamadı.,Failed to create Rework Work Order.
+Rework İş Emri oluşturulurken bir hata oluştu.,An error occurred while creating the Rework Work Order.
+Satırı Sil,Remove Row
+Seçilen mamul ({0}) Ana İş Emri mamulü ({1}) ile eşleşmelidir.,Selected item ({0}) must match Parent Work Order item ({1}).
+Sonuç bulunamadı,No results found
+Source Batch,Source Batch
+Standart,Standard
+Stok kontrol ediliyor...,Checking stock...
+Stoklaşmış Mamul,Finished Good
+Süre (dk),Duration (min)
+Taslak Rework Oluştur,Create Draft Rework
+Taslak Rework İş Emri Oluşturuldu: {0},Draft Rework Work Order Created: {0}
+"Tüm operasyon satırlarında Operasyon, İş İstasyonu ve Süre (> 0) dolu olmalıdır.","All operation rows must have Operation, Workstation, and Duration (> 0) filled."
+Uygun aktif İş Emri bulunamadı,No eligible active Work Order found
+Uygunsuzluk (NC),Non Conformance (NC)
+Varsayılan REWORK operasyonu düzenlenebilir veya BOM operasyonu eklenebilir.,The default REWORK operation can be edited or BOM operations can be added.
+Work Order cannot reference itself as Parent Work Order.,Work Order cannot reference itself as Parent Work Order.
+Yarımamul (WIP) Rework iş emirleri için mamul girişi oluşturulamaz.,Finished goods receipt cannot be created for In-Process (WIP) Rework work orders.
+Yarımamul (WIP) Rework: Mamul stok girişi yapılmaz; yalnızca ek tüketim ve işçilik kaydedilir.,In-Process (WIP) Rework: No finished goods stock receipt is posted; only extra consumption and labor are recorded.
+Yarımamul (WIP) İçi,In-Process (WIP)
+Yarımamul (WIP) İçi rework için Ana İş Emri zorunludur.,Parent Work Order is mandatory for In-Process (WIP) rework.
+"Yarımamul Rework: Yalnızca ek tüketim / işçilik kaydedilir, mamul stok girişi yapılmaz.",In-Process Rework: Only extra consumption / labor is recorded; no finished goods stock receipt is posted.
+Yeni Rework (Revizyon) İş Emri,New Rework Work Order
+Yeni Rework İş Emri,New Rework Work Order
+{0} Açık Rework,{0} Open Rework
+{0} dk,{0} min
+{0} geçerli JSON formatında olmalıdır.,{0} must be in valid JSON format.
+"{0} kalemi için {1} deposunda yeterli parti stoğu bulunamadı (Gereken: {2}, Mevcut: {3}).","Insufficient batch stock for item {0} in warehouse {1} (Required: {2}, Available: {3})."
+{0} liste formatında olmalıdır.,{0} must be in list format.
+{0} satırları nesne formatında olmalıdır.,{0} rows must be in object format.
+{0} {1} cannot be a Group account.,{0} {1} cannot be a Group account.
+{0} {1} cannot be a Stock-type account.{2},{0} {1} cannot be a Stock-type account.{2}
+{0} {1} must belong to Company {2}.,{0} {1} must belong to Company {2}.
+Örn: 170-1,e.g. 170-1
+Örn: 190-01,e.g. 190-01
+İlave Kullanılacak Hammaddeler,Extra Raw Materials To Consume
