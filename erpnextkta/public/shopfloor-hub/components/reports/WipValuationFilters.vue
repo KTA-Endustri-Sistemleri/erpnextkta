@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import type { WipValuationFilterOptions } from "../../types";
+import type { WipReworkFilter, WipValuationFilterOptions } from "../../types";
 
 const __ = (...args: any[]) => (window as any).__(...args);
+
+const REWORK_FILTER_OPTIONS: ReadonlyArray<{ value: WipReworkFilter; label: string }> = [
+  { value: "All", label: "All" },
+  { value: "Standard", label: "Standard" },
+  { value: "Rework", label: "Rework" },
+];
 
 const WO_STATUS_OPTIONS = [
   { value: "", label: "All" },
@@ -18,6 +24,7 @@ defineProps<{
   asOfDate: string;
   workOrder: string;
   woStatus: string;
+  reworkFilter: WipReworkFilter;
   onlyOpenWip: boolean;
   showConsumptionDetails: boolean;
   includeClassicManufacture: boolean;
@@ -32,6 +39,7 @@ const emit = defineEmits<{
   (e: "update:asOfDate", value: string): void;
   (e: "update:workOrder", value: string): void;
   (e: "update:woStatus", value: string): void;
+  (e: "update:reworkFilter", value: WipReworkFilter): void;
   (e: "update:onlyOpenWip", value: boolean): void;
   (e: "update:showConsumptionDetails", value: boolean): void;
   (e: "update:includeClassicManufacture", value: boolean): void;
@@ -67,6 +75,11 @@ function onTextInput(eventName: "update:workOrder" | "update:search", event: Eve
 
 function clearWorkOrder() {
   emit("update:workOrder", "");
+  emit("change");
+}
+
+function selectReworkFilter(val: WipReworkFilter) {
+  emit("update:reworkFilter", val);
   emit("change");
 }
 </script>
@@ -109,7 +122,7 @@ function clearWorkOrder() {
           </button>
           <datalist id="wip-wo-options">
             <option v-for="wo in filterOptions.work_orders" :key="wo.name" :value="wo.name">
-              {{ wo.production_item }}{{ wo.item_name ? ` — ${wo.item_name}` : "" }}
+              {{ wo.production_item }}{{ wo.item_name ? ` — ${wo.item_name}` : "" }}{{ Number(wo.is_rework || 0) === 1 ? " (REWORK)" : "" }}
             </option>
           </datalist>
         </div>
@@ -165,6 +178,25 @@ function clearWorkOrder() {
           />
           <span>{{ __("Include Classic Manufacture") }}</span>
         </label>
+
+        <div class="rework-seg-wrap" role="group" :aria-label="__('Rework Filter')">
+          <span class="rework-seg-lbl">{{ __("Rework Filter") }}:</span>
+          <div class="rework-seg-group">
+            <button
+              v-for="opt in REWORK_FILTER_OPTIONS"
+              :key="opt.value"
+              type="button"
+              class="rework-seg-btn"
+              :class="{
+                active: reworkFilter === opt.value,
+                'rework-active': opt.value === 'Rework' && reworkFilter === opt.value,
+              }"
+              @click="selectReworkFilter(opt.value)"
+            >
+              {{ __(opt.label) }}
+            </button>
+          </div>
+        </div>
       </div>
 
       <button v-if="hasActiveFilters" type="button" class="btn-clear-filters" @click="emit('clear')">
@@ -199,4 +231,12 @@ function clearWorkOrder() {
 .check-item input[type="checkbox"] { accent-color: #2563eb; width: 14px; height: 14px; cursor: inherit; }
 .btn-clear-filters { height: 30px; padding: 0 0.7rem; border-radius: 0.42rem; border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; font-size: 0.76rem; font-weight: 700; cursor: pointer; }
 [data-theme="dark"] .btn-clear-filters { background: rgba(239, 68, 68, 0.16); border-color: rgba(248, 113, 113, 0.35); color: #fca5a5; }
+.rework-seg-wrap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+.rework-seg-lbl { font-size: 0.75rem; font-weight: 700; color: var(--text-muted, #64748b); }
+.rework-seg-group { display: inline-flex; border: 1px solid var(--border-color, #cbd5e1); border-radius: 0.45rem; overflow: hidden; background: var(--bg-color, #f8fafc); }
+[data-theme="dark"] .rework-seg-group { background: #14181d; border-color: rgba(255, 255, 255, 0.16); }
+.rework-seg-btn { padding: 0.28rem 0.65rem; border: none; border-right: 1px solid var(--border-color, #cbd5e1); background: transparent; color: var(--text-muted, #64748b); font-size: 0.75rem; font-weight: 700; cursor: pointer; transition: all 0.15s; }
+.rework-seg-btn:last-child { border-right: none; }
+.rework-seg-btn.active { background: #2563eb; color: #ffffff; }
+.rework-seg-btn.rework-active { background: #ea580c; color: #ffffff; }
 </style>

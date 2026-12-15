@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue';
 import type { WorkOrderContext } from '../types';
 import WorkOrderPrintButton from './WorkOrderPrintButton.vue';
+import ReworkBadge from './rework/ReworkBadge.vue';
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
@@ -62,6 +63,21 @@ function copyWorkOrderNumber() {
       </div>
 
       <div class="wo-header-right">
+        <ReworkBadge
+          v-if="Number(context.custom_is_rework || 0) === 1"
+          :is-rework="context.custom_is_rework"
+          :scope="context.custom_rework_scope"
+          :reason="context.custom_rework_reason"
+          :parent-work-order="context.custom_parent_work_order"
+          :non-conformance="context.custom_non_conformance"
+        />
+        <span
+          v-else-if="context.open_linked_rework_wos?.length"
+          class="linked-rework-tag"
+          :title="context.open_linked_rework_wos.join(', ')"
+        >
+          ⚠️ {{ __('{0} Açık Rework', [context.open_linked_rework_wos.length]) }}
+        </span>
         <WorkOrderPrintButton v-if="context?.work_order" :work-order="context.work_order" compact />
         <span class="status-pill" :class="statusClass">
           <span class="status-dot" />
@@ -165,6 +181,25 @@ function copyWorkOrderNumber() {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.linked-rework-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #b45309;
+}
+
+[data-theme='dark'] .linked-rework-tag {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #fcd34d;
 }
 
 .wo-chip-wrapper {

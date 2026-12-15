@@ -7,6 +7,7 @@ import OperationsList from './components/OperationsList.vue';
 import ConfirmationPanel from './components/ConfirmationPanel.vue';
 import ConfirmationHistory from './components/ConfirmationHistory.vue';
 import CreateWorkOrderModal from './components/CreateWorkOrderModal.vue';
+import CreateReworkWorkOrderModal from './components/CreateReworkWorkOrderModal.vue';
 import MaterialStagingModal from './components/MaterialStagingModal.vue';
 import WorkOrderReleasePanel from './components/WorkOrderReleasePanel.vue';
 import WorkCardAnalyticsPanel from './components/WorkCardAnalyticsPanel.vue';
@@ -17,6 +18,7 @@ import ReportsSidebar from './components/ReportsSidebar.vue';
 import ReportsWorkspace from './components/ReportsWorkspace.vue';
 import ConfirmationsManagementPanel from './components/ConfirmationsManagementPanel.vue';
 import { getVisibleReports, canAccessManufacturingHub } from './reports/registry';
+import { callFrappe } from './utils/reworkHelpers';
 import type {
   WorkOrderContext,
   OperationInfo,
@@ -36,6 +38,7 @@ const activeView = ref<WorkOrderViewMode>(canAccessManufacturing ? 'work_orders'
 const activeReportId = ref<string>(visibleReports.value[0]?.id || 'operation_completion');
 const sidebarRef = ref<InstanceType<typeof WorkOrderSidebar> | null>(null);
 const showCreateModal = ref<boolean>(false);
+const showCreateReworkModal = ref<boolean>(false);
 const showStagingModal = ref<boolean>(false);
 const currentShortages = ref<MaterialShortageItem[]>([]);
 const stagingSubmitting = ref<boolean>(false);
@@ -50,24 +53,6 @@ const selectedOperation = ref<OperationInfo | null>(null);
 const yieldQty = ref<number>(0);
 const isFinalConfirmation = ref<boolean>(false);
 const historyRefreshKey = ref<number>(0);
-
-function callFrappe<T = any>(method: string, args: Record<string, any> = {}): Promise<T> {
-  return new Promise((resolve, reject) => {
-    frappe.call({
-      method,
-      args,
-      quiet: true,
-      callback: (r: { message?: T }) => {
-        if ((window as any).frappe) (window as any).frappe.messages = [];
-        resolve(r.message as T);
-      },
-      error: (err: any) => {
-        if ((window as any).frappe) (window as any).frappe.messages = [];
-        reject(err);
-      },
-    });
-  });
-}
 
 async function fetchHubContext(barcode: string): Promise<WorkOrderContext> {
   try {
@@ -171,6 +156,10 @@ function handleOpenCreateModal() {
   showCreateModal.value = true;
 }
 
+function handleOpenCreateReworkModal() {
+  showCreateReworkModal.value = true;
+}
+
 async function handleWorkOrderCreated(workOrderName: string) {
   await sidebarRef.value?.fetchWorkOrders();
   await loadWorkOrder(workOrderName);
@@ -233,6 +222,11 @@ async function executeConfirmation(qty: number) {
     if (res && res.success) {
       successResult.value = res;
       (window as any).frappe?.show_alert?.({ message: __('Teyit Başarıyla Kaydedildi: {0}', [res.confirmation]), indicator: 'green' });
+      if (Array.isArray(res.warnings) && res.warnings.length > 0) {
+        res.warnings.forEach((msg) => {
+          (window as any).frappe?.show_alert?.({ message: msg, indicator: 'orange' });
+        });
+      }
       await refreshCurrentContext();
     } else {
       throw new Error(__('Teyit işlemi başarısız oldu.'));
@@ -338,6 +332,7 @@ async function handleConfirmStage(transfers: MaterialTransferItem[], allowReserv
         :current-work-order="selectedWorkOrder || context?.work_order"
         @select-work-order="loadWorkOrder"
         @open-create-modal="handleOpenCreateModal"
+        @open-create-rework-modal="handleOpenCreateReworkModal"
       />
 
       <main class="co11n-workspace">
@@ -424,6 +419,10 @@ async function handleConfirmStage(transfers: MaterialTransferItem[], allowReserv
                 :selected-operation="selectedOperation"
                 :target-qty="context.qty"
                 :submitting="submitting"
+                :is-rework="Number(context.custom_is_rework || 0) === 1"
+                :rework-scope="context.custom_rework_scope"
+                :open-linked-rework-wos="context.open_linked_rework_wos || []"
+                :warnings="successResult?.warnings || []"
                 @submit="submitConfirmation"
               />
             </div>
@@ -448,6 +447,7 @@ async function handleConfirmStage(transfers: MaterialTransferItem[], allowReserv
     </div>
 
     <CreateWorkOrderModal :show="showCreateModal" @close="showCreateModal = false" @created="handleWorkOrderCreated" />
+    <CreateReworkWorkOrderModal :show="showCreateReworkModal" @close="showCreateReworkModal = false" @created="handleWorkOrderCreated" />
     <MaterialStagingModal
       :show="showStagingModal"
       :work-order="context?.work_order || ''"
@@ -464,6 +464,7 @@ async function handleConfirmStage(transfers: MaterialTransferItem[], allowReserv
 .co11n-shell { display: flex; flex: 1; min-height: 0; width: 100%; overflow: hidden; box-sizing: border-box; }
 @media (max-width: 700px) { .co11n-shell { flex-direction: column; } }
 .co11n-workspace { flex: 1; min-width: 0; height: 100%; overflow-y: auto; padding: 1.25rem 2rem 3rem; display: flex; flex-direction: column; gap: 1.25rem; box-sizing: border-box; }
+@media (max-width: 576px) { .co11n-workspace { padding: 0.85rem 0.75rem 2rem; } }
 .btn-clear-selection { background: var(--bg-color, #f1f5f9); border: 1px solid var(--border-color, #cbd5e1); padding: 0.45rem 0.9rem; border-radius: 0.5rem; font-size: 0.82rem; font-weight: 700; color: var(--text-muted, #475569); cursor: pointer; transition: all 0.15s; }
 .btn-clear-selection:hover { background: #e2e8f0; color: #0f172a; }
 .co11n-content-flow { display: flex; flex-direction: column; gap: 1.25rem; }
