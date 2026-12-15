@@ -33,6 +33,7 @@ const filters = reactive<WipValuationFiltersState>({
   as_of_date: todayStr,
   work_order: "",
   wo_status: "",
+  rework_filter: "All",
   only_open_wip: true,
   show_consumption_details: true,
   include_classic_manufacture: true,
@@ -79,6 +80,7 @@ const hasActiveFilters = computed(() =>
   Boolean(
     filters.work_order.trim() ||
       filters.wo_status ||
+      filters.rework_filter !== "All" ||
       filters.search.trim() ||
       !filters.only_open_wip ||
       !filters.show_consumption_details ||
@@ -94,6 +96,7 @@ function buildApiFilters() {
     as_of_date: filters.as_of_date || todayStr,
     work_order: filters.work_order.trim() || undefined,
     wo_status: filters.wo_status || undefined,
+    rework_filter: filters.rework_filter,
     only_open_wip: filters.only_open_wip ? 1 : 0,
     show_consumption_details: isFlat2d.value || filters.show_consumption_details ? 1 : 0,
     include_classic_manufacture: filters.include_classic_manufacture ? 1 : 0,
@@ -154,6 +157,7 @@ function clearFilters() {
   filters.as_of_date = todayStr;
   filters.work_order = "";
   filters.wo_status = "";
+  filters.rework_filter = "All";
   filters.only_open_wip = true;
   filters.show_consumption_details = true;
   filters.include_classic_manufacture = true;
@@ -264,6 +268,7 @@ onUnmounted(() => { if (debounceTimer) clearTimeout(debounceTimer); });
       v-model:as-of-date="filters.as_of_date"
       v-model:work-order="filters.work_order"
       v-model:wo-status="filters.wo_status"
+      v-model:rework-filter="filters.rework_filter"
       v-model:only-open-wip="filters.only_open_wip"
       v-model:show-consumption-details="filters.show_consumption_details"
       v-model:include-classic-manufacture="filters.include_classic_manufacture"

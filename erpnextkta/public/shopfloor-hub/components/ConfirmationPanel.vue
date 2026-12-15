@@ -4,13 +4,37 @@ import type { OperationInfo } from '../types';
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
-const props = defineProps<{
-  selectedOperation: OperationInfo | null;
-  targetQty: number;
-  modelValue: number;
-  isFinalConfirmation: boolean;
-  submitting: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    selectedOperation: OperationInfo | null;
+    targetQty: number;
+    modelValue: number;
+    isFinalConfirmation: boolean;
+    submitting: boolean;
+    isRework?: boolean;
+    reworkScope?: string | null;
+    openLinkedReworkWos?: string[];
+    warnings?: string[];
+  }>(),
+  {
+    isRework: false,
+    reworkScope: null,
+    openLinkedReworkWos: () => [],
+    warnings: () => [],
+  }
+);
+
+const isWipRework = computed<boolean>(
+  () => Boolean(props.isRework) && props.reworkScope === 'In-Process (WIP)'
+);
+
+const showParentReworkWarning = computed<boolean>(() => {
+  const openWos = props.openLinkedReworkWos || [];
+  if (props.isRework || !props.selectedOperation?.is_last_op || openWos.length === 0) {
+    return false;
+  }
+  return !(props.warnings || []).some((msg) => openWos.every((wo) => Boolean(wo) && msg.includes(wo)));
+});
 
 const emit = defineEmits<{
   (e: 'update:modelValue', val: number): void;
@@ -78,8 +102,30 @@ function toggleFinalConfirmation() {
     <div v-if="selectedOperation" class="selected-op-summary">
       <div class="summary-label">{{ __('Seçili Operasyon') }}</div>
       <div class="summary-name">{{ __(selectedOperation.operation) }}</div>
-      <div v-if="selectedOperation.is_last_op" class="summary-milestone-note">
+      <div v-if="selectedOperation.is_last_op && isWipRework" class="summary-wip-rework-note">
+        {{ __('Yarımamul Rework: Yalnızca ek tüketim / işçilik kaydedilir, mamul stok girişi yapılmaz.') }}
+      </div>
+      <div v-else-if="selectedOperation.is_last_op" class="summary-milestone-note">
         {{ __('Bu son operasyondur: Teyit verildiğinde mamul girişi yapılacaktır.') }}
+      </div>
+    </div>
+
+    <div v-if="showParentReworkWarning" class="rework-warning-banner" role="status">
+      <span aria-hidden="true">⚠️</span>
+      <span>
+        {{
+          __(
+            'Bu İş Emrine bağlı açık Yarımamul (WIP) Rework İş Emirleri bulunmaktadır: {0}',
+            [openLinkedReworkWos.join(', ')]
+          )
+        }}
+      </span>
+    </div>
+
+    <div v-if="warnings.length > 0" class="rework-warning-banner" role="status">
+      <span aria-hidden="true">⚠️</span>
+      <div class="warning-lines">
+        <div v-for="(msg, idx) in warnings" :key="idx">{{ msg }}</div>
       </div>
     </div>
 
@@ -216,12 +262,12 @@ function toggleFinalConfirmation() {
   color: var(--text-color, #111827);
 }
 
-.summary-milestone-note {
-  margin-top: 0.35rem;
-  font-size: 0.75rem;
-  color: #b45309;
-  font-weight: 500;
-}
+.summary-milestone-note { margin-top: 0.35rem; font-size: 0.75rem; color: #b45309; font-weight: 500; }
+.summary-wip-rework-note { margin-top: 0.35rem; font-size: 0.76rem; color: #6d28d9; font-weight: 700; }
+[data-theme='dark'] .summary-wip-rework-note { color: #c4b5fd; }
+.rework-warning-banner { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.7rem 0.9rem; border-radius: 0.55rem; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 0.78rem; font-weight: 600; }
+[data-theme='dark'] .rework-warning-banner { background: rgba(245, 158, 11, 0.16); border-color: rgba(251, 191, 36, 0.35); color: #fcd34d; }
+.warning-lines { display: flex; flex-direction: column; gap: 0.2rem; }
 
 .qty-indicators-grid {
   display: grid;

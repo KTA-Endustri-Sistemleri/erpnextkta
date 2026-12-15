@@ -55,7 +55,7 @@ export function canAccessManufacturingHub(): boolean {
 
 function isBlankNumeric(val: number | null | undefined): val is null | undefined {
   if (val === null || val === undefined) return true;
-  if (typeof val === "string" && val.trim() === "") return true;
+  if (typeof (val as unknown) === "string" && String(val).trim() === "") return true;
   return Number.isNaN(Number(val));
 }
 
@@ -157,6 +157,11 @@ export function exportWipTreeToCsv(
     __("Item / Material"),
     __("Item Name"),
     __("Work Order Status"),
+    __("Is Rework"),
+    __("Rework Scope"),
+    __("Rework Reason"),
+    __("Parent Work Order"),
+    __("Non Conformance"),
     __("Qty To Manufacture"),
     __("Produced / Confirmed Qty"),
     __("Required Qty"),
@@ -171,6 +176,7 @@ export function exportWipTreeToCsv(
     __("WIP Balance"),
     __("WIP Account (151)"),
     __("Adjustment Account (710.20)"),
+    __("Rework Issue Cost"),
     __("Last Posting Date"),
   ];
 
@@ -183,11 +189,22 @@ export function exportWipTreeToCsv(
         : indent === 1
           ? `${prefix}${__(r.operation || r.work_order)}`
           : `${prefix}${r.work_order}`;
+    const isReworkVal =
+      indent === 0 && r.row_type !== "total"
+        ? Number(r.is_rework || 0) === 1
+          ? __("Rework")
+          : __("Standard")
+        : "";
     return [
       labelVal,
       r.production_item || "",
       r.item_name || "",
       r.wo_status ? __(r.wo_status) : "",
+      isReworkVal,
+      r.rework_scope ? __(r.rework_scope) : "",
+      r.rework_reason ? __(r.rework_reason) : "",
+      r.parent_work_order || "",
+      r.non_conformance || "",
       csvCellNum(r.qty),
       csvCellNum(r.produced_qty),
       csvCellNum(r.required_qty),
@@ -202,6 +219,7 @@ export function exportWipTreeToCsv(
       csvCellNum(r.wip_balance),
       csvCellNum(r.wip_in_wip_account),
       csvCellNum(r.wip_in_adjustment_account),
+      csvCellNum(r.rework_issue_cost),
       r.last_posting_date || "",
     ];
   });
@@ -219,6 +237,11 @@ export function exportWipFlatToCsv(
     __("Posting Date"),
     __("Work Order"),
     __("Work Order Status"),
+    __("Is Rework"),
+    __("Rework Scope"),
+    __("Rework Reason"),
+    __("Parent Work Order"),
+    __("Non Conformance"),
     __("FG Item Code"),
     __("FG Item Name"),
     __("Planned Qty"),
@@ -228,6 +251,7 @@ export function exportWipFlatToCsv(
     __("WO Classic FG / Output Value"),
     __("WO Scrap Value"),
     __("WO WIP Balance"),
+    __("Rework Issue Cost"),
     __("Operation"),
     __("Op Sequence"),
     __("Op Confirmed Qty"),
@@ -248,6 +272,11 @@ export function exportWipFlatToCsv(
     r.posting_date || "",
     r.work_order,
     r.wo_status ? __(r.wo_status) : "",
+    Number(r.is_rework || 0) === 1 ? __("Rework") : __("Standard"),
+    r.rework_scope ? __(r.rework_scope) : "",
+    r.rework_reason ? __(r.rework_reason) : "",
+    r.parent_work_order || "",
+    r.non_conformance || "",
     r.item_code || "",
     r.item_name || "",
     csvCellNum(r.planned_qty),
@@ -257,6 +286,7 @@ export function exportWipFlatToCsv(
     csvCellNum(r.wo_classic_fg_value),
     csvCellNum(r.wo_scrap_value),
     csvCellNum(r.wo_wip_balance),
+    csvCellNum(r.rework_issue_cost),
     r.operation ? __(r.operation) : "",
     csvCellNum(r.op_sequence),
     csvCellNum(r.op_confirmed_qty),

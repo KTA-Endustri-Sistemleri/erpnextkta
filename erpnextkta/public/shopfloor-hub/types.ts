@@ -9,10 +9,22 @@ export type WorkOrderViewMode =
   | "line_transfers"
   | "reports";
 
+export type ReworkScope = "Finished Good" | "In-Process (WIP)";
+
+export type ReworkReason =
+  | "Customer / ECO Revision"
+  | "Quality Defect / Repair"
+  | "Operational Shortage / Missing Component";
+
+export type ReworkFilter = "all" | "standard" | "rework";
+
+export type WipReworkFilter = "All" | "Standard" | "Rework";
+
 export interface LinkedStockEntry {
   name: string;
   purpose: string;
-  type: "consumption" | "manufacture";
+  type: "consumption" | "manufacture" | "rework_issue";
+  stock_entry_type?: string;
   label: string;
 }
 
@@ -27,6 +39,12 @@ export interface WorkOrderSummary {
   planned_start_date?: string | null;
   planned_end_date?: string | null;
   modified?: string | null;
+  custom_is_rework?: number;
+  custom_rework_scope?: ReworkScope | null;
+  custom_rework_reason?: ReworkReason | null;
+  custom_non_conformance?: string | null;
+  custom_parent_work_order?: string | null;
+  open_linked_rework_wos?: string[];
 }
 
 export interface OperationInfo {
@@ -50,6 +68,14 @@ export interface WorkOrderContext {
   docstatus?: number;
   status: string;
   custom_released_with_shortage?: number;
+  custom_is_rework?: number;
+  custom_rework_scope?: ReworkScope | null;
+  custom_rework_reason?: ReworkReason | null;
+  custom_non_conformance?: string | null;
+  custom_parent_work_order?: string | null;
+  custom_rework_source_warehouse?: string | null;
+  custom_rework_source_batch?: string | null;
+  open_linked_rework_wos?: string[];
   source_warehouse?: string | null;
   fg_warehouse?: string | null;
   company?: string | null;
@@ -85,7 +111,12 @@ export interface ConfirmationResponse {
   success: boolean;
   confirmation: string;
   stock_entry?: string | null;
+  consumption_stock_entry?: string | null;
+  issue_stock_entry?: string | null;
   stock_entries?: LinkedStockEntry[];
+  catchup_confirmations?: string[];
+  is_final?: boolean;
+  warnings?: string[];
   message?: string;
 }
 
@@ -176,6 +207,132 @@ export interface CreateWorkOrderPayload {
   planned_end_date?: string;
   company?: string;
   customer?: string;
+}
+
+export interface ReworkOperationInput {
+  operation: string;
+  workstation?: string;
+  time_in_mins: number;
+  sequence_id?: number;
+  description?: string;
+}
+
+export interface ReworkExtraItemInput {
+  item_code: string;
+  qty: number;
+  source_warehouse?: string;
+  operation?: string;
+  source_batch?: string;
+}
+
+export interface CreateReworkWorkOrderPayload {
+  rework_scope: ReworkScope;
+  rework_reason: ReworkReason;
+  qty: number;
+  item_code?: string;
+  parent_work_order?: string;
+  non_conformance?: string;
+  source_warehouse?: string;
+  source_batch?: string;
+  fg_warehouse?: string;
+  operations?: ReworkOperationInput[];
+  extra_items?: ReworkExtraItemInput[];
+  planned_start_date?: string;
+  planned_end_date?: string;
+  company?: string;
+}
+
+export interface CreateReworkWorkOrderResponse {
+  name: string;
+  naming_series: string;
+  status: string;
+  docstatus: number;
+  production_item: string;
+  item_name: string;
+  qty: number;
+  bom_no: string;
+  company: string;
+  skip_transfer: number;
+  fg_warehouse?: string | null;
+  planned_start_date: string;
+  planned_end_date: string;
+  lead_days: number;
+  custom_is_rework: number;
+  custom_rework_scope: ReworkScope;
+  custom_rework_reason: ReworkReason;
+  custom_non_conformance?: string | null;
+  custom_parent_work_order?: string | null;
+  custom_rework_source_warehouse?: string | null;
+  custom_rework_source_batch?: string | null;
+  operations_count: number;
+  required_items_count: number;
+}
+
+export interface ReworkBatchStock {
+  batch_no: string;
+  qty: number;
+  expiry_date?: string | null;
+}
+
+export interface ReworkSourceStockResponse {
+  item_code: string | null;
+  warehouse: string | null;
+  batch_no?: string | null;
+  has_batch_no: number;
+  bin_actual_qty: number;
+  actual_qty: number;
+  batches: ReworkBatchStock[];
+}
+
+export interface OpenNonConformanceOption {
+  name: string;
+  subject?: string | null;
+  status: string;
+  procedure?: string | null;
+  process_owner?: string | null;
+  modified?: string | null;
+}
+
+export interface ActiveParentWorkOrderOption {
+  name: string;
+  production_item: string;
+  item_name?: string | null;
+  stock_uom?: string | null;
+  qty: number;
+  produced_qty: number;
+  status: string;
+  bom_no?: string | null;
+  company?: string | null;
+  fg_warehouse?: string | null;
+  wip_warehouse?: string | null;
+  planned_start_date?: string | null;
+  planned_end_date?: string | null;
+}
+
+export interface ReworkWarehouseOption {
+  name: string;
+  warehouse_name?: string | null;
+  is_rejected_warehouse?: number;
+}
+
+export interface ReworkDefaultsResponse {
+  company: string;
+  naming_series: string;
+  source_warehouse?: string | null;
+  fg_warehouse?: string | null;
+  wip_warehouse?: string | null;
+  default_operation: ReworkOperationInput;
+  warehouses: ReworkWarehouseOption[];
+  scopes: ReworkScope[];
+  reasons_by_scope: Record<ReworkScope, ReworkReason[]>;
+  item_code?: string | null;
+  item_name?: string | null;
+  stock_uom?: string | null;
+  has_batch_no: number;
+  bom_no?: string | null;
+  bom_operations: ReworkOperationInput[];
+  lead_days?: number | null;
+  source_stock?: ReworkSourceStockResponse | null;
 }
 
 export interface MaterialShortageItem {
@@ -631,6 +788,11 @@ export interface WipValuationTreeRow {
   production_item?: string | null;
   item_name?: string | null;
   wo_status?: string | null;
+  is_rework?: number | null;
+  rework_scope?: string | null;
+  rework_reason?: string | null;
+  parent_work_order?: string | null;
+  non_conformance?: string | null;
   qty?: number | null;
   produced_qty?: number | null;
   required_qty?: number | null;
@@ -645,6 +807,7 @@ export interface WipValuationTreeRow {
   wip_balance?: number | null;
   wip_in_wip_account?: number | null;
   wip_in_adjustment_account?: number | null;
+  rework_issue_cost?: number | null;
   last_posting_date?: string | null;
   currency?: string;
   indent: number;
@@ -660,6 +823,11 @@ export interface WipValuationFlatRow {
   posting_date?: string | null;
   work_order: string;
   wo_status?: string | null;
+  is_rework?: number | null;
+  rework_scope?: string | null;
+  rework_reason?: string | null;
+  parent_work_order?: string | null;
+  non_conformance?: string | null;
   item_code?: string | null;
   item_name?: string | null;
   planned_qty?: number | null;
@@ -669,6 +837,7 @@ export interface WipValuationFlatRow {
   wo_classic_fg_value?: number | null;
   wo_scrap_value?: number | null;
   wo_wip_balance?: number | null;
+  rework_issue_cost?: number | null;
   operation?: string | null;
   op_sequence?: number | null;
   op_confirmed_qty?: number | null;
@@ -700,6 +869,7 @@ export interface WipValuationWorkOrderOption {
   production_item: string;
   item_name?: string | null;
   status?: string | null;
+  is_rework?: number;
 }
 
 export interface WipValuationFilterOptions {
@@ -724,6 +894,7 @@ export interface WipValuationFiltersState {
   as_of_date: string;
   work_order: string;
   wo_status: string;
+  rework_filter: WipReworkFilter;
   only_open_wip: boolean;
   show_consumption_details: boolean;
   include_classic_manufacture: boolean;

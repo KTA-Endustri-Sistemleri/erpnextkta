@@ -54,10 +54,15 @@ const emit = defineEmits<{
               class="doc-link"
             >
               <span v-if="se.type === 'manufacture'">📦</span>
+              <span v-else-if="se.type === 'rework_issue'">🔧</span>
               <span v-else>⚙️</span>
               {{
                 se.label ||
-                (se.type === "manufacture" ? __("Üretim Fişi") : __("Tüketim Fişi"))
+                (se.type === "manufacture"
+                  ? __("Üretim Fişi")
+                  : se.type === "rework_issue"
+                  ? __("Rework Gider Çıkışı")
+                  : __("Tüketim Fişi"))
               }}: {{ se.name }}
             </a>
           </template>
@@ -70,6 +75,27 @@ const emit = defineEmits<{
             📦 {{ __("Stok Fişi") }}: {{ successResult.stock_entry }}
           </a>
         </div>
+      </div>
+    </div>
+    <button
+      type="button"
+      class="alert-close"
+      :title="__('Kapat')"
+      @click="emit('clear-success')"
+    >
+      ✕
+    </button>
+  </div>
+
+  <div
+    v-if="successResult?.warnings && successResult.warnings.length > 0"
+    class="co11n-alert alert-warning"
+    role="status"
+  >
+    <div class="alert-content">
+      <span class="alert-icon" aria-hidden="true">⚠️</span>
+      <div class="warning-list">
+        <div v-for="(msg, idx) in successResult.warnings" :key="idx">{{ msg }}</div>
       </div>
     </div>
     <button
@@ -114,6 +140,26 @@ const emit = defineEmits<{
   background: rgba(34, 197, 94, 0.14);
   border-color: rgba(74, 222, 128, 0.35);
   color: #86efac;
+}
+
+.alert-warning {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+[data-theme="dark"] .alert-warning {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #fcd34d;
+}
+
+.warning-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.84rem;
+  font-weight: 600;
 }
 
 .alert-content {

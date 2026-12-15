@@ -8,6 +8,7 @@ import {
   isFlatRowTerminalOpenWip,
 } from "../../reports/wipValuationFormatters";
 import SortableTh from "./SortableTh.vue";
+import ReworkBadge from "../rework/ReworkBadge.vue";
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
@@ -15,6 +16,11 @@ const FLAT_COLUMNS = [
   { key: "posting_date", label: "Posting Date", align: "left" as const },
   { key: "work_order", label: "Work Order", align: "left" as const },
   { key: "wo_status", label: "Work Order Status", align: "left" as const },
+  { key: "is_rework", label: "Is Rework", align: "left" as const },
+  { key: "rework_scope", label: "Rework Scope", align: "left" as const },
+  { key: "rework_reason", label: "Rework Reason", align: "left" as const },
+  { key: "parent_work_order", label: "Parent Work Order", align: "left" as const },
+  { key: "non_conformance", label: "Non Conformance", align: "left" as const },
   { key: "item_code", label: "FG Item Code", align: "left" as const },
   { key: "item_name", label: "FG Item Name", align: "left" as const },
   { key: "planned_qty", label: "Planned Qty", align: "right" as const },
@@ -24,6 +30,7 @@ const FLAT_COLUMNS = [
   { key: "wo_classic_fg_value", label: "WO Classic FG / Output Value", align: "right" as const },
   { key: "wo_scrap_value", label: "WO Scrap Value", align: "right" as const },
   { key: "wo_wip_balance", label: "WO WIP Balance", align: "right" as const },
+  { key: "rework_issue_cost", label: "Rework Issue Cost", align: "right" as const },
   { key: "operation", label: "Operation", align: "left" as const },
   { key: "op_sequence", label: "Op Sequence", align: "right" as const },
   { key: "op_confirmed_qty", label: "Op Confirmed Qty", align: "right" as const },
@@ -96,13 +103,24 @@ function rowCurrency(row: WipValuationFlatRow): string {
           >
             <td class="num-cell muted-cell">{{ row.posting_date || "" }}</td>
             <td>
-              <a
-                :href="`/app/work-order/${encodeURIComponent(row.work_order)}`"
-                target="_blank"
-                class="cell-link fw-bold"
-              >
-                {{ row.work_order }}
-              </a>
+              <div class="wo-link-cell">
+                <a
+                  :href="`/app/work-order/${encodeURIComponent(row.work_order)}`"
+                  target="_blank"
+                  class="cell-link fw-bold"
+                >
+                  {{ row.work_order }}
+                </a>
+                <ReworkBadge
+                  v-if="Number(row.is_rework || 0) === 1"
+                  :is-rework="row.is_rework"
+                  :scope="row.rework_scope"
+                  :reason="row.rework_reason"
+                  :show-details="false"
+                  compact
+                  use-english-labels
+                />
+              </div>
             </td>
             <td>
               <span v-if="row.wo_status && isFlatRowTerminalOpenWip(row)" class="status-pill-danger">
@@ -111,6 +129,38 @@ function rowCurrency(row: WipValuationFlatRow): string {
               <span v-else-if="row.wo_status" class="status-pill">
                 {{ __(row.wo_status) }}
               </span>
+            </td>
+            <td>
+              <ReworkBadge
+                v-if="Number(row.is_rework || 0) === 1"
+                :is-rework="1"
+                :show-details="false"
+                compact
+                use-english-labels
+              />
+              <span v-else class="status-pill">{{ __("Standard") }}</span>
+            </td>
+            <td>{{ row.rework_scope ? __(row.rework_scope) : "" }}</td>
+            <td>{{ row.rework_reason ? __(row.rework_reason) : "" }}</td>
+            <td>
+              <a
+                v-if="row.parent_work_order"
+                :href="`/app/work-order/${encodeURIComponent(row.parent_work_order)}`"
+                target="_blank"
+                class="cell-link"
+              >
+                {{ row.parent_work_order }}
+              </a>
+            </td>
+            <td>
+              <a
+                v-if="row.non_conformance"
+                :href="`/app/non-conformance/${encodeURIComponent(row.non_conformance)}`"
+                target="_blank"
+                class="cell-link"
+              >
+                {{ row.non_conformance }}
+              </a>
             </td>
             <td>
               <a
@@ -135,6 +185,7 @@ function rowCurrency(row: WipValuationFlatRow): string {
             >
               {{ formatWipCurrency(row.wo_wip_balance, rowCurrency(row)) }}
             </td>
+            <td class="text-right num-cell">{{ formatWipCurrency(row.rework_issue_cost, rowCurrency(row)) }}</td>
             <td>{{ row.operation ? __(row.operation) : "" }}</td>
             <td class="text-right num-cell">{{ formatWipQty(row.op_sequence) }}</td>
             <td class="text-right num-cell">{{ formatWipQty(row.op_confirmed_qty) }}</td>
@@ -183,6 +234,7 @@ function rowCurrency(row: WipValuationFlatRow): string {
 .cell-link:hover { text-decoration: underline; }
 [data-theme="dark"] .cell-link { color: #60a5fa; }
 .fw-bold { font-weight: 700; }
+.wo-link-cell { display: inline-flex; align-items: center; gap: 0.35rem; }
 .item-name-cell { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
 .status-pill { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 700; background: var(--bg-color, #f1f5f9); color: var(--text-muted, #475569); }
 [data-theme="dark"] .status-pill { background: rgba(255, 255, 255, 0.08); color: #cbd5e1; }

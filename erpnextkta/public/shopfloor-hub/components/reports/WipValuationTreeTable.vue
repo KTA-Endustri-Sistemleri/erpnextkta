@@ -11,6 +11,7 @@ import {
   isTreeRowTerminalOpenWip,
 } from "../../reports/wipValuationFormatters";
 import SortableTh from "./SortableTh.vue";
+import ReworkBadge from "../rework/ReworkBadge.vue";
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
@@ -19,6 +20,11 @@ const TREE_COLUMNS = [
   { key: "production_item", label: "Item / Material", align: "left" as const },
   { key: "item_name", label: "Item Name", align: "left" as const },
   { key: "wo_status", label: "Work Order Status", align: "left" as const },
+  { key: "is_rework", label: "Is Rework", align: "left" as const },
+  { key: "rework_scope", label: "Rework Scope", align: "left" as const },
+  { key: "rework_reason", label: "Rework Reason", align: "left" as const },
+  { key: "parent_work_order", label: "Parent Work Order", align: "left" as const },
+  { key: "non_conformance", label: "Non Conformance", align: "left" as const },
   { key: "qty", label: "Qty To Manufacture", align: "right" as const },
   { key: "produced_qty", label: "Produced / Confirmed Qty", align: "right" as const },
   { key: "required_qty", label: "Required Qty", align: "right" as const },
@@ -33,6 +39,7 @@ const TREE_COLUMNS = [
   { key: "wip_balance", label: "WIP Balance", align: "right" as const },
   { key: "wip_in_wip_account", label: "WIP Account (151)", align: "right" as const },
   { key: "wip_in_adjustment_account", label: "Adjustment Account (710.20)", align: "right" as const },
+  { key: "rework_issue_cost", label: "Rework Issue Cost", align: "right" as const },
   { key: "last_posting_date", label: "Last Posting Date", align: "left" as const },
 ] as const;
 
@@ -89,6 +96,10 @@ function workOrderHref(row: WipValuationTreeRow): string {
 
 function itemHref(itemCode: string): string {
   return `/app/item/${encodeURIComponent(itemCode)}`;
+}
+
+function ncHref(ncName: string): string {
+  return `/app/non-conformance/${encodeURIComponent(ncName)}`;
 }
 </script>
 
@@ -166,6 +177,15 @@ function itemHref(itemCode: string): string {
                   <a :href="workOrderHref(row)" target="_blank" class="cell-link fw-bold" @click.stop>
                     {{ row.work_order }}
                   </a>
+                  <ReworkBadge
+                    v-if="Number(row.is_rework || 0) === 1"
+                    :is-rework="row.is_rework"
+                    :scope="row.rework_scope"
+                    :reason="row.rework_reason"
+                    :show-details="false"
+                    compact
+                    use-english-labels
+                  />
                   <button
                     v-if="canNavigateWorkOrder"
                     type="button"
@@ -210,6 +230,42 @@ function itemHref(itemCode: string): string {
                 {{ __(row.wo_status) }}
               </span>
             </td>
+            <td>
+              <template v-if="(row.indent ?? 0) === 0">
+                <ReworkBadge
+                  v-if="Number(row.is_rework || 0) === 1"
+                  :is-rework="1"
+                  :show-details="false"
+                  compact
+                  use-english-labels
+                />
+                <span v-else class="status-pill">{{ __("Standard") }}</span>
+              </template>
+            </td>
+            <td>{{ row.rework_scope ? __(row.rework_scope) : "" }}</td>
+            <td>{{ row.rework_reason ? __(row.rework_reason) : "" }}</td>
+            <td>
+              <a
+                v-if="row.parent_work_order"
+                :href="`/app/work-order/${encodeURIComponent(row.parent_work_order)}`"
+                target="_blank"
+                class="cell-link"
+                @click.stop
+              >
+                {{ row.parent_work_order }}
+              </a>
+            </td>
+            <td>
+              <a
+                v-if="row.non_conformance"
+                :href="ncHref(row.non_conformance)"
+                target="_blank"
+                class="cell-link"
+                @click.stop
+              >
+                {{ row.non_conformance }}
+              </a>
+            </td>
             <td class="text-right num-cell">{{ formatWipQty(row.qty) }}</td>
             <td class="text-right num-cell">{{ formatWipQty(row.produced_qty) }}</td>
             <td class="text-right num-cell">{{ formatWipQty(row.required_qty) }}</td>
@@ -229,12 +285,13 @@ function itemHref(itemCode: string): string {
             </td>
             <td class="text-right num-cell">{{ formatWipCurrency(row.wip_in_wip_account, rowCurrency(row)) }}</td>
             <td class="text-right num-cell">{{ formatWipCurrency(row.wip_in_adjustment_account, rowCurrency(row)) }}</td>
+            <td class="text-right num-cell">{{ formatWipCurrency(row.rework_issue_cost, rowCurrency(row)) }}</td>
             <td class="num-cell muted-cell">{{ row.last_posting_date || "" }}</td>
           </tr>
         </tbody>
         <tfoot v-if="totalRow">
           <tr class="total-row">
-            <td colspan="4">{{ __(totalRow.work_order || "Total") }}</td>
+            <td colspan="9">{{ __(totalRow.work_order || "Total") }}</td>
             <td class="text-right num-cell">{{ formatWipQty(totalRow.qty) }}</td>
             <td class="text-right num-cell">{{ formatWipQty(totalRow.produced_qty) }}</td>
             <td class="text-right num-cell">{{ formatWipQty(totalRow.required_qty) }}</td>
@@ -249,6 +306,7 @@ function itemHref(itemCode: string): string {
             <td class="text-right num-cell">{{ formatWipCurrency(totalRow.wip_balance, rowCurrency(totalRow)) }}</td>
             <td class="text-right num-cell">{{ formatWipCurrency(totalRow.wip_in_wip_account, rowCurrency(totalRow)) }}</td>
             <td class="text-right num-cell">{{ formatWipCurrency(totalRow.wip_in_adjustment_account, rowCurrency(totalRow)) }}</td>
+            <td class="text-right num-cell">{{ formatWipCurrency(totalRow.rework_issue_cost, rowCurrency(totalRow)) }}</td>
             <td class="num-cell">{{ totalRow.last_posting_date || "" }}</td>
           </tr>
         </tfoot>
