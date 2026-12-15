@@ -51,6 +51,17 @@ frappe.query_reports["Production Pipeline Analysis"] = {
 			"get_data": function(txt) {
 				return frappe.db.get_link_options("Warehouse", txt);
 			}
+		},
+		{
+			"fieldname": "rework_filter",
+			"label": __("Rework Filter"),
+			"fieldtype": "Select",
+			"options": [
+				{ "label": __("All"), "value": "All" },
+				{ "label": __("Standard"), "value": "Standard" },
+				{ "label": __("Rework"), "value": "Rework" }
+			],
+			"default": "All"
 		}
 	],
     "formatter": function(value, row, column, data, default_formatter) {

@@ -55,6 +55,17 @@ frappe.query_reports["Work Order Planning"] = {
 					}
 				};
 			}
+		},
+		{
+			"fieldname": "rework_filter",
+			"label": __("Rework Filter"),
+			"fieldtype": "Select",
+			"options": [
+				{ "label": __("All"), "value": "All" },
+				{ "label": __("Standard"), "value": "Standard" },
+				{ "label": __("Rework"), "value": "Rework" }
+			],
+			"default": "All"
 		}
 	],
 

@@ -77,6 +77,17 @@ frappe.query_reports["Periodic Sales Orders"] = {
 			"label": __("Sadece Teslim Edilmemişler"),
 			"fieldtype": "Check",
 			"default": 1
+		},
+		{
+			"fieldname": "rework_filter",
+			"label": __("Rework Filter"),
+			"fieldtype": "Select",
+			"options": [
+				{ "label": __("All"), "value": "All" },
+				{ "label": __("Standard"), "value": "Standard" },
+				{ "label": __("Rework"), "value": "Rework" }
+			],
+			"default": "All"
 		}
 	],
 
