@@ -3,6 +3,75 @@
 
 
 
+## 🚀 v4.16.0 (2026-12-16)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Documentation
+
+    
+      
+      
+        
+- **shopfloor**: document rework module and add tr/en/de translations
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **frontend**: add Shopfloor Hub rework modal, badges, and filters
+      
+      
+    
+      
+      
+        
+- **mrp**: exclude WIP rework from capacity and add rework filters
+      
+      
+    
+      
+      
+        
+- **shopfloor**: add rework services, 7A accounting, and WIP report
+      
+      
+    
+      
+      
+        
+- **shopfloor**: add rework schema, master data, and WO lifecycle
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.15.1 (2026-12-15)
 
 
