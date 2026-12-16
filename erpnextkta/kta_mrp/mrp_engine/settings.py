@@ -20,8 +20,8 @@ class MrpSettings:
     min_smoothing_qty: int = 10
 
     # Zaman & Ufuk
-    planning_horizon_days: int = 90
-    backlog_lookback_days: int = 270
+    planning_horizon_days: int = 180
+    backlog_lookback_days: int = 360
     default_production_time_days: int = 14
     default_delivery_time_days: int = 2
     urgent_shortage_weeks: int = 4
@@ -30,7 +30,7 @@ class MrpSettings:
     available_warehouse_type: str = "Kullanılabilir Stok"
     default_include_po: bool = True
     wo_consumption_strategy: str = WO_STRATEGY_CAPACITY_LEVELED
-    antrepo_clearance_days: int = 2
+    antrepo_clearance_days: int = 4
 
     @property
     def is_capacity_leveled_consumption(self) -> bool:
@@ -58,8 +58,8 @@ def get_mrp_settings() -> MrpSettings:
             ),
             rampup_max_capacity_limit=flt(doc.get("rampup_max_capacity_limit") or 95.0),
             min_smoothing_qty=max(cint(doc.get("min_smoothing_qty") or 10), 0),
-            planning_horizon_days=max(cint(doc.get("planning_horizon_days") or 90), 1),
-            backlog_lookback_days=max(cint(doc.get("backlog_lookback_days") or 270), 1),
+            planning_horizon_days=max(cint(doc.get("planning_horizon_days") or 180), 1),
+            backlog_lookback_days=max(cint(doc.get("backlog_lookback_days") or 360), 1),
             default_production_time_days=max(
                 cint(doc.get("default_production_time_days") or 14), 0
             ),
@@ -82,7 +82,7 @@ def get_mrp_settings() -> MrpSettings:
                 cint(
                     doc.get("antrepo_clearance_days")
                     if doc.get("antrepo_clearance_days") is not None
-                    else 2
+                    else 4
                 ),
                 0,
             ),

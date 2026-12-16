@@ -36,23 +36,23 @@
       </thead>
       <tbody>
         <tr>
-          <td><strong>enable_capacity_leveling</strong><br><small>Kapasite Dengeleme Aktif</small></td>
+          <td><strong>enable_leveling_by_default</strong><br><small>Kapasite Dengeleme Varsayılan Aktif</small></td>
           <td><code>Check</code><br><strong>Açık (1)</strong></td>
           <td>Kapasite aşımı olan haftalardaki fazla üretim yükünün (Over-capacity), sonraki haftaların boş kapasitesine ileriye doğru (Forward Scheduling) aktarılmasını sağlar. Kapalıyken haftalık kapasite aşımı olduğu gibi bırakılır.</td>
         </tr>
         <tr>
-          <td><strong>enable_ramp_up</strong><br><small>Ramp-up (Önden Üretim) Aktif</small></td>
-          <td><code>Check</code><br><strong>Kapalı (0)</strong></td>
+          <td><strong>enable_rampup_by_default</strong><br><small>Ramp-up / Düzeltme Varsayılan Aktif</small></td>
+          <td><code>Check</code><br><strong>Açık (1)</strong></td>
           <td>Geriye Doldurma (Backward Fill) ve Ramp-up (Akıllı Yumuşatma) aşamalarını devreye alır. Yoğun haftalardaki yükü önceki boş haftalara çekerek ani talep dalgalanmalarını pürüzsüzleştirir.</td>
         </tr>
         <tr>
-          <td><strong>default_rampup_weeks</strong><br><small>Ramp-up Süresi (Hafta)</small></td>
+          <td><strong>default_rampup_weeks</strong><br><small>Varsayılan Ramp-up Hafta Sayısı</small></td>
           <td><code>Int</code><br><strong>3 Hafta</strong></td>
           <td>Ramp-up algoritmasının yoğun bir haftanın yükünü en fazla kaç hafta öncesine kadar yayabileceğini belirler.</td>
         </tr>
         <tr>
-          <td><strong>rampup_trigger_utilization</strong><br><small>Tetikleme Doluluk Oranı (%)</small></td>
-          <td><code>Percent</code><br><strong>%85</strong></td>
+          <td><strong>rampup_trigger_utilization</strong><br><small>Ramp-up Tetikleme Doluluk Eşiği (%)</small></td>
+          <td><code>Percent</code><br><strong>%70</strong></td>
           <td>Bir haftanın kapasite doluluğu bu oranın üzerine çıktığında ramp-up yumuşatma mekanizması devreye girer. Doluluğu düşük haftaların siparişleri bölünmez.</td>
         </tr>
         <tr>
@@ -81,13 +81,13 @@
       </thead>
       <tbody>
         <tr>
-          <td><strong>planning_horizon_days</strong><br><small>Planlama Ufku (Gün)</small></td>
-          <td><code>Int</code><br><strong>90 Gün</strong></td>
-          <td>Rapor filtrelerindeki Bitiş Tarihi (to_date), açılışta doğrudan bu parametredeki gün sayısı eklenerek otomatik getirilir (Örn: 180 gün seçildiğinde raporlar 6 aylık aralıkla açılır). Kullanıcı ekranda dilediğinde tarihi 1 yıla kadar değiştirebilir.</td>
+          <td><strong>planning_horizon_days</strong><br><small>Varsayılan Planlama Ufku (Gün)</small></td>
+          <td><code>Int</code><br><strong>180 Gün</strong></td>
+          <td>Rapor filtrelerindeki Bitiş Tarihi (to_date), açılışta doğrudan bu parametredeki gün sayısı eklenerek otomatik getirilir (Varsayılan 180 gün ile raporlar 6 aylık aralıkla açılır). Kullanıcı ekranda dilediğinde tarihi 1 yıla kadar değiştirebilir.</td>
         </tr>
         <tr>
-          <td><strong>backlog_lookback_days</strong><br><small>Geriye Dönük Backlog Gün</small></td>
-          <td><code>Int</code><br><strong>270 Gün</strong></td>
+          <td><strong>backlog_lookback_days</strong><br><small>Geçmiş Açık Sipariş Tarama Aralığı (Gün)</small></td>
+          <td><code>Int</code><br><strong>360 Gün</strong></td>
           <td>Geçmişten sarkan, teslimatı gecikmiş açık satış siparişlerinin geriye doğru kaç gün boyunca taranıp ilk haftaya devredileceğini belirler.</td>
         </tr>
         <tr>
@@ -121,9 +121,9 @@
       </thead>
       <tbody>
         <tr>
-          <td><strong>available_warehouse_type</strong><br><small>Kullanılabilir Depo Tipi</small></td>
-          <td><code>Link (Warehouse Type)</code><br><strong>Kullanılabilir Stok</strong></td>
-          <td>MRP motorunun fiziksel ve rezerve stok hesaplarken dikkate alacağı depoların tipidir. Hurda, karantina veya transit depoları bu tipte olmadıkça hesaba katılmaz.</td>
+          <td><strong>available_warehouse_type</strong><br><small>Kullanılabilir Stok Depo Tipi</small></td>
+          <td><code>Data</code><br><strong>Kullanılabilir Stok</strong></td>
+          <td>MRP motorunun fiziksel ve rezerve stok hesaplarken dikkate alacağı <code>Warehouse Type</code> adını tutar. Hurda, karantina veya transit depoları bu tipte olmadıkça hesaba katılmaz.</td>
         </tr>
         <tr>
           <td><strong>default_include_po</strong><br><small>PO Teslimatlarını Dahil Et</small></td>
@@ -158,7 +158,7 @@
   <h2>3. Nasıl Erişilir ve Yetkiler</h2>
   <p>ERPNext arama çubuğuna <strong>KTA MRP Settings</strong> yazılarak ayarlara ulaşılabilir.</p>
   <div class="kta-doc-info warning">
-    <strong>🔒 Yetkilendirme Kuralı:</strong> Bu sayfadaki parametreler tüm fabrikanın üretim ve satınalma planını doğrudan etkilediği için sadece <strong>Manufacturing Manager</strong> ve <strong>System Manager</strong> rolleri tarafından düzenlenebilir.
+    <strong>🔒 Yetkilendirme Kuralı:</strong> Bu sayfadaki parametreler tüm fabrikanın üretim ve satınalma planını doğrudan etkilediği için sadece <strong>System Manager</strong> rolü tarafından düzenlenebilir.
   </div>
 </div>
 
@@ -178,7 +178,7 @@
 
     <div class="kta-arch-node core">
       <span class="kta-arch-node-title">⚡ mrp_engine (Ortak Hesaplama Çekirdeği)</span>
-      <span class="kta-arch-node-sub">settings.py • capacity_leveling.py • service.py</span>
+      <span class="kta-arch-node-sub">settings.py • capacity.py • leveling.py • service.py</span>
     </div>
 
     <div class="kta-arch-arrow-down">

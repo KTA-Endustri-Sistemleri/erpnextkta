@@ -17,6 +17,7 @@ def execute(filters=None):
 
     # 1. Tarih Aralığı
     from erpnextkta.kta_mrp.mrp_engine.capacity import get_monday_of_current_week
+    from erpnextkta.kta_mrp.mrp_engine.settings import get_mrp_settings
 
     monday = get_monday_of_current_week()
     from_date = (
@@ -25,7 +26,7 @@ def execute(filters=None):
     to_date = (
         getdate(filters.get("to_date"))
         if filters.get("to_date")
-        else add_days(monday, 90)
+        else add_days(monday, get_mrp_settings().planning_horizon_days)
     )
     first_week_label = normalize_week_label(get_week_label(from_date))
 

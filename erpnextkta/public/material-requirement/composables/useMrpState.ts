@@ -33,9 +33,9 @@ export function computeDefaultToDate(
     return (window as any).kta.report_utils.get_default_to_date(fromDate);
   }
   const f = (window as any).frappe?.datetime;
-  const today = f?.get_today?.() || new Date().toISOString().split("T")[0];
-  const start = fromDate || today;
-  const base = start > today ? start : today;
+  const monday = getMondayOfCurrentWeek();
+  const start = fromDate || monday;
+  const base = start > monday ? start : monday;
   if (f?.add_days) {
     return f.add_days(base, days);
   }

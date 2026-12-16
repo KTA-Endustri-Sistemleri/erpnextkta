@@ -3,6 +3,8 @@
 
 """mrp_engine.settings birim testleri."""
 
+import json
+from pathlib import Path
 from unittest.mock import patch
 
 import frappe
@@ -26,10 +28,11 @@ class TestMrpSettings(KTAUnitTestCase):
         self.assertEqual(s.rampup_trigger_utilization, 70.0)
         self.assertEqual(s.rampup_max_capacity_limit, 95.0)
         self.assertEqual(s.min_smoothing_qty, 10)
-        self.assertEqual(s.planning_horizon_days, 90)
-        self.assertEqual(s.backlog_lookback_days, 270)
+        self.assertEqual(s.planning_horizon_days, 180)
+        self.assertEqual(s.backlog_lookback_days, 360)
         self.assertEqual(s.default_production_time_days, 14)
         self.assertEqual(s.default_delivery_time_days, 2)
+        self.assertEqual(s.antrepo_clearance_days, 4)
         self.assertEqual(s.available_warehouse_type, "Kullanılabilir Stok")
         self.assertTrue(s.default_include_po)
         self.assertEqual(s.wo_consumption_strategy, WO_STRATEGY_CAPACITY_LEVELED)
@@ -107,6 +110,9 @@ class TestMrpSettings(KTAUnitTestCase):
             )
             self.assertTrue(settings.is_capacity_leveled_consumption)
             self.assertFalse(settings.deduct_work_order_reservations)
+            self.assertEqual(settings.planning_horizon_days, 180)
+            self.assertEqual(settings.backlog_lookback_days, 360)
+            self.assertEqual(settings.antrepo_clearance_days, 4)
 
     def test_wo_consumption_strategy_classic_override(self):
         filters = {"wo_consumption_strategy": WO_STRATEGY_CLASSIC}
@@ -120,3 +126,40 @@ class TestMrpSettings(KTAUnitTestCase):
         settings = resolve_mrp_settings(filters)
         self.assertEqual(settings.wo_consumption_strategy, WO_STRATEGY_CAPACITY_LEVELED)
         self.assertTrue(settings.is_capacity_leveled_consumption)
+
+    def test_schema_defaults_match_python_fallbacks(self):
+        schema_path = (
+            Path(__file__).resolve().parents[1]
+            / "doctype"
+            / "kta_mrp_settings"
+            / "kta_mrp_settings.json"
+        )
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        defaults = MrpSettings()
+        value_types = {"Check", "Int", "Percent", "Float", "Select", "Data"}
+
+        for field in schema.get("fields", []):
+            ftype = field.get("fieldtype")
+            if ftype not in value_types:
+                continue
+            fieldname = field["fieldname"]
+            self.assertIn("default", field, f"Missing JSON default for {fieldname}")
+            self.assertTrue(
+                hasattr(defaults, fieldname),
+                f"MrpSettings missing attribute {fieldname}",
+            )
+            raw = field["default"]
+            actual = getattr(defaults, fieldname)
+            if ftype == "Check":
+                expected = bool(int(raw))
+            elif ftype == "Int":
+                expected = int(raw)
+            elif ftype in {"Percent", "Float"}:
+                expected = float(raw)
+            else:
+                expected = str(raw)
+            self.assertEqual(
+                actual,
+                expected,
+                f"Default mismatch for {fieldname}: Python={actual!r}, JSON={expected!r}",
+            )

@@ -41,7 +41,7 @@ MRP motoru arz kaynaklarını gerçek lojistik akışına göre ayrıştırır:
 - **Açık Satınalma Siparişi (PO):** Henüz yola çıkmamış açık PO'lar, planlanan teslim tarihine göre ilgili haftaya işlenir. Vadesi geçmiş siparişler acil tedarik sayılarak ilk haftaya yazılır.
 - **Yolda (In Transit):** Satıcıdan sevk edilmiş `Purchase Receipt` belgeleridir. Belgedeki zorunlu **Tahmini Varış Tarihi (`tahmini_varis_tarihi` / ETA)** baz alınarak doğrudan varış haftasına yerleştirilir.
 - **Antrepoda (In Bonded Warehouse):** Liman/antrepoya ulaşmış, millileştirilmeyi bekleyen stok havuzudur. Depoda acil açık oluştuğunda öncelikle antrepodaki partiler "İşlem Başlat" eylemiyle gümrüklemeye çekilebilir.
-- **Gümrüklemede (In Customs Clearance):** Gümrükleme işlemleri başlatılmış sevkiyatlar. Sistem `antrepo_clearance_days` (+2 iş günü) süresini ekleyerek malzemenin ana ambar stokuna gireceği haftayı hesaplar.
+- **Gümrüklemede (In Customs Clearance):** Gümrükleme işlemleri başlatılmış sevkiyatlar. Sistem `antrepo_clearance_days` (+4 gün) süresini ekleyerek malzemenin ana ambar stokuna gireceği haftayı hesaplar.
 - **Mal Kabul Uyuşmazlığı (Kapıda Bloke / Karantina):** Fabrika kapısında evrak, hasar veya eksik malzeme nedeniyle reddedilmiş irsaliyelerdir. Şüpheli ve kullanılamaz malzemenin üretime sokulmaması için **MRP netleştirmesinde kesinlikle arz sayılmaz (`receipts = 0`)**. Üretim hattının durmaması adına eksik kabul edilip yeni PO önerilir; ancak plancının mükerrer sipariş açmaması veya durumu teyit edebilmesi için rapor ve detay modalında `⚠️ Mal Kabul Uyuşmazlığı [Uyuşmazlık Nedeni]` şeklinde şeffafça gösterilir.
 
 ### 🤝 Tedarikçi Dağıtımı ve Kotalı Satınalma (Item Sourcing Strategy)
@@ -81,7 +81,7 @@ Veritabanındaki `10023299` (AWG22 Tinned Kablo) hammaddesi üzerinden adım ad�
                                       =  1.920,20 - 2.552,20 = -632,00 Metre  (AÇIK!)
 
 2. TEDARİKÇİ ALIŞ KOŞULLARI VE AÇIK SİPARİŞ (PO):
-   Varsayılan Tedarikçi               :  Başoğlu Kablo (Item Price)
+   Varsayılan Tedarikçi               :  Varsayılan Tedarikçi (Örnek Tedarikçi A - Item Price)
    Minimum Sipariş Miktarı (MOQ)      :  5.000,00 Metre
    Minimum Paketleme Katı (Pack)      :  5.000,00 Metre
    Yolda Olan Açık Sipariş (Open PO)  :  0 Metre
@@ -106,11 +106,11 @@ Veritabanındaki `10023299` (AWG22 Tinned Kablo) hammaddesi üzerinden adım ad�
             326 m ihtiyaç bu devreden stoktan karşılandığı için ek siparişe gerek kalmaz.
 ```
 
-### Senaryo 2: Planlama Ufkunun (Tarih Aralığı) Etkisi: 90 Gün vs 1 Yıl
+### Senaryo 2: Planlama Ufkunun (Tarih Aralığı) Etkisi: 180 Gün vs 1 Yıl
 
 ```text
-Filtre 1: 90 Günlük Standart Planlama Ufku (04-11-2026 / 04-02-2027)
-  Kapsanan Haftalar : 2026-W45 .. 2027-W05 (13 Hafta)
+Filtre 1: 180 Günlük Varsayılan Planlama Ufku (04-11-2026 / 03-05-2027)
+  Kapsanan Haftalar : 2026-W45 .. 2027-W18 (26 Hafta)
   Brüt İhtiyaç      : 4,70 m (W45) + 326,00 m (W50) = 330,70 Metre
   Net İhtiyaç       : 636,70 Metre
   Önerilen Sipariş  : 5.000,00 Metre
@@ -139,7 +139,7 @@ Veritabanındaki `10023109` hammaddesi üzerinden açık PO girişlerinin ve net
                                       =  2.217,00 - 3.040,00 = -823,00 Adet  (AÇIK!)
 
 2. TEDARİKÇİ ALIŞ KOŞULLARI:
-   Varsayılan Tedarikçi               :  Şener Kauçuk/Silikon Plastik &
+   Varsayılan Tedarikçi               :  Varsayılan Tedarikçi (Örnek Tedarikçi B)
    Minimum Sipariş Miktarı (MOQ)      :  2.000,00 Adet
    Paketleme Katı (Pack Multiple)     :    500,00 Adet
    Temin Süresi (Lead Time)           :  14 Gün
@@ -176,7 +176,7 @@ Veritabanındaki `10023109` hammaddesi üzerinden açık PO girişlerinin ve net
 | Filtre | Açıklama | Varsayılan |
 |---|---|---|
 | **Başlangıç Tarihi** | Sistem tarafından otomatik olarak **bulunulan haftanın Pazartesi gününe** kilitlenir. Geçmiş tarih seçimi engellenmiştir. | Bu Haftanın Pazartesi Günü |
-| **Bitiş Tarihi (Planlama Ufku)** | Planlama periyodunun bitişi. Varsayılan `KTA MRP Settings` (90 gün) ayarından gelir, 1 yıla kadar genişletilebilir. | Bugün + 90 gün |
+| **Bitiş Tarihi (Planlama Ufku)** | Planlama periyodunun bitişi. Varsayılan `KTA MRP Settings` (180 gün) ayarından gelir, 1 yıla kadar genişletilebilir. | Bugün + 180 gün |
 | **Haftalık Gösterim** | Hafta kolonlarında gösterilecek ölçü: Önerilen Sipariş, Net İhtiyaç, Brüt İhtiyaç, Projeksiyon Bakiye. | Önerilen Sipariş |
 | **Gruplama Şekli** | "Bitmiş Ürün + Hammadde" (ağaç) veya "Sadece Hammadde" (düz liste) | Bitmiş Ürün + Hammadde |
 | **PO Teslimatlarını Dahil Et** | Kapalıysa yoldaki ve antrepodaki açık arz kaynakları hesap dışı bırakılır (stok ihtiyacı brüte eşitlenir) | Açık |
