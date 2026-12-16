@@ -154,7 +154,7 @@ def resolve_pr_receipt_info(
        Kullanılabilir arz kabul edilmez (None döner); netleştirmeye girmez.
     1. Gümrüklemede (Çekim / Millileştirme Sürecinde):
        Dış ticaret/satınalma 'İşlem Başlat' demiştir.
-       gumruk_islem_baslama_tarihi + antrepo_clearance_days (varsayılan 2 gün) kesin varış tarihidir.
+       gumruk_islem_baslama_tarihi + antrepo_clearance_days (varsayılan 4 gün) kesin varış tarihidir.
     2. Mal Giriş / Mal Girişe Hazır:
        Malzeme fabrika kapısına ulaşmıştır. posting_date veya bugün.
     3. Yolda (In Transit):

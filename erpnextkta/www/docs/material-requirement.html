@@ -61,7 +61,7 @@
     <li><strong>Açık Satınalma Siparişi (PO):</strong> Henüz yola çıkmamış onaylı satınalma siparişleridir. Planlanan teslimat tarihine göre ilgili haftaya işlenir. Vadesi geçmiş siparişler acil tedarik sayılarak ilk haftaya yazılır.</li>
     <li><strong>Yolda (In Transit):</strong> Tedarikçiden çıkmış, <code>Purchase Receipt</code> belgesi oluşturulmuş sevkiyatlar. Belgedeki zorunlu <strong>Tahmini Varış Tarihi (tahmini_varis_tarihi / ETA)</strong> baz alınarak doğrudan varış haftasına yerleştirilir.</li>
     <li><strong>Antrepoda (In Bonded Warehouse):</strong> Liman veya antrepoya ulaşmış, millileştirilmeyi bekleyen stok havuzudur. Depoda acil açık oluştuğunda öncelikle antrepodaki partiler "İşlem Başlat" eylemiyle gümrüklemeye çekilebilir.</li>
-    <li><strong>Gümrüklemede (In Customs Clearance):</strong> Gümrükleme işlemleri başlatılmış sevkiyatlar. Sistem, <code>KTA MRP Settings</code> altındaki <strong>antrepo_clearance_days</strong> (+2 iş günü) süresini ekleyerek malzemenin ana ambar stokuna fiilen gireceği haftayı hesaplar.</li>
+    <li><strong>Gümrüklemede (In Customs Clearance):</strong> Gümrükleme işlemleri başlatılmış sevkiyatlar. Sistem, <code>KTA MRP Settings</code> altındaki <strong>antrepo_clearance_days</strong> (+4 gün) süresini ekleyerek malzemenin ana ambar stokuna fiilen gireceği haftayı hesaplar.</li>
     <li><strong>Mal Kabul Uyuşmazlığı (Kapıda Bloke / Karantina):</strong> Fabrika kapısına gelmiş ancak evrak, hasar veya eksik malzeme nedeniyle reddedilmiş irsaliyelerdir. Şüpheli ve kullanılamaz malzemenin üretime sokulmaması için <strong>MRP netleştirmesinde kesinlikle arz sayılmaz (receipts = 0)</strong>. Üretim hattının durmaması adına eksik kabul edilip yeni PO önerilir; ancak plancının mükerrer sipariş açmaması veya durumu teyit edebilmesi için rapor ve detay modalında <code>⚠️ Mal Kabul Uyuşmazlığı [Uyuşmazlık Nedeni]</code> şeklinde şeffafça gösterilir.</li>
   </ul>
 
@@ -174,7 +174,7 @@
         <div class="kta-stat-tile warning">
           <span class="kta-stat-label">Tedarikçi MOQ & Paket</span>
           <span class="kta-stat-value">5.000,00 m</span>
-          <span class="kta-stat-sub">Başoğlu Kablo (EUR)</span>
+          <span class="kta-stat-sub">Varsayılan Tedarikçi (EUR)</span>
         </div>
         <div class="kta-stat-tile success">
           <span class="kta-stat-label">Önerilen Sipariş</span>
@@ -265,17 +265,17 @@
     <div class="kta-example-header">
       <div class="kta-example-title">
         <span class="kta-example-title-icon">📅</span>
-        <span>Senaryo 2: Planlama Ufkunun (Tarih Aralığı) Etkisi: 90 Gün vs 1 Yıl Karşılaştırması</span>
+        <span>Senaryo 2: Planlama Ufkunun (Tarih Aralığı) Etkisi: 180 Gün vs 1 Yıl Karşılaştırması</span>
       </div>
       <span class="kta-example-tag">Ufuk Analizi</span>
     </div>
 
     <div class="kta-example-body">
-      <p style="margin-top: 0;">Rapor filtrelerinde bitiş tarihi <strong>3 aydan 1 yıla</strong> genişletildiğinde meydana gelen dinamik değişim:</p>
+      <p style="margin-top: 0;">Rapor filtrelerinde bitiş tarihi <strong>6 aydan (180 gün) 1 yıla</strong> genişletildiğinde meydana gelen dinamik değişim:</p>
       
       <div class="kta-stat-grid">
         <div class="kta-stat-tile primary">
-          <span class="kta-stat-label">90 Günlük Ufuk (13 Hafta)</span>
+          <span class="kta-stat-label">180 Günlük Ufuk (26 Hafta)</span>
           <span class="kta-stat-value">330,70 m</span>
           <span class="kta-stat-sub">W45 (4,7 m) + W50 (326 m)</span>
         </div>
@@ -441,7 +441,7 @@
       </thead>
       <tbody>
         <tr><td><strong>Başlangıç Tarihi</strong></td><td>Sistem tarafından otomatik olarak <strong>bulunulan haftanın Pazartesi gününe</strong> kilitlenir. Kullanıcı geçmişe dönük tarih seçemez.</td><td>Bu Haftanın Pazartesi Günü</td></tr>
-        <tr><td><strong>Bitiş Tarihi (Planlama Ufku)</strong></td><td>Planlama periyodunun bitişi. Varsayılan <code>KTA MRP Settings</code> (90 gün) ayarından gelir, 1 yıla kadar genişletilebilir.</td><td>Bugün + 90 gün</td></tr>
+        <tr><td><strong>Bitiş Tarihi (Planlama Ufku)</strong></td><td>Planlama periyodunun bitişi. Varsayılan <code>KTA MRP Settings</code> (180 gün) ayarından gelir, 1 yıla kadar genişletilebilir.</td><td>Bugün + 180 gün</td></tr>
         <tr><td><strong>Haftalık Gösterim</strong></td><td>Hafta kolonlarında gösterilecek ölçü: Önerilen Sipariş, Net İhtiyaç, Brüt İhtiyaç, Projeksiyon Bakiye.</td><td>Önerilen Sipariş</td></tr>
         <tr><td><strong>Gruplama Şekli</strong></td><td>"Bitmiş Ürün + Hammadde" (ağaç) veya "Sadece Hammadde" (düz liste)</td><td>Bitmiş Ürün + Hammadde</td></tr>
         <tr><td><strong>PO Teslimatlarını Dahil Et</strong></td><td>Kapalıysa yoldaki ve antrepodaki açık arz kaynakları hesap dışı bırakılır (stok ihtiyacı brüte eşitlenir)</td><td>Açık</td></tr>

@@ -12,7 +12,7 @@ frappe.query_reports["Capacity Planning Report"] = {
 			"fieldtype": "Date",
 			"default": (window.kta && kta.report_utils && kta.report_utils.get_default_to_date)
 				? kta.report_utils.get_default_to_date()
-				: frappe.datetime.add_days(frappe.datetime.get_today(), 90),
+				: frappe.datetime.add_days(frappe.datetime.get_today(), 180),
 			"reqd": 1
 		},
 		{

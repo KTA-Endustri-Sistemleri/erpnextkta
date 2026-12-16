@@ -66,6 +66,7 @@ def boot_session(bootinfo):
 
     try:
         from erpnextkta.kta_mrp.mrp_engine.settings import get_mrp_settings
+
         mrp_settings = get_mrp_settings()
         bootinfo.kta_mrp_settings = {
             "planning_horizon_days": mrp_settings.planning_horizon_days,
@@ -74,5 +75,9 @@ def boot_session(bootinfo):
             "urgent_shortage_weeks": mrp_settings.urgent_shortage_weeks,
         }
     except Exception:  # noqa: BLE001
-        bootinfo.kta_mrp_settings = {"planning_horizon_days": 90}
-
+        bootinfo.kta_mrp_settings = {
+            "planning_horizon_days": 180,
+            "backlog_lookback_days": 360,
+            "default_production_time_days": 14,
+            "urgent_shortage_weeks": 4,
+        }

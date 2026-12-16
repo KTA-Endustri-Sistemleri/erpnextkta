@@ -2,7 +2,7 @@ frappe.provide("kta.report_utils");
 
 kta.report_utils = {
     get_planning_horizon_days: function() {
-        return (frappe.boot && frappe.boot.kta_mrp_settings && frappe.boot.kta_mrp_settings.planning_horizon_days) || 90;
+        return (frappe.boot && frappe.boot.kta_mrp_settings && frappe.boot.kta_mrp_settings.planning_horizon_days) || 180;
     },
 
     get_monday_of_current_week: function() {
@@ -18,7 +18,7 @@ kta.report_utils = {
 
     get_default_to_date: function(from_date) {
         let monday = kta.report_utils.get_monday_of_current_week();
-        let start = from_date || monday;
+        let start = (from_date && from_date > monday) ? from_date : monday;
         let days = kta.report_utils.get_planning_horizon_days();
         return frappe.datetime.add_days(start, days);
     },
@@ -33,14 +33,12 @@ kta.report_utils = {
                 frappe.boot.kta_mrp_settings.planning_horizon_days = days;
             }
             let monday = kta.report_utils.get_monday_of_current_week();
-            let from_filter = report.get_filter("from_date");
-            if (from_filter && from_filter.get_value() !== monday) {
-                from_filter.set_value(monday);
-            }
             let to_filter = report.get_filter("to_date");
             if (to_filter) {
-                let from_val = (from_filter && from_filter.get_value()) || monday;
-                let target_to_date = frappe.datetime.add_days(from_val, days);
+                let from_filter = report.get_filter("from_date");
+                let from_val = from_filter && from_filter.get_value();
+                let anchor_date = (typeof from_val === "string" && from_val > monday) ? from_val : monday;
+                let target_to_date = frappe.datetime.add_days(anchor_date, days);
                 let current_to_val = to_filter.get_value();
                 if (current_to_val !== target_to_date) {
                     to_filter.set_value(target_to_date);
