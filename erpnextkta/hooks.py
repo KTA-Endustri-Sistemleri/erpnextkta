@@ -97,6 +97,7 @@ after_migrate = [
     "erpnextkta.overrides.apply",
     "erpnextkta.kta_calisma_karti.setup.setup",
     "erpnextkta.kta_stock.setup.setup",
+    "erpnextkta.qr_scanner.setup.setup",
 ]
 
 # Uninstallation
@@ -215,6 +216,9 @@ doc_events = {
     "User": {
         "before_validate": "erpnextkta.kta_stock.pda_user_guard.strip_auto_employee_role_for_pure_pda_user",
     },
+    "QR Scan Settings": {
+        "on_update": "erpnextkta.qr_scanner.doctype.qr_scan_settings.qr_scan_settings.settings_on_update"
+    },
 }
 # Document Events
 # ---------------
@@ -292,7 +296,7 @@ override_doctype_dashboards = {
 # Ignore links to specified DocTypes when deleting documents
 # -----------------------------------------------------------
 
-ignore_links_on_delete = ["KTA Stock Label", "KTA Print Log"]
+ignore_links_on_delete = ["KTA Stock Label", "KTA Print Log", "QR Scan Lock Log"]
 
 # Request Events
 # ----------------
