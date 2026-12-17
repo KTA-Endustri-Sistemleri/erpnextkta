@@ -188,6 +188,7 @@ def create_draft_work_order(
     customer: str | None = None,
 ) -> dict:
     """Create a Draft Work Order with resolved BOM, warehouses, and lead-time end date."""
+    frappe.has_permission("Work Order", "create", throw=True)
     if not item_code or not frappe.db.exists("Item", item_code):
         frappe.throw(
             _("Geçerli bir mamul kodu (item_code) zorunludur."),
@@ -937,3 +938,709 @@ def _resolve_default_warehouse(
         {"company": company, "is_group": 0, "disabled": 0},
         "name",
     )
+
+
+def get_work_order_doctype_permissions(user: str | None = None) -> dict:
+    """Return Work Order DocType-level permissions for the current or specified user."""
+    ptypes = ("create", "read", "write", "submit", "cancel", "delete")
+    return {
+        ptype: bool(frappe.has_permission("Work Order", ptype, user=user))
+        for ptype in ptypes
+    }
+
+
+def get_work_order_doc_permissions(wo) -> dict:
+    """Return document-level Work Order permissions for the given Work Order."""
+    wo_doc = _load_work_order(wo)
+    ptypes = ("read", "write", "submit", "cancel", "delete")
+    return {ptype: bool(wo_doc.has_permission(ptype)) for ptype in ptypes}
+
+
+def get_work_order_lifecycle_state(wo) -> dict:
+    """Return public lifecycle eligibility, linked counts, and blockers for a Work Order."""
+    wo_doc = _load_work_order(wo)
+    facts = _inspect_work_order_lifecycle(wo_doc)
+    cancel_blockers = facts["cancel_blockers"]
+    delete_blockers = facts["delete_blockers"]
+    docstatus = cint(wo_doc.docstatus)
+
+    return {
+        "can_cancel_now": docstatus == 1 and not cancel_blockers,
+        "can_delete_now": docstatus in (0, 2) and not delete_blockers,
+        "active_confirmations_count": facts["active_confirmations_count"],
+        "total_confirmations_count": facts["total_confirmations_count"],
+        "submitted_stock_entries_count": facts["submitted_stock_entries_count"],
+        "total_stock_entries_count": facts["total_stock_entries_count"],
+        "active_calisma_karti_count": facts["active_calisma_karti_count"],
+        "total_calisma_karti_count": facts["total_calisma_karti_count"],
+        "untouched_job_cards_count": len(facts["untouched_draft_job_cards"]),
+        "unused_batches_count": len(facts["unused_batches"]),
+        "unused_serial_nos_count": len(facts["unused_serial_nos"]),
+        "cancel_blockers": cancel_blockers,
+        "delete_blockers": delete_blockers,
+    }
+
+
+def cancel_work_order_service(work_order: str) -> dict:
+    """Cancel a submitted Work Order after validating permissions and lifecycle blockers."""
+    wo = _load_work_order(work_order)
+    wo.check_permission("cancel")
+
+    if cint(wo.docstatus) != 1:
+        frappe.throw(
+            _(
+                "Yalnızca onaylanmış (açık) durumdaki İş Emirleri iptal edilebilir: {0}"
+            ).format(wo.name),
+            frappe.ValidationError,
+        )
+
+    facts = _inspect_work_order_lifecycle(wo)
+    _throw_if_blockers(facts["cancel_blockers"])
+
+    wo.cancel()
+
+    return {
+        "success": True,
+        "work_order": wo.name,
+        "docstatus": cint(wo.docstatus),
+        "status": wo.status,
+    }
+
+
+def delete_work_order_service(work_order: str) -> dict:
+    """Delete a Draft or Cancelled Work Order after cleaning untouched children inside a savepoint."""
+    wo = _load_work_order(work_order)
+    wo.check_permission("delete")
+
+    if cint(wo.docstatus) not in (0, 2):
+        frappe.throw(
+            _(
+                "Açık durumdaki İş Emri doğrudan silinemez; önce iptal edilmelidir: {0}"
+            ).format(wo.name),
+            frappe.ValidationError,
+        )
+
+    facts = _inspect_work_order_lifecycle(wo)
+    _throw_if_blockers(facts["delete_blockers"])
+
+    savepoint_name = f"wo_del_{frappe.generate_hash(length=10)}"
+    try:
+        frappe.db.savepoint(savepoint_name)
+        deleted = _delete_unused_work_order_children(facts)
+        frappe.delete_doc("Work Order", wo.name)
+        frappe.db.release_savepoint(savepoint_name)
+    except Exception:
+        frappe.db.rollback(save_point=savepoint_name)
+        raise
+
+    return {
+        "success": True,
+        "work_order": wo.name,
+        **deleted,
+    }
+
+
+def cancel_and_delete_work_order_service(work_order: str) -> dict:
+    """Atomically cancel and permanently delete a submitted Work Order inside a single savepoint."""
+    wo = _load_work_order(work_order)
+    wo.check_permission("cancel")
+    wo.check_permission("delete")
+
+    if cint(wo.docstatus) != 1:
+        frappe.throw(
+            _(
+                "Yalnızca onaylanmış (açık) durumdaki İş Emirleri iptal edilip silinebilir: {0}"
+            ).format(wo.name),
+            frappe.ValidationError,
+        )
+
+    pre_facts = _inspect_work_order_lifecycle(wo)
+    _throw_if_blockers(pre_facts["cancel_blockers"] + pre_facts["delete_blockers"])
+
+    savepoint_name = f"wo_cdel_{frappe.generate_hash(length=10)}"
+    try:
+        frappe.db.savepoint(savepoint_name)
+        wo.cancel()
+        post_facts = _inspect_work_order_lifecycle(wo)
+        _throw_if_blockers(post_facts["delete_blockers"])
+        deleted = _delete_unused_work_order_children(post_facts)
+        frappe.delete_doc("Work Order", wo.name)
+        frappe.db.release_savepoint(savepoint_name)
+    except Exception:
+        frappe.db.rollback(save_point=savepoint_name)
+        raise
+
+    return {
+        "success": True,
+        "work_order": wo.name,
+        **deleted,
+    }
+
+
+def _throw_if_blockers(blockers: list[dict]) -> None:
+    if not blockers:
+        return
+    messages = " ".join(b["message"] for b in blockers if b.get("message"))
+    frappe.throw(messages, frappe.ValidationError)
+
+
+def _delete_unused_work_order_children(facts: dict) -> dict:
+    """Delete untouched Job Cards, unused Serial Nos, and unused Batches (split children first)."""
+    deleted_job_cards: list[str] = []
+    for jc_name in facts["untouched_draft_job_cards"]:
+        if frappe.db.exists("Job Card", jc_name):
+            frappe.delete_doc("Job Card", jc_name, ignore_permissions=True)
+            deleted_job_cards.append(jc_name)
+
+    deleted_serial_nos: list[str] = []
+    for sn_name in facts["unused_serial_nos"]:
+        if frappe.db.exists("Serial No", sn_name):
+            frappe.delete_doc("Serial No", sn_name, ignore_permissions=True)
+            deleted_serial_nos.append(sn_name)
+
+    deleted_batches: list[str] = []
+    for batch_name in facts["unused_batches"]:
+        if frappe.db.exists("Batch", batch_name):
+            frappe.delete_doc("Batch", batch_name, ignore_permissions=True)
+            deleted_batches.append(batch_name)
+
+    return {
+        "deleted_job_cards": deleted_job_cards,
+        "deleted_batches": deleted_batches,
+        "deleted_serial_nos": deleted_serial_nos,
+    }
+
+
+def _inspect_work_order_lifecycle(wo) -> dict:
+    """Collect all linked records and compute cancel/delete blockers for a Work Order."""
+    active_conf, total_conf = _count_confirmations(wo.name)
+    sub_se, total_se = _count_stock_entries(wo.name)
+    jc_ck = _inspect_job_cards_and_calisma_karti(wo.name)
+    sub_rework_wos, any_rework_wos = _inspect_linked_rework_wos(wo)
+    sub_je, total_je = _count_journal_entries(wo.name)
+    used_batches, unused_batches = _inspect_work_order_batches(wo.name)
+    used_serials, unused_serials = _inspect_work_order_serial_nos(wo.name)
+
+    facts = {
+        "active_confirmations_count": active_conf,
+        "total_confirmations_count": total_conf,
+        "submitted_stock_entries_count": sub_se,
+        "total_stock_entries_count": total_se,
+        "submitted_job_cards": jc_ck["submitted_job_cards"],
+        "untouched_draft_job_cards": jc_ck["untouched_draft_job_cards"],
+        "touched_job_cards": jc_ck["touched_job_cards"],
+        "active_calisma_karti_count": jc_ck["active_calisma_karti_count"],
+        "total_calisma_karti_count": jc_ck["total_calisma_karti_count"],
+        "submitted_linked_rework_wos": sub_rework_wos,
+        "any_linked_rework_wos": any_rework_wos,
+        "submitted_journal_entries_count": sub_je,
+        "total_journal_entries_count": total_je,
+        "used_batches": used_batches,
+        "unused_batches": unused_batches,
+        "used_serial_nos": used_serials,
+        "unused_serial_nos": unused_serials,
+    }
+    facts["cancel_blockers"] = _build_cancel_blockers(wo, facts)
+    facts["delete_blockers"] = _build_delete_blockers(facts)
+    return facts
+
+
+def _count_confirmations(wo_name: str) -> tuple[int, int]:
+    if not frappe.db.table_exists("KTA Production Confirmation"):
+        return 0, 0
+    rows = frappe.get_all(
+        "KTA Production Confirmation",
+        filters={"work_order": wo_name},
+        fields=["docstatus"],
+    )
+    active = sum(1 for r in rows if cint(r.docstatus) == 1)
+    return active, len(rows)
+
+
+def _count_stock_entries(wo_name: str) -> tuple[int, int]:
+    by_name: dict[str, int] = {}
+    for row in frappe.get_all(
+        "Stock Entry",
+        filters={"work_order": wo_name},
+        fields=["name", "docstatus"],
+    ):
+        by_name[row.name] = cint(row.docstatus)
+
+    if frappe.db.has_column("Stock Entry", "custom_rework_work_order"):
+        for row in frappe.get_all(
+            "Stock Entry",
+            filters={"custom_rework_work_order": wo_name},
+            fields=["name", "docstatus"],
+        ):
+            by_name[row.name] = cint(row.docstatus)
+
+    submitted = sum(1 for ds in by_name.values() if ds == 1)
+    return submitted, len(by_name)
+
+
+def _inspect_job_cards_and_calisma_karti(wo_name: str) -> dict:
+    job_cards = frappe.get_all(
+        "Job Card",
+        filters={"work_order": wo_name},
+        fields=["name", "docstatus", "status", "total_completed_qty"],
+    )
+    jc_names = [jc.name for jc in job_cards]
+
+    jcs_with_time_logs: set[str] = set()
+    if jc_names:
+        jcs_with_time_logs = set(
+            frappe.get_all(
+                "Job Card Time Log",
+                filters={"parent": ["in", jc_names], "parenttype": "Job Card"},
+                pluck="parent",
+            )
+        )
+
+    ck_by_name = _fetch_linked_calisma_karti(wo_name, jc_names)
+    active_ck_count = sum(
+        1
+        for row in ck_by_name.values()
+        if cint(row.get("docstatus")) < 2 and (row.get("durum") or "") != "İptal Edildi"
+    )
+    jcs_with_ck = {
+        row["is_karti"] for row in ck_by_name.values() if row.get("is_karti")
+    }
+
+    submitted_jcs: list[str] = []
+    untouched_draft_jcs: list[str] = []
+    touched_jcs: list[str] = []
+
+    for jc in job_cards:
+        docstatus = cint(jc.docstatus)
+        if docstatus == 1:
+            submitted_jcs.append(jc.name)
+
+        is_untouched = (
+            docstatus == 0
+            and flt(jc.total_completed_qty or 0) <= 0
+            and (jc.status or "") not in ("Work In Progress", "Completed")
+            and jc.name not in jcs_with_time_logs
+            and jc.name not in jcs_with_ck
+        )
+        if is_untouched:
+            untouched_draft_jcs.append(jc.name)
+        else:
+            touched_jcs.append(jc.name)
+
+    return {
+        "submitted_job_cards": submitted_jcs,
+        "untouched_draft_job_cards": untouched_draft_jcs,
+        "touched_job_cards": touched_jcs,
+        "active_calisma_karti_count": active_ck_count,
+        "total_calisma_karti_count": len(ck_by_name),
+    }
+
+
+def _fetch_linked_calisma_karti(wo_name: str, jc_names: list[str]) -> dict[str, dict]:
+    if not frappe.db.table_exists("Calisma Karti"):
+        return {}
+
+    has_wo_col = frappe.db.has_column("Calisma Karti", "custom_work_order")
+    has_jc_col = frappe.db.has_column("Calisma Karti", "is_karti")
+    fields = ["name", "docstatus", "durum"]
+    if has_jc_col:
+        fields.append("is_karti")
+
+    ck_by_name: dict[str, dict] = {}
+    if has_wo_col:
+        for row in frappe.get_all(
+            "Calisma Karti",
+            filters={"custom_work_order": wo_name},
+            fields=fields,
+        ):
+            ck_by_name[row.name] = row
+
+    if has_jc_col and jc_names:
+        for row in frappe.get_all(
+            "Calisma Karti",
+            filters={"is_karti": ["in", jc_names]},
+            fields=fields,
+        ):
+            ck_by_name[row.name] = row
+
+    return ck_by_name
+
+
+def _inspect_linked_rework_wos(wo) -> tuple[list[str], list[str]]:
+    if (
+        not frappe.db.has_column("Work Order", "custom_parent_work_order")
+        or not frappe.db.has_column("Work Order", "custom_is_rework")
+        or cint(wo.get("custom_is_rework") or 0) != 0
+    ):
+        return [], []
+
+    rows = frappe.get_all(
+        "Work Order",
+        filters={"custom_parent_work_order": wo.name, "custom_is_rework": 1},
+        fields=["name", "docstatus"],
+    )
+    submitted = [r.name for r in rows if cint(r.docstatus) == 1]
+    any_linked = [r.name for r in rows]
+    return submitted, any_linked
+
+
+def _count_journal_entries(wo_name: str) -> tuple[int, int]:
+    if not frappe.db.has_column("Journal Entry Account", "custom_work_order"):
+        return 0, 0
+
+    rows = frappe.db.sql(
+        """
+        SELECT DISTINCT je.name, je.docstatus
+        FROM `tabJournal Entry Account` jea
+        INNER JOIN `tabJournal Entry` je ON je.name = jea.parent
+        WHERE jea.custom_work_order = %s
+        """,
+        (wo_name,),
+        as_dict=True,
+    )
+    submitted = sum(1 for r in rows if cint(r.docstatus) == 1)
+    return submitted, len(rows)
+
+
+def _escape_sql_like(value: str) -> str:
+    return value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+
+
+def _inspect_work_order_batches(wo_name: str) -> tuple[list[str], list[str]]:
+    direct_rows = frappe.get_all(
+        "Batch",
+        filters={"reference_doctype": "Work Order", "reference_name": wo_name},
+        fields=["name", "batch_qty"],
+    )
+    if not direct_rows:
+        return [], []
+
+    all_batches: dict[str, float] = {r.name: flt(r.batch_qty or 0) for r in direct_rows}
+    split_child_names: set[str] = set()
+
+    for base_batch in list(all_batches):
+        escaped = _escape_sql_like(base_batch)
+        child_rows = frappe.db.sql(
+            """
+            SELECT name, batch_qty
+            FROM `tabBatch`
+            WHERE name LIKE %s ESCAPE '!'
+              AND LENGTH(name) = %s
+            """,
+            (f"{escaped}%", len(base_batch) + 4),
+            as_dict=True,
+        )
+        for child in child_rows:
+            suffix = child.name[len(base_batch) :]
+            if (
+                child.name.startswith(base_batch)
+                and len(suffix) == 4
+                and suffix.isdigit()
+            ):
+                all_batches[child.name] = flt(child.batch_qty or 0)
+                split_child_names.add(child.name)
+
+    batch_names = list(all_batches)
+    used_set = {name for name, qty in all_batches.items() if qty != 0}
+    used_set |= _find_referenced_values(
+        [
+            ("Stock Ledger Entry", "batch_no"),
+            ("Serial and Batch Entry", "batch_no"),
+            ("Stock Entry Detail", "batch_no"),
+            ("Quality Inspection", "batch_no"),
+            ("Delivery Note Item", "batch_no"),
+            ("Sales Invoice Item", "batch_no"),
+            ("Purchase Receipt Item", "batch_no"),
+            ("Stock Reconciliation Item", "batch_no"),
+            ("KTA Stock Label", "batch"),
+        ],
+        batch_names,
+    )
+
+    used_batches = [b for b in batch_names if b in used_set]
+    unused_split = [
+        b for b in batch_names if b not in used_set and b in split_child_names
+    ]
+    unused_base = [
+        b for b in batch_names if b not in used_set and b not in split_child_names
+    ]
+    return used_batches, unused_split + unused_base
+
+
+def _inspect_work_order_serial_nos(wo_name: str) -> tuple[list[str], list[str]]:
+    if not frappe.db.has_column("Serial No", "work_order"):
+        return [], []
+
+    rows = frappe.get_all(
+        "Serial No",
+        filters={"work_order": wo_name},
+        fields=["name", "status", "item_code"],
+    )
+    if not rows:
+        return [], []
+
+    serial_names = [r.name for r in rows]
+    serial_set = set(serial_names)
+    used_set = {r.name for r in rows if (r.status or "") != "Inactive"}
+
+    used_set |= _find_referenced_values(
+        [
+            ("Serial and Batch Entry", "serial_no"),
+            ("Quality Inspection", "item_serial_no"),
+        ],
+        serial_names,
+    )
+
+    item_codes = list({r.item_code for r in rows if r.get("item_code")})
+    if item_codes:
+        used_set |= _find_serials_in_text_tables(
+            ["Stock Ledger Entry", "Stock Entry Detail"],
+            item_codes,
+            serial_set,
+        )
+
+    used = [s for s in serial_names if s in used_set]
+    unused = [s for s in serial_names if s not in used_set]
+    return used, unused
+
+
+def _find_referenced_values(
+    table_col_pairs: list[tuple[str, str]], target_values: list[str]
+) -> set[str]:
+    if not target_values:
+        return set()
+
+    found: set[str] = set()
+    for doctype, fieldname in table_col_pairs:
+        if not frappe.db.table_exists(doctype) or not frappe.db.has_column(
+            doctype, fieldname
+        ):
+            continue
+        matched = frappe.get_all(
+            doctype,
+            filters={fieldname: ["in", target_values]},
+            pluck=fieldname,
+        )
+        found.update(v for v in matched if v)
+    return found
+
+
+def _find_serials_in_text_tables(
+    doctypes: list[str], item_codes: list[str], serial_set: set[str]
+) -> set[str]:
+    found: set[str] = set()
+    for doctype in doctypes:
+        if not frappe.db.table_exists(doctype) or not frappe.db.has_column(
+            doctype, "serial_no"
+        ):
+            continue
+        rows = frappe.get_all(
+            doctype,
+            filters={"item_code": ["in", item_codes], "serial_no": ["is", "set"]},
+            pluck="serial_no",
+        )
+        for text in rows:
+            for token in (text or "").splitlines():
+                cleaned = token.strip()
+                if cleaned in serial_set:
+                    found.add(cleaned)
+    return found
+
+
+def _build_cancel_blockers(wo, facts: dict) -> list[dict]:
+    if cint(wo.docstatus) != 1:
+        return []
+
+    blockers: list[dict] = []
+    status = wo.status or ""
+    active_conf = facts["active_confirmations_count"]
+    sub_se = facts["submitted_stock_entries_count"]
+    active_ck = facts["active_calisma_karti_count"]
+    sub_reworks = facts["submitted_linked_rework_wos"]
+    sub_je = facts["submitted_journal_entries_count"]
+    sub_jcs = facts["submitted_job_cards"]
+
+    if status == "Stopped":
+        blockers.append(
+            {
+                "code": "stopped",
+                "message": _(
+                    "Durdurulmuş İş Emri iptal edilemez; önce durdurmayı kaldırın."
+                ),
+                "count": 1,
+            }
+        )
+    elif status == "Closed":
+        blockers.append(
+            {
+                "code": "closed",
+                "message": _("Kapatılmış İş Emri iptal edilemez."),
+                "count": 1,
+            }
+        )
+    elif status == "Completed" and active_conf == 0:
+        blockers.append(
+            {
+                "code": "completed",
+                "message": _("Tamamlanmış İş Emri iptal edilemez."),
+                "count": 1,
+            }
+        )
+
+    if active_conf > 0:
+        blockers.append(
+            {
+                "code": "active_confirmations",
+                "message": _(
+                    "Onaylı {0} adet üretim teyidi bulunduğu için İş Emri iptal edilemez; önce teyitleri iptal edin."
+                ).format(active_conf),
+                "count": active_conf,
+            }
+        )
+    if sub_se > 0:
+        blockers.append(
+            {
+                "code": "submitted_stock_entries",
+                "message": _(
+                    "Onaylı {0} adet stok fişi bulunduğu için İş Emri iptal edilemez; önce stok fişlerini iptal edin."
+                ).format(sub_se),
+                "count": sub_se,
+            }
+        )
+    if active_ck > 0:
+        blockers.append(
+            {
+                "code": "linked_calisma_karti",
+                "message": _(
+                    "Bağlı {0} adet aktif Çalışma Kartı bulunduğu için İş Emri iptal edilemez."
+                ).format(active_ck),
+                "count": active_ck,
+            }
+        )
+    if sub_reworks:
+        blockers.append(
+            {
+                "code": "linked_rework_work_orders",
+                "message": _(
+                    "Bağlı {0} adet onaylı Rework İş Emri bulunduğu için İş Emri iptal edilemez; önce bağlı Rework İş Emirlerini iptal edin."
+                ).format(len(sub_reworks)),
+                "count": len(sub_reworks),
+            }
+        )
+    if sub_je > 0:
+        blockers.append(
+            {
+                "code": "submitted_journal_entries",
+                "message": _(
+                    "Bağlı {0} adet onaylı yevmiye fişi bulunduğu için İş Emri iptal edilemez."
+                ).format(sub_je),
+                "count": sub_je,
+            }
+        )
+    if sub_jcs:
+        blockers.append(
+            {
+                "code": "submitted_job_cards",
+                "message": _(
+                    "Onaylanmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri iptal edilemez."
+                ).format(len(sub_jcs)),
+                "count": len(sub_jcs),
+            }
+        )
+
+    return blockers
+
+
+def _build_delete_blockers(facts: dict) -> list[dict]:
+    blockers: list[dict] = []
+    total_conf = facts["total_confirmations_count"]
+    total_se = facts["total_stock_entries_count"]
+    total_ck = facts["total_calisma_karti_count"]
+    any_reworks = facts["any_linked_rework_wos"]
+    total_je = facts["total_journal_entries_count"]
+    touched_jcs = facts["touched_job_cards"]
+    used_batches = facts["used_batches"]
+    used_serials = facts["used_serial_nos"]
+
+    if total_conf > 0:
+        blockers.append(
+            {
+                "code": "confirmations_history",
+                "message": _(
+                    "Geçmiş {0} adet üretim teyidi kaydı bulunduğu için İş Emri kalıcı olarak silinemez."
+                ).format(total_conf),
+                "count": total_conf,
+            }
+        )
+    if total_se > 0:
+        blockers.append(
+            {
+                "code": "stock_entries_history",
+                "message": _(
+                    "Geçmiş {0} adet stok fişi kaydı bulunduğu için İş Emri kalıcı olarak silinemez."
+                ).format(total_se),
+                "count": total_se,
+            }
+        )
+    if total_ck > 0:
+        blockers.append(
+            {
+                "code": "calisma_karti_history",
+                "message": _(
+                    "Bağlı {0} adet Çalışma Kartı kaydı bulunduğu için İş Emri kalıcı olarak silinemez."
+                ).format(total_ck),
+                "count": total_ck,
+            }
+        )
+    if any_reworks:
+        blockers.append(
+            {
+                "code": "linked_rework_history",
+                "message": _(
+                    "Bağlı {0} adet Rework İş Emri kaydı bulunduğu için İş Emri kalıcı olarak silinemez."
+                ).format(len(any_reworks)),
+                "count": len(any_reworks),
+            }
+        )
+    if total_je > 0:
+        blockers.append(
+            {
+                "code": "journal_entries_history",
+                "message": _(
+                    "Bağlı {0} adet yevmiye fişi kaydı bulunduğu için İş Emri kalıcı olarak silinemez."
+                ).format(total_je),
+                "count": total_je,
+            }
+        )
+    if touched_jcs:
+        blockers.append(
+            {
+                "code": "touched_job_cards",
+                "message": _(
+                    "Üzerinde işlem yapılmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri kalıcı olarak silinemez."
+                ).format(len(touched_jcs)),
+                "count": len(touched_jcs),
+            }
+        )
+    if used_batches:
+        blockers.append(
+            {
+                "code": "used_batches",
+                "message": _(
+                    "Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez."
+                ).format(len(used_batches)),
+                "count": len(used_batches),
+            }
+        )
+    if used_serials:
+        blockers.append(
+            {
+                "code": "used_serial_nos",
+                "message": _(
+                    "Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez."
+                ).format(len(used_serials)),
+                "count": len(used_serials),
+            }
+        )
+
+    return blockers

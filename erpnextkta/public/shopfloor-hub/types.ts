@@ -58,6 +58,47 @@ export interface OperationInfo {
   job_card?: string | null;
 }
 
+export interface WorkOrderPermissions {
+  create?: boolean;
+  read: boolean;
+  write: boolean;
+  submit: boolean;
+  cancel: boolean;
+  delete: boolean;
+}
+
+export interface WorkOrderLifecycleBlocker {
+  code: string;
+  message: string;
+  count?: number;
+}
+
+export interface WorkOrderLifecycleState {
+  can_cancel_now: boolean;
+  can_delete_now: boolean;
+  active_confirmations_count: number;
+  total_confirmations_count: number;
+  submitted_stock_entries_count: number;
+  total_stock_entries_count: number;
+  active_calisma_karti_count: number;
+  total_calisma_karti_count: number;
+  untouched_job_cards_count: number;
+  unused_batches_count: number;
+  unused_serial_nos_count: number;
+  cancel_blockers: WorkOrderLifecycleBlocker[];
+  delete_blockers: WorkOrderLifecycleBlocker[];
+}
+
+export interface WorkOrderMutationResponse {
+  success: boolean;
+  work_order: string;
+  docstatus?: number;
+  status?: string;
+  deleted_job_cards?: number;
+  deleted_batches?: number;
+  deleted_serial_nos?: number;
+}
+
 export interface WorkOrderContext {
   work_order: string;
   item_code: string;
@@ -82,6 +123,8 @@ export interface WorkOrderContext {
   selected_operation?: string | null;
   selected_job_card?: string | null;
   can_cancel_confirmations?: boolean;
+  permissions?: WorkOrderPermissions;
+  lifecycle?: WorkOrderLifecycleState;
   operations: OperationInfo[];
 }
 

@@ -48,11 +48,13 @@ export const DEFAULT_REWORK_REASONS_BY_SCOPE: Record<
 
 export function callFrappe<T = any>(
   method: string,
-  args: Record<string, any> = {}
+  args: Record<string, any> = {},
+  type?: "GET" | "POST"
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     frappe.call({
       method,
+      ...(type ? { type } : {}),
       args,
       quiet: true,
       callback: (r: { message?: T }) => {

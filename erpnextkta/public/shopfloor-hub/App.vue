@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, onMounted } from 'vue';
 import ShopfloorNavbar from './components/ShopfloorNavbar.vue';
 import WorkOrderSidebar from './components/WorkOrderSidebar.vue';
 import WoStatsCard from './components/WoStatsCard.vue';
@@ -19,15 +19,15 @@ import ReportsWorkspace from './components/ReportsWorkspace.vue';
 import ConfirmationsManagementPanel from './components/ConfirmationsManagementPanel.vue';
 import { getVisibleReports, canAccessManufacturingHub } from './reports/registry';
 import { callFrappe } from './utils/reworkHelpers';
+import { getWorkspaceHeaderTitle, getWorkspaceHeaderSubtitle } from './utils/viewHeaders';
+import { useShopfloorConfirmation } from './composables/useShopfloorConfirmation';
 import type {
   WorkOrderContext,
+  WorkOrderPermissions,
   OperationInfo,
   ConfirmationResponse,
   WorkOrderViewMode,
   MaterialShortageItem,
-  MaterialShortageCheckResponse,
-  MaterialTransferItem,
-  MaterialStagingResponse,
 } from './types';
 
 const __ = (...args: any[]) => (window as any).__(...args);
@@ -44,6 +44,9 @@ const currentShortages = ref<MaterialShortageItem[]>([]);
 const stagingSubmitting = ref<boolean>(false);
 const selectedWorkOrder = ref<string | null>(null);
 const lineTransferTargetWarehouse = ref<string>('');
+const confirmationsInitialWorkOrder = ref<string>('');
+const woPermissions = ref<WorkOrderPermissions | null>(null);
+const canCreateWorkOrder = computed(() => Boolean(woPermissions.value?.create));
 const loading = ref<boolean>(false);
 const submitting = ref<boolean>(false);
 const errorMessage = ref<string | null>(null);
@@ -108,8 +111,17 @@ async function handleViewChange(view: WorkOrderViewMode) {
     errorMessage.value = null;
     return;
   }
-  if (view === 'reports' || view === 'confirmations') return;
-  if ((view === 'operations' || view === 'work_cards') && context.value?.status === 'Draft') {
+  if (view === 'confirmations') {
+    confirmationsInitialWorkOrder.value = '';
+    return;
+  }
+  if (view === 'reports') return;
+  if (
+    (view === 'operations' || view === 'work_cards') &&
+    (context.value?.status === 'Draft' ||
+      context.value?.status === 'Cancelled' ||
+      context.value?.docstatus === 2)
+  ) {
     clearSelection();
   }
   await nextTick();
@@ -134,40 +146,24 @@ function handleOpenLineTransfers(targetWarehouse: string) {
   activeView.value = 'line_transfers';
 }
 
-const HEADER_TITLES: Record<WorkOrderViewMode, () => string> = {
-  work_orders: () => __('Shopfloor Hub'),
-  operations: () => __('Shopfloor Hub'),
-  confirmations: () => __('Teyitler'),
-  work_cards: () => __('Çalışma Kartları'),
-  line_transfers: () => __('Hatlar Arası Transfer'),
-  reports: () => __('Raporlar'),
-};
-
-const HEADER_SUBTITLES: Record<WorkOrderViewMode, () => string> = {
-  work_orders: () => __('Gerçek Zamanlı İş Emri Yürütme ve Üretim Teyidi'),
-  operations: () => __('Gerçek Zamanlı İş Emri Yürütme ve Üretim Teyidi'),
-  confirmations: () => __('Çoklu İş Emri Teyit İzleme ve Toplu Ters Kayıt Yönetimi'),
-  work_cards: () => __('Alt Operasyon Analitiği ve Tüketim Mutabakatı'),
-  line_transfers: () => __('Üretim Hatları Arası Serbest Stok ve Açık Karşılama Yönetimi'),
-  reports: () => __('Üretim Teyitleri ve Saha Analiz Raporları'),
-};
-
-function handleOpenCreateModal() {
-  showCreateModal.value = true;
-}
-
-function handleOpenCreateReworkModal() {
-  showCreateReworkModal.value = true;
-}
-
-async function handleWorkOrderCreated(workOrderName: string) {
-  await sidebarRef.value?.fetchWorkOrders();
-  await loadWorkOrder(workOrderName);
-}
-
 async function handleWorkOrderReleased(workOrderName: string) {
   await sidebarRef.value?.fetchWorkOrders();
   await loadWorkOrder(workOrderName);
+}
+
+async function handleWorkOrderCancelled(workOrderName: string) {
+  await sidebarRef.value?.fetchWorkOrders();
+  await loadWorkOrder(workOrderName);
+}
+
+async function handleWorkOrderDeleted() {
+  clearSelection();
+  await sidebarRef.value?.fetchWorkOrders();
+}
+
+function handleOpenConfirmationsForWorkOrder(workOrderName: string) {
+  confirmationsInitialWorkOrder.value = workOrderName || '';
+  activeView.value = 'confirmations';
 }
 
 async function handleRefreshCurrentWorkOrder() {
@@ -200,114 +196,45 @@ async function refreshCurrentContext() {
   }
 }
 
-async function executeConfirmation(qty: number) {
-  if (!context.value || !selectedOperation.value) return;
-  submitting.value = true;
-  errorMessage.value = null;
-  successResult.value = null;
-  try {
-    const payload = {
-      work_order: context.value.work_order,
-      operation: selectedOperation.value.operation,
-      job_card: selectedOperation.value.job_card || null,
-      yield_qty: qty,
-      is_final_confirmation: isFinalConfirmation.value ? 1 : 0,
-    };
-    let res: ConfirmationResponse | null = null;
-    try {
-      res = await callFrappe<ConfirmationResponse>('erpnextkta.kta_shopfloor.api.submit_production_confirmation', { payload });
-    } catch {
-      res = await callFrappe<ConfirmationResponse>('erpnextkta.kta_shopfloor.api.submit_co11n_confirmation', { payload });
-    }
-    if (res && res.success) {
-      successResult.value = res;
-      (window as any).frappe?.show_alert?.({ message: __('Teyit Başarıyla Kaydedildi: {0}', [res.confirmation]), indicator: 'green' });
-      if (Array.isArray(res.warnings) && res.warnings.length > 0) {
-        res.warnings.forEach((msg) => {
-          (window as any).frappe?.show_alert?.({ message: msg, indicator: 'orange' });
-        });
-      }
-      await refreshCurrentContext();
-    } else {
-      throw new Error(__('Teyit işlemi başarısız oldu.'));
-    }
-  } catch (err: any) {
-    console.error('executeConfirmation error:', err);
-    errorMessage.value = err?.message || err?._server_messages || __('Teyit işlemi sırasında bir hata oluştu.');
-  } finally {
-    submitting.value = false;
-  }
+const { submitConfirmation, handleConfirmStage } = useShopfloorConfirmation({
+  context,
+  selectedOperation,
+  yieldQty,
+  isFinalConfirmation,
+  submitting,
+  stagingSubmitting,
+  showStagingModal,
+  currentShortages,
+  errorMessage,
+  successResult,
+  refreshCurrentContext,
+  __,
+});
+
+function handleOpenCreateModal() {
+  showCreateModal.value = true;
 }
 
-async function submitConfirmation() {
-  if (!context.value || !selectedOperation.value) {
-    errorMessage.value = __('Lütfen önce bir İş Emri ve Operasyon seçin.');
-    return;
-  }
-  const qty = Number(yieldQty.value);
-  if (isNaN(qty) || qty <= 0) {
-    errorMessage.value = __('Sağlam Miktar sıfırdan büyük bir sayı olmalıdır.');
-    return;
-  }
-  submitting.value = true;
-  errorMessage.value = null;
-  successResult.value = null;
-  try {
-    const check = await callFrappe<MaterialShortageCheckResponse>(
-      'erpnextkta.kta_shopfloor.api.check_confirmation_materials',
-      {
-        work_order: context.value.work_order,
-        operation: selectedOperation.value.operation,
-        yield_qty: qty,
-        is_final_confirmation: isFinalConfirmation.value ? 1 : 0,
-      }
-    );
-    if (check?.has_shortage && Array.isArray(check.shortages) && check.shortages.length > 0) {
-      currentShortages.value = check.shortages;
-      showStagingModal.value = true;
-      submitting.value = false;
-      return;
-    }
-  } catch (checkErr: any) {
-    console.error('check_confirmation_materials error:', checkErr);
-    errorMessage.value = checkErr?.message || checkErr?._server_messages || __('Malzeme kontrolü sırasında hata oluştu.');
-    submitting.value = false;
-    return;
-  }
-  await executeConfirmation(qty);
+function handleOpenCreateReworkModal() {
+  showCreateReworkModal.value = true;
 }
 
-async function handleConfirmStage(transfers: MaterialTransferItem[], allowReservedOverride: boolean) {
-  if (!context.value || !selectedOperation.value) return;
-  const qty = Number(yieldQty.value);
-  stagingSubmitting.value = true;
-  errorMessage.value = null;
-  try {
-    const res = await callFrappe<MaterialStagingResponse>(
-      'erpnextkta.kta_shopfloor.api.stage_confirmation_materials',
-      {
-        work_order: context.value.work_order,
-        transfers,
-        allow_reserved_override: allowReservedOverride ? 1 : 0,
-      }
-    );
-    if (res && res.success) {
-      showStagingModal.value = false;
-      (window as any).frappe?.show_alert?.({
-        message: __('Hatlar Arası Transfer Yapıldı: {0}', [res.stock_entry]),
-        indicator: 'blue',
-      });
-      await executeConfirmation(qty);
-    } else {
-      throw new Error(res?.message || __('Hat ikmali transferi gerçekleştirilemedi.'));
-    }
-  } catch (err: any) {
-    console.error('handleConfirmStage error:', err);
-    errorMessage.value = err?.message || err?._server_messages || __('Hat ikmali transferi sırasında bir hata oluştu.');
-  } finally {
-    stagingSubmitting.value = false;
-  }
+async function handleWorkOrderCreated(workOrderName: string) {
+  await sidebarRef.value?.fetchWorkOrders();
+  await loadWorkOrder(workOrderName);
 }
+
+onMounted(async () => {
+  try {
+    woPermissions.value = await callFrappe<WorkOrderPermissions>(
+      'erpnextkta.kta_shopfloor.api.get_work_order_permissions',
+      {},
+      'GET'
+    );
+  } catch (err) {
+    console.error('get_work_order_permissions error:', err);
+  }
+});
 </script>
 
 <template>
@@ -330,6 +257,7 @@ async function handleConfirmStage(transfers: MaterialTransferItem[], allowReserv
         ref="sidebarRef"
         :active-view="activeView"
         :current-work-order="selectedWorkOrder || context?.work_order"
+        :can-create="canCreateWorkOrder"
         @select-work-order="loadWorkOrder"
         @open-create-modal="handleOpenCreateModal"
         @open-create-rework-modal="handleOpenCreateReworkModal"
@@ -337,8 +265,8 @@ async function handleConfirmStage(transfers: MaterialTransferItem[], allowReserv
 
       <main class="co11n-workspace">
         <WorkspaceHeader>
-          <template #title>{{ HEADER_TITLES[activeView]() }}</template>
-          <template #subtitle>{{ HEADER_SUBTITLES[activeView]() }}</template>
+          <template #title>{{ getWorkspaceHeaderTitle(activeView, __) }}</template>
+          <template #subtitle>{{ getWorkspaceHeaderSubtitle(activeView, __) }}</template>
           <template #actions>
             <button
               v-if="
@@ -374,6 +302,7 @@ async function handleConfirmStage(transfers: MaterialTransferItem[], allowReserv
 
         <ConfirmationsManagementPanel
           v-else-if="activeView === 'confirmations'"
+          :initial-work-order="confirmationsInitialWorkOrder"
           @select-work-order="handleOpenWorkOrderFromConfirmations"
         />
 
@@ -388,7 +317,10 @@ async function handleConfirmStage(transfers: MaterialTransferItem[], allowReserv
             :context="context"
             :loading-context="loading"
             @released="handleWorkOrderReleased"
+            @cancelled="handleWorkOrderCancelled"
+            @deleted="handleWorkOrderDeleted"
             @switch-to-operations="handleSwitchToOperations"
+            @open-confirmations="handleOpenConfirmationsForWorkOrder"
             @refresh="handleRefreshCurrentWorkOrder"
             @open-line-transfers="handleOpenLineTransfers"
           />

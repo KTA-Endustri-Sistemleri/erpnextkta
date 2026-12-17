@@ -871,3 +871,224 @@ class TestReworkService(KTABaseTestCase):
                 ],
                 company=TEST_COMPANY,
             )
+
+    def test_draft_and_released_rework_wo_cancel_and_delete(self):
+        """Draft delete, Released cancel + delete, and atomic cancel_and_delete work for both FG and WIP Rework WOs."""
+        self._receive_stock(self.fg_item, self.wh_quarantine, 10)
+        parent_wo = self._create_standard_wo(qty=10, submit=True)
+
+        # 1. Draft FG + Draft WIP Rework delete
+        fg_draft = create_rework_work_order(
+            rework_scope="Finished Good",
+            rework_reason="Customer / ECO Revision",
+            qty=2,
+            item_code=self.fg_item,
+            company=TEST_COMPANY,
+        )
+        wip_draft = create_rework_work_order(
+            rework_scope="In-Process (WIP)",
+            rework_reason="Operational Shortage / Missing Component",
+            qty=2,
+            parent_work_order=parent_wo.name,
+            company=TEST_COMPANY,
+        )
+        self.assertTrue(shopfloor_api.delete_work_order(fg_draft["name"])["success"])
+        self.assertFalse(frappe.db.exists("Work Order", fg_draft["name"]))
+        self.assertTrue(shopfloor_api.delete_work_order(wip_draft["name"])["success"])
+        self.assertFalse(frappe.db.exists("Work Order", wip_draft["name"]))
+
+        # 2. Released FG Rework cancel -> delete (cleans untouched Job Card)
+        fg_rel = create_rework_work_order(
+            rework_scope="Finished Good",
+            rework_reason="Customer / ECO Revision",
+            qty=2,
+            item_code=self.fg_item,
+            company=TEST_COMPANY,
+        )
+        shopfloor_api.release_work_order(fg_rel["name"], allow_shortage=1)
+        fg_jcs = frappe.get_all(
+            "Job Card", filters={"work_order": fg_rel["name"]}, pluck="name"
+        )
+        self.assertGreaterEqual(len(fg_jcs), 1)
+        cancel_res = shopfloor_api.cancel_work_order(fg_rel["name"])
+        self.assertEqual(cancel_res["docstatus"], 2)
+        del_res = shopfloor_api.delete_work_order(fg_rel["name"])
+        self.assertEqual(set(del_res["deleted_job_cards"]), set(fg_jcs))
+        self.assertFalse(frappe.db.exists("Work Order", fg_rel["name"]))
+
+        # 3. Released WIP Rework atomic cancel_and_delete
+        wip_rel = create_rework_work_order(
+            rework_scope="In-Process (WIP)",
+            rework_reason="Operational Shortage / Missing Component",
+            qty=2,
+            parent_work_order=parent_wo.name,
+            company=TEST_COMPANY,
+        )
+        shopfloor_api.release_work_order(wip_rel["name"], allow_shortage=1)
+        cdel_res = shopfloor_api.cancel_and_delete_work_order(wip_rel["name"])
+        self.assertTrue(cdel_res["success"])
+        self.assertFalse(frappe.db.exists("Work Order", wip_rel["name"]))
+
+    def test_rework_stock_entry_via_custom_rework_work_order_blocks_cancel_and_delete(
+        self,
+    ):
+        """Stock Entry linked via custom_rework_work_order blocks cancel when submitted and blocks delete permanently."""
+        if not frappe.db.has_column("Stock Entry", "custom_rework_work_order"):
+            self.skipTest("Stock Entry.custom_rework_work_order column missing")
+
+        self._receive_stock(self.fg_item, self.wh_quarantine, 5)
+        self._receive_stock(self.extra_raw_item, self.wh_wip, 5)
+        rwk = create_rework_work_order(
+            rework_scope="Finished Good",
+            rework_reason="Customer / ECO Revision",
+            qty=2,
+            item_code=self.fg_item,
+            company=TEST_COMPANY,
+        )
+        shopfloor_api.release_work_order(rwk["name"], allow_shortage=1)
+
+        se = frappe.get_doc(
+            {
+                "doctype": "Stock Entry",
+                "stock_entry_type": "Material Issue",
+                "company": TEST_COMPANY,
+                "posting_date": nowdate(),
+                "custom_rework_work_order": rwk["name"],
+                "items": [
+                    {
+                        "item_code": self.extra_raw_item,
+                        "s_warehouse": self.wh_wip,
+                        "qty": 1,
+                        "uom": "Nos",
+                        "stock_uom": "Nos",
+                        "conversion_factor": 1,
+                    }
+                ],
+            }
+        )
+        se.insert(ignore_permissions=True)
+        se.submit()
+
+        ctx_sub = shopfloor_api.get_shopfloor_hub_context(rwk["name"])
+        self.assertEqual(ctx_sub["lifecycle"]["submitted_stock_entries_count"], 1)
+        self.assertIn(
+            "submitted_stock_entries",
+            [b["code"] for b in ctx_sub["lifecycle"]["cancel_blockers"]],
+        )
+        with self.assertRaises(frappe.ValidationError):
+            shopfloor_api.cancel_work_order(rwk["name"])
+
+        se.cancel()
+
+        ctx_canc = shopfloor_api.get_shopfloor_hub_context(rwk["name"])
+        self.assertEqual(ctx_canc["lifecycle"]["submitted_stock_entries_count"], 0)
+        self.assertEqual(ctx_canc["lifecycle"]["total_stock_entries_count"], 1)
+        self.assertTrue(ctx_canc["lifecycle"]["can_cancel_now"])
+        self.assertIn(
+            "stock_entries_history",
+            [b["code"] for b in ctx_canc["lifecycle"]["delete_blockers"]],
+        )
+
+        self.assertEqual(shopfloor_api.cancel_work_order(rwk["name"])["docstatus"], 2)
+        with self.assertRaises(frappe.ValidationError):
+            shopfloor_api.delete_work_order(rwk["name"])
+
+    def test_linked_rework_wo_blocks_parent_cancel_and_delete(self):
+        """Submitted linked Rework WO blocks parent cancel+delete; cancelled Rework WO allows parent cancel but blocks delete."""
+        parent_wo = self._create_standard_wo(qty=5, submit=True)
+        rwk = create_rework_work_order(
+            rework_scope="In-Process (WIP)",
+            rework_reason="Operational Shortage / Missing Component",
+            qty=2,
+            parent_work_order=parent_wo.name,
+            company=TEST_COMPANY,
+        )
+        shopfloor_api.release_work_order(rwk["name"], allow_shortage=1)
+
+        ctx_parent_blocked = shopfloor_api.get_shopfloor_hub_context(parent_wo.name)
+        self.assertFalse(ctx_parent_blocked["lifecycle"]["can_cancel_now"])
+        self.assertIn(
+            "linked_rework_work_orders",
+            [b["code"] for b in ctx_parent_blocked["lifecycle"]["cancel_blockers"]],
+        )
+        self.assertIn(
+            "linked_rework_history",
+            [b["code"] for b in ctx_parent_blocked["lifecycle"]["delete_blockers"]],
+        )
+        with self.assertRaises(frappe.ValidationError):
+            shopfloor_api.cancel_work_order(parent_wo.name)
+
+        shopfloor_api.cancel_work_order(rwk["name"])
+
+        ctx_parent_after_rwk_cancel = shopfloor_api.get_shopfloor_hub_context(
+            parent_wo.name
+        )
+        self.assertTrue(ctx_parent_after_rwk_cancel["lifecycle"]["can_cancel_now"])
+        self.assertIn(
+            "linked_rework_history",
+            [
+                b["code"]
+                for b in ctx_parent_after_rwk_cancel["lifecycle"]["delete_blockers"]
+            ],
+        )
+
+        self.assertEqual(
+            shopfloor_api.cancel_work_order(parent_wo.name)["docstatus"], 2
+        )
+        with self.assertRaises(frappe.ValidationError):
+            shopfloor_api.delete_work_order(parent_wo.name)
+
+    def test_get_active_work_orders_cancelled_includes_standard_and_rework_with_filter(
+        self,
+    ):
+        """get_active_work_orders(status='Cancelled') returns cancelled Standard and Rework WOs respecting rework_filter."""
+        self._receive_stock(self.fg_item, self.wh_quarantine, 5)
+        std_wo = self._create_standard_wo(qty=4, submit=True)
+        rwk_wo = create_rework_work_order(
+            rework_scope="Finished Good",
+            rework_reason="Customer / ECO Revision",
+            qty=2,
+            item_code=self.fg_item,
+            company=TEST_COMPANY,
+        )
+        shopfloor_api.release_work_order(rwk_wo["name"], allow_shortage=1)
+
+        shopfloor_api.cancel_work_order(std_wo.name)
+        shopfloor_api.cancel_work_order(rwk_wo["name"])
+
+        all_cancelled = [
+            r["name"]
+            for r in shopfloor_api.get_active_work_orders(
+                status="Cancelled", company=TEST_COMPANY, rework_filter="all"
+            )
+        ]
+        self.assertIn(std_wo.name, all_cancelled)
+        self.assertIn(rwk_wo["name"], all_cancelled)
+
+        std_cancelled = [
+            r["name"]
+            for r in shopfloor_api.get_active_work_orders(
+                status="Cancelled", company=TEST_COMPANY, rework_filter="standard"
+            )
+        ]
+        self.assertIn(std_wo.name, std_cancelled)
+        self.assertNotIn(rwk_wo["name"], std_cancelled)
+
+        rwk_cancelled = [
+            r["name"]
+            for r in shopfloor_api.get_active_work_orders(
+                status="Cancelled", company=TEST_COMPANY, rework_filter="rework"
+            )
+        ]
+        self.assertIn(rwk_wo["name"], rwk_cancelled)
+        self.assertNotIn(std_wo.name, rwk_cancelled)
+
+        for tab_status in ("All", "Draft", "Released"):
+            names = [
+                r["name"]
+                for r in shopfloor_api.get_active_work_orders(
+                    status=tab_status, include_drafts=1, company=TEST_COMPANY
+                )
+            ]
+            self.assertNotIn(std_wo.name, names)
+            self.assertNotIn(rwk_wo["name"], names)

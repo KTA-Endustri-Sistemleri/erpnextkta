@@ -175,11 +175,13 @@ function getProgressPercent(produced: number, qty: number): number {
 .status-in-process { background: #dbeafe; color: #1d4ed8; }
 .status-not-started { background: #f1f5f9; color: #475569; }
 .status-completed { background: #dcfce7; color: #15803d; }
+.status-cancelled { background: #fee2e2; color: #b91c1c; }
 
 [data-theme="dark"] .status-draft { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
 [data-theme="dark"] .status-in-process { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
 [data-theme="dark"] .status-not-started { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
 [data-theme="dark"] .status-completed { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+[data-theme="dark"] .status-cancelled { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
 
 .wo-card-rework-row {
   display: flex;

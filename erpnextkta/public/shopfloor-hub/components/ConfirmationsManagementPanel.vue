@@ -16,6 +16,7 @@ import SortableTh from "./reports/SortableTh.vue";
 
 type WoConfSortKey = "work_order" | "production_item" | "confirmation_count" | "total_yield_qty" | "last_confirmation_at";
 const __ = (...args: any[]) => (window as any).__(...args);
+const props = withDefaults(defineProps<{ initialWorkOrder?: string }>(), { initialWorkOrder: "" });
 const emit = defineEmits<{ (e: "select-work-order", workOrder: string, operation: string): void }>();
 
 const statusFilter = ref<ConfirmationManagementStatusFilter>("active");
@@ -40,6 +41,7 @@ const modalResult = ref<BulkCancelConfirmationsResponse | null>(null);
 
 let latestRequestId = 0;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
+let skipSearchDebounce = false;
 
 const rows = computed(() => data.value?.rows || []);
 const totalCount = computed(() => data.value?.total_count ?? 0);
@@ -152,6 +154,10 @@ async function fetchConfirmations() {
     });
     if (reqId !== latestRequestId) return;
     data.value = res;
+    const targetWo = (props.initialWorkOrder || "").trim();
+    if (targetWo && (res?.rows || []).some((r) => r.work_order === targetWo)) {
+      expandedWorkOrders.value = { ...expandedWorkOrders.value, [targetWo]: true };
+    }
     const validActiveIds = new Set((res?.rows || []).filter((r) => r.docstatus === 1).map((r) => r.name));
     selectedNames.value = selectedNames.value.filter((id) => validActiveIds.has(id));
   } catch (err: any) {
@@ -227,11 +233,37 @@ function loadMore() {
 }
 
 watch(searchQuery, () => {
+  if (skipSearchDebounce) {
+    skipSearchDebounce = false;
+    return;
+  }
   if (searchTimer) clearTimeout(searchTimer);
   searchTimer = setTimeout(() => { limit.value = 200; fetchConfirmations(); }, 250);
 });
 
-onMounted(() => fetchConfirmations());
+function applyInitialWorkOrder(val?: string) {
+  const next = (val || "").trim();
+  if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
+  if (searchQuery.value !== next) {
+    skipSearchDebounce = true;
+    searchQuery.value = next;
+  }
+  limit.value = 200;
+  if (next) statusFilter.value = "active";
+}
+
+watch(
+  () => props.initialWorkOrder,
+  (val) => {
+    applyInitialWorkOrder(val);
+    fetchConfirmations();
+  }
+);
+
+onMounted(() => {
+  if (props.initialWorkOrder?.trim()) applyInitialWorkOrder(props.initialWorkOrder);
+  fetchConfirmations();
+});
 onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer); });
 </script>
 

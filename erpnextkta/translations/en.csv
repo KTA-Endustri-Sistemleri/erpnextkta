@@ -2517,3 +2517,49 @@ Yeni Rework İş Emri,New Rework Work Order
 Örn: 190-01,e.g. 190-01
 İlave Kullanılacak Hammaddeler,Extra Raw Materials To Consume
 Şimdi Yenile,Refresh Now
+İptal Et,Cancel
+İptal Et ve Sil,Cancel And Delete
+Teyitlere Git,Go To Confirmations
+Kalıcı Olarak Sil,Delete Permanently
+İptal Ediliyor ve Siliniyor…,Cancelling And Deleting…
+Siliniyor…,Deleting…
+İş Emrini İptal Et,Cancel Work Order
+İş Emrini İptal Et ve Sil,Cancel And Delete Work Order
+İş Emrini Kalıcı Olarak Sil,Delete Work Order Permanently
+Bu iş emri tamamlanmıştır.,This work order has been completed.
+Bu iş emrine bağlı {0} aktif üretim teyidi bulunmaktadır.,There are {0} active production confirmations linked to this work order.
+Bu iş emri denetim izi nedeniyle kalıcı olarak silinemez:,This work order cannot be permanently deleted due to audit trail:
+Bu iş emri iptal edilebilir ancak kalıcı olarak silinemez:,"This work order can be cancelled, but cannot be permanently deleted:"
+Bu iş emri aşağıdaki engeller nedeniyle iptal edilemez:,This work order cannot be cancelled due to the following blockers:
+Bu iş emri aşağıdaki engeller nedeniyle silinemez:,This work order cannot be deleted due to the following blockers:
+Bu iş emri üzerinde işlem yapmak için yetkiniz bulunmamaktadır.,You do not have permission to perform actions on this work order.
+İş emri iptal edilecek ve durumu İptal Edildi olacaktır.,The work order will be cancelled and its status will become Cancelled.
+İş emri kalıcı olarak silinecektir.,The work order will be permanently deleted.
+İş emri tek adımda önce iptal edilip ardından kalıcı olarak silinecektir.,The work order will first be cancelled and then permanently deleted in a single step.
+Bağlı {0} adet işlem görmemiş taslak iş kartı da temizlenecektir.,{0} linked untouched draft job card(s) will also be cleaned up.
+Bağlı {0} adet kullanılmamış parti kaydı da temizlenecektir.,{0} linked unused batch record(s) will also be cleaned up.
+Bağlı {0} adet kullanılmamış seri numarası kaydı da temizlenecektir.,{0} linked unused serial number record(s) will also be cleaned up.
+İş emri iptal edildi: {0},Work order cancelled: {0}
+İş emri silindi: {0},Work order deleted: {0}
+İş emri iptal edildi ve silindi: {0},Work order cancelled and deleted: {0}
+İş emri işlemi sırasında bir hata oluştu.,An error occurred during the work order operation.
+Yalnızca onaylanmış (açık) durumdaki İş Emirleri iptal edilebilir: {0},Only submitted (open) Work Orders can be cancelled: {0}
+Açık durumdaki İş Emri doğrudan silinemez; önce iptal edilmelidir: {0},An open Work Order cannot be deleted directly; it must be cancelled first: {0}
+Yalnızca onaylanmış (açık) durumdaki İş Emirleri iptal edilip silinebilir: {0},Only submitted (open) Work Orders can be cancelled and deleted: {0}
+Durdurulmuş İş Emri iptal edilemez; önce durdurmayı kaldırın.,A Stopped Work Order cannot be cancelled; please unstop it first.
+Kapatılmış İş Emri iptal edilemez.,A Closed Work Order cannot be cancelled.
+Tamamlanmış İş Emri iptal edilemez.,A Completed Work Order cannot be cancelled.
+Onaylı {0} adet üretim teyidi bulunduğu için İş Emri iptal edilemez; önce teyitleri iptal edin.,The Work Order cannot be cancelled because there are {0} submitted production confirmation(s); please cancel the confirmations first.
+Onaylı {0} adet stok fişi bulunduğu için İş Emri iptal edilemez; önce stok fişlerini iptal edin.,The Work Order cannot be cancelled because there are {0} submitted stock entry(s); please cancel the stock entries first.
+Bağlı {0} adet aktif Çalışma Kartı bulunduğu için İş Emri iptal edilemez.,The Work Order cannot be cancelled because there are {0} active Work Card(s) linked to it.
+Bağlı {0} adet onaylı Rework İş Emri bulunduğu için İş Emri iptal edilemez; önce bağlı Rework İş Emirlerini iptal edin.,The Work Order cannot be cancelled because there are {0} submitted Rework Work Order(s) linked to it; please cancel the linked Rework Work Orders first.
+Bağlı {0} adet onaylı yevmiye fişi bulunduğu için İş Emri iptal edilemez.,The Work Order cannot be cancelled because there are {0} submitted journal entry(s) linked to it.
+Onaylanmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri iptal edilemez.,The Work Order cannot be cancelled because there are {0} submitted Job Card(s).
+Geçmiş {0} adet üretim teyidi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} historical production confirmation record(s).
+Geçmiş {0} adet stok fişi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} historical stock entry record(s).
+Bağlı {0} adet Çalışma Kartı kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} linked Work Card record(s).
+Bağlı {0} adet Rework İş Emri kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} linked Rework Work Order record(s).
+Bağlı {0} adet yevmiye fişi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} linked journal entry record(s).
+Üzerinde işlem yapılmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} processed Job Card(s).
+Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} Batch record(s) used in stock movements or labels.
+Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} used Serial No record(s).

@@ -4,12 +4,17 @@ import type {
   MaterialAvailabilityItem,
   MaterialAvailabilityResponse,
   WorkOrderContext,
+  WorkOrderMutationResponse,
 } from "../types";
 import { callFrappe, extractFrappeError } from "../utils/reworkHelpers";
 import ItemAlternativesModal from "./ItemAlternativesModal.vue";
 import WorkOrderReleaseSummary from "./release/WorkOrderReleaseSummary.vue";
 import WorkOrderMaterialMatrix from "./release/WorkOrderMaterialMatrix.vue";
 import WorkOrderShortageModal from "./release/WorkOrderShortageModal.vue";
+import WorkOrderActionCard from "./release/WorkOrderActionCard.vue";
+import WorkOrderLifecycleConfirmModal, {
+  type LifecycleModalMode,
+} from "./release/WorkOrderLifecycleConfirmModal.vue";
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
@@ -24,7 +29,10 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: "released", workOrderName: string): void;
+  (e: "cancelled", workOrderName: string): void;
+  (e: "deleted", workOrderName: string): void;
   (e: "switch-to-operations", workOrderName: string): void;
+  (e: "open-confirmations", workOrderName: string): void;
   (e: "refresh"): void;
   (e: "qty-updated", qty: number): void;
   (e: "open-line-transfers", targetWarehouse: string): void;
@@ -39,6 +47,10 @@ const availability = ref<MaterialAvailabilityResponse | null>(null);
 const showShortageModal = ref(false);
 const showAlternativesModal = ref(false);
 const activeAltItem = ref<MaterialAvailabilityItem | null>(null);
+const showLifecycleModal = ref(false);
+const lifecycleMode = ref<LifecycleModalMode>("cancel");
+const lifecycleSubmitting = ref(false);
+const lifecycleError = ref<string | null>(null);
 let latestRequestId = 0;
 
 const matchingContext = computed<WorkOrderContext | null>(() =>
@@ -65,8 +77,20 @@ const isCancelled = computed(
     matchingContext.value?.status === "Cancelled"
 );
 
+const isCompleted = computed(
+  () =>
+    matchingContext.value?.docstatus === 1 &&
+    matchingContext.value?.status === "Completed"
+);
+
 const isReleased = computed(() => {
-  if (!matchingContext.value || isDraft.value || isStoppedOrClosed.value || isCancelled.value) {
+  if (
+    !matchingContext.value ||
+    isDraft.value ||
+    isStoppedOrClosed.value ||
+    isCancelled.value ||
+    isCompleted.value
+  ) {
     return false;
   }
   if (typeof matchingContext.value.docstatus === "number") {
@@ -74,6 +98,8 @@ const isReleased = computed(() => {
   }
   return true;
 });
+
+const canWrite = computed(() => matchingContext.value?.permissions?.write !== false);
 
 const isWipRework = computed(
   () =>
@@ -265,6 +291,58 @@ async function restoreDirectly(item: MaterialAvailabilityItem) {
   else if (window.confirm(confirmMsg)) doRestore();
 }
 
+function openLifecycleModal(mode: LifecycleModalMode) {
+  lifecycleMode.value = mode;
+  lifecycleError.value = null;
+  showLifecycleModal.value = true;
+}
+
+function closeLifecycleModal() {
+  if (!lifecycleSubmitting.value) {
+    showLifecycleModal.value = false;
+  }
+}
+
+async function executeLifecycleAction() {
+  const targetWo = props.workOrder;
+  if (!targetWo || lifecycleSubmitting.value) return;
+  lifecycleSubmitting.value = true;
+  lifecycleError.value = null;
+  const endpointMap: Record<LifecycleModalMode, string> = {
+    cancel: "erpnextkta.kta_shopfloor.api.cancel_work_order",
+    delete: "erpnextkta.kta_shopfloor.api.delete_work_order",
+    cancel_and_delete: "erpnextkta.kta_shopfloor.api.cancel_and_delete_work_order",
+  };
+  try {
+    await callFrappe<WorkOrderMutationResponse>(
+      endpointMap[lifecycleMode.value],
+      { work_order: targetWo },
+      "POST"
+    );
+    showLifecycleModal.value = false;
+    const msg =
+      lifecycleMode.value === "cancel"
+        ? __("İş emri iptal edildi: {0}", [targetWo])
+        : lifecycleMode.value === "cancel_and_delete"
+          ? __("İş emri iptal edildi ve silindi: {0}", [targetWo])
+          : __("İş emri silindi: {0}", [targetWo]);
+    (window as any).frappe?.show_alert?.({
+      message: msg,
+      indicator: lifecycleMode.value === "cancel" ? "orange" : "green",
+    });
+    if (lifecycleMode.value === "cancel") emit("cancelled", targetWo);
+    else emit("deleted", targetWo);
+  } catch (err: any) {
+    console.error("work order lifecycle action error:", err);
+    lifecycleError.value = extractFrappeError(
+      err,
+      __("İş emri işlemi sırasında bir hata oluştu.")
+    );
+  } finally {
+    lifecycleSubmitting.value = false;
+  }
+}
+
 function handleGlobalKeydown(e: KeyboardEvent) {
   if (e.key === "Escape" && showShortageModal.value && !releasing.value) {
     e.preventDefault();
@@ -280,6 +358,8 @@ watch(
       releaseError.value = null;
       showShortageModal.value = false;
       showAlternativesModal.value = false;
+      showLifecycleModal.value = false;
+      lifecycleError.value = null;
       activeAltItem.value = null;
     }
     fetchAvailability();
@@ -317,95 +397,33 @@ onUnmounted(() => window.removeEventListener("keydown", handleGlobalKeydown));
       :has-critical-shortage="hasCriticalShortage"
       :critical-shortage-count="criticalShortageCount"
       :can-fulfill-via-transfer="canFulfillViaTransfer"
+      :can-write="canWrite"
       @refresh-availability="fetchAvailability"
       @refresh-context="emit('refresh')"
       @qty-updated="emit('qty-updated', $event)"
       @availability-updated="availability = $event"
     />
 
-    <section v-if="matchingContext" class="panel-card action-card">
-      <div v-if="isStoppedOrClosed" class="stopped-banner">
-        <div class="released-info">
-          <span class="released-icon" aria-hidden="true">⛔</span>
-          <div>
-            <strong class="stopped-title">
-              {{ __("Bu iş emri {0} durumundadır.", [__(matchingContext.status)]) }}
-            </strong>
-            <p class="released-sub">
-              {{
-                __(
-                  "Durdurulmuş veya kapatılmış iş emirleri için serbest bırakma veya operasyon teyidi yapılamaz."
-                )
-              }}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div v-else-if="isCancelled" class="stopped-banner">
-        <div class="released-info">
-          <span class="released-icon" aria-hidden="true">🚫</span>
-          <div>
-            <strong class="stopped-title">{{ __("Bu iş emri iptal edilmiştir.") }}</strong>
-          </div>
-        </div>
-      </div>
-
-      <div v-else-if="isReleased" class="released-banner">
-        <div class="released-info">
-          <span class="released-icon" aria-hidden="true">✅</span>
-          <div>
-            <div class="released-title-row">
-              <strong class="released-title">
-                {{ __("Bu iş emri üretime serbest bırakılmıştır.") }}
-              </strong>
-              <span v-if="matchingContext.custom_released_with_shortage" class="shortage-release-tag">
-                ⚠️ {{ __("Eksik Hammadde ile Serbest Bırakıldı") }}
-              </span>
-            </div>
-            <p v-if="justReleased" class="released-sub">
-              {{
-                __(
-                  "İş emri durumu güncellendi. Operasyon teyitlerini başlatmak için geçiş yapabilirsiniz."
-                )
-              }}
-            </p>
-          </div>
-        </div>
-        <button type="button" class="btn-switch-ops" @click="emit('switch-to-operations', workOrder)">
-          📋 {{ __("Operasyon Teyidine Geç") }}
-        </button>
-      </div>
-
-      <div v-else-if="isDraft" class="draft-release-bar">
-        <div class="draft-info">
-          <span class="draft-badge">{{ __("Taslak İş Emri") }}</span>
-          <p class="draft-hint">
-            {{
-              hasShortage
-                ? __(
-                    "Eksik hammadde bulunuyor. İsterseniz uyarıyı onaylayarak serbest bırakabilirsiniz."
-                  )
-                : __(
-                    "Tüm bileşen stokları uygun. İş emrini üretime serbest bırakabilirsiniz."
-                  )
-            }}
-          </p>
-        </div>
-        <button
-          type="button"
-          class="btn-release-primary"
-          :disabled="loading || releasing || !availability"
-          @click="handleReleaseClick"
-        >
-          <span v-if="releasing" class="btn-spinner" aria-hidden="true" />
-          <span v-else aria-hidden="true">🚀</span>
-          <span>
-            {{ releasing ? __("Serbest Bırakılıyor…") : __("İş Emrini Serbest Bırak (Release)") }}
-          </span>
-        </button>
-      </div>
-    </section>
+    <WorkOrderActionCard
+      v-if="matchingContext"
+      :work-order="workOrder"
+      :matching-context="matchingContext"
+      :is-draft="isDraft"
+      :is-stopped-or-closed="isStoppedOrClosed"
+      :is-cancelled="isCancelled"
+      :is-completed="isCompleted"
+      :is-released="isReleased"
+      :just-released="justReleased"
+      :has-shortage="hasShortage"
+      :availability-ready="Boolean(availability)"
+      :loading="loading"
+      :releasing="releasing"
+      :mutating="lifecycleSubmitting"
+      @release="handleReleaseClick"
+      @switch-to-operations="emit('switch-to-operations', $event)"
+      @open-confirmations="emit('open-confirmations', $event)"
+      @request-lifecycle-action="openLifecycleModal"
+    />
 
     <WorkOrderMaterialMatrix
       :items="items"
@@ -415,6 +433,7 @@ onUnmounted(() => window.removeEventListener("keydown", handleGlobalKeydown));
       :is-released="isReleased"
       :is-draft="isDraft"
       :is-wip-rework="isWipRework"
+      :can-write="canWrite"
       @retry="fetchAvailability"
       @open-alternatives="openAlternativesModal"
       @restore-original="restoreDirectly"
@@ -430,6 +449,18 @@ onUnmounted(() => window.removeEventListener("keydown", handleGlobalKeydown));
       @close="showShortageModal = false"
       @force-release="performRelease(1)"
       @clear-error="releaseError = null"
+    />
+
+    <WorkOrderLifecycleConfirmModal
+      :show="showLifecycleModal"
+      :mode="lifecycleMode"
+      :work-order="workOrder"
+      :is-rework="Number(matchingContext?.custom_is_rework || 0) === 1"
+      :lifecycle="matchingContext?.lifecycle || null"
+      :submitting="lifecycleSubmitting"
+      :error="lifecycleError"
+      @close="closeLifecycleModal"
+      @confirm="executeLifecycleAction"
     />
 
     <ItemAlternativesModal
@@ -449,32 +480,9 @@ onUnmounted(() => window.removeEventListener("keydown", handleGlobalKeydown));
 
 <style scoped>
 .release-panel { display: flex; flex-direction: column; gap: 1.15rem; }
-.panel-card { background: var(--card-bg, #ffffff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 0.85rem; padding: 1.25rem 1.35rem; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04); }
-[data-theme="dark"] .panel-card { background: var(--ck-glass-bg, #1c2127); border-color: var(--ck-glass-border, rgba(255, 255, 255, 0.12)); }
 .panel-alert { display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1.1rem; border-radius: 0.65rem; font-size: 0.85rem; font-weight: 600; }
 .panel-alert-danger { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
 [data-theme="dark"] .panel-alert-danger { background: rgba(239, 68, 68, 0.15); border-color: rgba(248, 113, 113, 0.35); color: #fca5a5; }
 .alert-left { display: flex; align-items: center; gap: 0.6rem; }
 .alert-dismiss { background: none; border: none; color: inherit; cursor: pointer; font-size: 1rem; opacity: 0.7; }
-.action-card { padding: 1rem 1.35rem; }
-.released-banner, .draft-release-bar, .stopped-banner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
-.released-info { display: flex; align-items: center; gap: 0.75rem; }
-.released-icon { font-size: 1.4rem; }
-.released-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
-.released-title { display: block; font-size: 0.92rem; color: #15803d; }
-[data-theme="dark"] .released-title { color: #4ade80; }
-.shortage-release-tag { font-size: 0.72rem; font-weight: 700; padding: 0.14rem 0.55rem; border-radius: 9999px; background: #fef3c7; color: #b45309; }
-[data-theme="dark"] .shortage-release-tag { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-.stopped-title { display: block; font-size: 0.92rem; color: #b91c1c; }
-[data-theme="dark"] .stopped-title { color: #fca5a5; }
-.released-sub { margin: 0.15rem 0 0; font-size: 0.8rem; color: var(--text-muted, #64748b); }
-.btn-switch-ops { padding: 0.6rem 1.15rem; background: #2563eb; color: #ffffff; border: none; border-radius: 0.5rem; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
-.draft-info { display: flex; flex-direction: column; gap: 0.2rem; }
-.draft-badge { align-self: flex-start; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; padding: 0.12rem 0.5rem; border-radius: 0.35rem; background: #fef3c7; color: #b45309; }
-[data-theme="dark"] .draft-badge { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-.draft-hint { margin: 0; font-size: 0.82rem; color: var(--text-muted, #64748b); }
-.btn-release-primary { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.65rem 1.25rem; background: #16a34a; color: #ffffff; border: none; border-radius: 0.55rem; font-size: 0.88rem; font-weight: 700; cursor: pointer; }
-.btn-release-primary:disabled { opacity: 0.6; cursor: not-allowed; }
-.btn-spinner { width: 14px; height: 14px; border: 2px solid rgba(255, 255, 255, 0.35); border-top-color: #ffffff; border-radius: 50%; animation: spin 0.75s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 </style>

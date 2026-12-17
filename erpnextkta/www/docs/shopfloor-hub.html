@@ -222,13 +222,16 @@
         <h4 class="flow-card-title">[ ⚡ Work Orders ] Görünümü</h4>
       </div>
       <p class="flow-card-desc">
-        <strong>İş Emri Oluşturma ve Serbest Bırakma Merkezi:</strong> Sol panelde
-        <em>Tümü</em>, <em>Taslak</em> ve <em>Serbest</em> durum sekmeleri ile
-        <em>Tümü / Standart / Rework</em> filtresini kullanarak iş emirlerini
-        listeler. Hızlı standart ve <strong>Rework</strong> (<code>RWK-WO-.YYYY.-</code>)
+        <strong>İş Emri Oluşturma, Yaşam Döngüsü ve Serbest Bırakma Merkezi:</strong> Sol panelde
+        <em>Tümü</em>, <em>Taslak</em>, <em>Serbest</em> ve <em>İptal</em> (cari mali yıl,
+        <code>modified desc</code> sıralı) durum sekmeleri ile <em>Tümü / Standart / Rework</em>
+        filtresini kullanarak iş emirlerini listeler. ERPNext <code>Work Order</code> DocType
+        izinlerine göre hızlı standart ve <strong>Rework</strong> (<code>RWK-WO-.YYYY.-</code>)
         iş emri açma, hedef miktar düzenleme (quantity scaling), <strong>Hammadde
-        Uygunluk Matrisi</strong> ile stok kontrolü ve eksik parça uyarılı serbest
-        bırakmayı (<em>Shortage-Allowed Release</em>) sağlar.
+        Uygunluk Matrisi</strong> ile stok kontrolü, eksik parça uyarılı serbest bırakma
+        (<em>Shortage-Allowed Release</em>) ve denetim izi korumalı <strong>Sil</strong>,
+        <strong>İptal Et</strong> ve <strong>İptal Et ve Sil</strong> yaşam döngüsü
+        aksiyonlarını yönetir.
       </p>
     </div>
 
@@ -660,6 +663,99 @@ flowchart TD
           <strong>Ana İş Emri (<code>custom_parent_work_order</code>) Korumaları:</strong> Aynı onaylı standart ana iş emrine (<code>Not Started</code> / <code>In Process</code>) <strong>birden fazla</strong> <code>In-Process (WIP)</code> Rework İş Emri bağlanabilir. Bağlı onaylı (<code>docstatus = 1</code>) Rework İş Emri varken ana iş emrinin iptal edilmesi engellenir. Ana iş emrinin son operasyon teyidinde bağlı açık (<code>Not Started</code> / <code>In Process</code>) Rework İş Emirleri varsa kullanıcıya bilgilendirici turuncu bir uyarı gösterilir, ancak ana iş emrinin tamamlanması engellenmez.
         </li>
       </ul>
+    </div>
+
+    <div class="step-item">
+      <h4>8. İş Emri Yaşam Döngüsü (İptal / Sil), Rol Bazlı Yetkilendirme (RBAC) ve Denetim İzi Korumaları</h4>
+      <p>
+        <code>Work Orders</code> görünümünde hem <strong>Standart</strong> (<code>MFG-WO-.YYYY.-</code>) hem de <strong>Rework</strong> (<code>RWK-WO-.YYYY.-</code> &mdash; <code>Finished Good</code> ve <code>In-Process (WIP)</code>) iş emirleri için uçtan uca yaşam döngüsü aksiyonları sunulur ve tüm kontroller ERPNext'in standart <code>Work Order</code> DocType izin matrisi üzerinden yürütülür.
+      </p>
+
+      <h5>A. Rol Bazlı Yetkilendirme (ERPNext <code>Work Order</code> Role Permissions Manager)</h5>
+      <p>
+        Uygulama kodunda sabit rol listesi tutulmaz. Kullanıcının iş emri oluşturma, düzenleme, serbest bırakma, iptal etme ve silme yetkileri doğrudan ERPNext <strong>Role Permissions Manager</strong> üzerindeki <code>Work Order</code> DocType izinlerinden ve belge bazlı User Permissions kurallarından (<code>get_work_order_permissions</code> ve <code>get_shopfloor_hub_context</code> &rarr; <code>permissions</code>) okunur:
+      </p>
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th style="width: 150px;">İzin (<code>Work Order</code>)</th>
+            <th>Shopfloor Hub Arayüzü ve API Etkisi</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>create</code></td>
+            <td>Sol paneldeki <strong><code>+ Yeni İş Emri Aç</code></strong> ve <strong><code>🔧 Yeni Rework İş Emri</code></strong> butonlarını ve <code>create_work_order</code> / <code>create_rework_work_order</code> servislerini kontrol eder.</td>
+          </tr>
+          <tr>
+            <td><code>write</code></td>
+            <td>Taslak (<code>docstatus = 0</code>) iş emrinde <strong><code>✏️ Hedef Miktarı Düzenle</code></strong> ve onaylı muadil <strong><code>Değiştir</code> / <code>Orijinale Dön</code></strong> kontrollerini açar/gizler.</td>
+          </tr>
+          <tr>
+            <td><code>submit</code></td>
+            <td>Taslak iş emrinde <strong><code>🚀 İş Emrini Serbest Bırak (Release)</code></strong> butonunu kontrol eder.</td>
+          </tr>
+          <tr>
+            <td><code>cancel</code></td>
+            <td>Açılmış (<code>docstatus = 1</code>) iş emrinde <strong><code>🚫 İptal Et</code></strong> butonunu, iptal engel kutularını ve aktif teyit varsa <strong><code>📋 Teyitlere Git</code></strong> kısayolunu kontrol eder.</td>
+          </tr>
+          <tr>
+            <td><code>delete</code></td>
+            <td>Taslak (<code>docstatus = 0</code>) ve İptal Edilmiş (<code>docstatus = 2</code>) iş emirlerinde <strong><code>🗑️ Sil</code></strong> butonunu kontrol eder. <code>cancel</code> + <code>delete</code> birlikteyse açılmış iş emrinde tek adımda <strong><code>🗑️ İptal Et ve Sil</code></strong> butonu açılır.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        İlgili işlem yetkisi bulunmayan kullanıcılar için aksiyon butonları arayüzde gizlenir; taslak görünümünde hiçbir yazma/serbest bırakma/silme yetkisi yoksa <em>"Bu iş emri üzerinde işlem yapmak için yetkiniz bulunmamaktadır."</em> bilgilendirmesi gösterilir.
+      </p>
+
+      <h5>B. İş Emri Durumlarına Göre Yaşam Döngüsü Aksiyonları (Standart &amp; Rework Tam Eşitlik)</h5>
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th style="width: 190px;">Durum / Sekme</th>
+            <th>Sunulan Aksiyonlar &amp; Davranış</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="co11n-badge amber">Taslak (Draft)</span><br/><code>docstatus = 0</code></td>
+            <td>Yetkisine göre <strong><code>🚀 İş Emrini Serbest Bırak (Release)</code></strong> ve <strong><code>🗑️ Sil</code></strong> aksiyonları sunulur. Engel yoksa taslak iş emri kalıcı olarak silinir.</td>
+          </tr>
+          <tr>
+            <td><span class="co11n-badge green">Açılmış (Serbest)</span><br/><code>docstatus = 1</code></td>
+            <td><strong><code>📋 Operasyon Teyidine Geç</code></strong> butonunun yanında yetkiye ve engel durumuna göre <strong><code>🚫 İptal Et</code></strong> ve <strong><code>🗑️ İptal Et ve Sil</code></strong> aksiyonları yer alır. <em>İptal Et ve Sil</em> işlemi tek veritabanı <code>savepoint</code>'i içinde atomik olarak önce <code>wo.cancel()</code>, ardından çocuk kayıt temizliği ve kalıcı silme uygular; herhangi bir adımda hata oluşursa iş emri yarım iptal edilmiş bırakılmaz.</td>
+          </tr>
+          <tr>
+            <td><span class="co11n-badge blue">Tamamlandı (Completed)</span><br/><code>docstatus = 1</code></td>
+            <td>Doğrudan iptal veya silme kapalıdır. Ancak bağlı aktif üretim teyidi varsa <code>cancel</code> yetkili kullanıcıya uyarı bandı ile birlikte doğrudan o iş emrine filtrelenmiş <strong><code>📋 Teyitlere Git</code></strong> yönlendirmesi sunulur.</td>
+          </tr>
+          <tr>
+            <td><span class="co11n-badge rose">İptal Edildi (Cancelled)</span><br/><code>docstatus = 2</code> (Sol <code>İptal</code> Sekmesi)</td>
+            <td>Sol paneldeki <strong><code>İptal</code></strong> sekmesi cari mali yılda iptal edilmiş standart ve Rework iş emirlerini en son güncellenen en üste gelecek şekilde (<code>modified desc</code>) listeler. Seçilen iptal iş emrinde denetim izi engeli yoksa <code>delete</code> yetkili kullanıcı <strong><code>🗑️ Sil</code></strong> butonuyla kaydı kalıcı olarak temizleyebilir.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h5>C. Aktif Teyit Koruması ve Tek Tıkla <code>Teyitlere Git</code> Yönlendirmesi</h5>
+      <p>
+        İş emrine bağlı onaylı (<code>docstatus = 1</code>) üretim teyidi (<code>KTA Production Confirmation</code>) veya onaylı stok fişi varken iş emrinin iptal edilmesi engellenir. Arayüzde engel kutusu içinde bağlı aktif teyit sayısı gösterilir ve yetkili kullanıcıya <strong><code>📋 Teyitlere Git</code></strong> butonu sunulur; bu butona tıklandığında doğrudan <strong><code>[ ↩️ Teyitler ]</code></strong> sekmesi yalnızca ilgili iş emri filtrelenmiş olarak açılır. Teyitler SAP CORS ile iptal edildikten sonra iş emri iptali gerçekleştirilebilir.
+      </p>
+
+      <div class="callout-box warning">
+        <div class="callout-title">🛡️ D. Denetim İzi ve Veri Bütünlüğü Korumaları (Audit-Trail &amp; Atomik Temizlik)</div>
+        <ul>
+          <li>
+            <strong>İptal Engelleri (<code>cancel_blockers</code>):</strong> İş emri <code>Stopped</code> / <code>Closed</code> / (aktif teyitsiz) <code>Completed</code> durumundaysa veya bağlı onaylı <code>KTA Production Confirmation</code>, onaylı <code>Stock Entry</code> (<code>work_order</code> ya da <code>custom_rework_work_order</code>), iptal edilmemiş <code>Calisma Karti</code> (<code>docstatus &lt; 2</code> ve <code>durum != "İptal Edildi"</code> &mdash; taslak, <code>Hazır</code> veya <code>Bitmiş</code> dahil), bağlı onaylı (<code>docstatus = 1</code>) Rework iş emri, onaylı <code>Journal Entry</code> (<code>Journal Entry Account.custom_work_order</code>) ya da onaylı <code>Job Card</code> (<code>docstatus = 1</code>) varsa iptal engellenir.
+          </li>
+          <li>
+            <strong>Kalıcı Silme Engelleri (<code>delete_blockers</code>):</strong> İş emrine bağlı herhangi bir geçmiş <code>KTA Production Confirmation</code>, <code>Stock Entry</code>, <code>Calisma Karti</code> (taslak, bitmiş veya iptal edilmiş dahil tüm durumlar), bağlı Rework iş emri (<code>custom_parent_work_order</code>), <code>Journal Entry</code>, üzerinde işlem yapılmış <code>Job Card</code> (<code>total_completed_qty &gt; 0</code>, <code>Work In Progress</code>/<code>Completed</code>, <code>Job Card Time Log</code> satırı veya bağlı <code>Calisma Karti</code> içeren) ya da kullanılmış <code>Batch</code> (<code>batch_qty != 0</code> veya <code>Stock Ledger Entry</code>, <code>Serial and Batch Entry</code>, <code>Stock Entry Detail</code>, <code>Quality Inspection</code>, <code>Delivery Note Item</code>, <code>Sales Invoice Item</code>, <code>Purchase Receipt Item</code>, <code>Stock Reconciliation Item</code>, <code>KTA Stock Label</code> kaydında referanslı; <code>BATCH0001</code> gibi 4 haneli bölünmüş alt partiler dahil) / kullanılmış <code>Serial No</code> (<code>Inactive</code> olmayan veya stok/kalite kaydı bulunan) varsa kalıcı silme <strong>kesinlikle engellenir</strong> ve blokaj nedenleri ekranda listelenir.
+          </li>
+          <li>
+            <strong>Atomik Çocuk Kayıt Temizliği:</strong> Hiçbir denetim izi engeli yoksa onay penceresinde (<code>WorkOrderLifecycleConfirmModal</code>) temizlenecek işlem görmemiş taslak <code>Job Card</code>, kullanılmamış <code>Batch</code> ve kullanılmamış <code>Serial No</code> sayıları önizlenir; onaylandığında tek <code>frappe.db.savepoint</code> içinde önce işlem görmemiş taslak <code>Job Card</code>'lar, kullanılmamış <code>Serial No</code>'lar ve kullanılmamış <code>Batch</code> kayıtları (önce bölünmüş alt partiler, sonra ana parti) temizlenerek iş emri silinir.
+          </li>
+        </ul>
+      </div>
     </div>
   </div>
 
@@ -1960,11 +2056,27 @@ flowchart LR
   <ul>
     <li>
       <strong><code>get_shopfloor_hub_context</code> (İş Emri Kokpit Bağlamı):</strong>
-      Barkod, İş Emri ID veya Job Card ID üzerinden iş emri başlık bilgilerini (Rework WO'larda <code>custom_is_rework</code>, <code>custom_rework_scope</code>, <code>custom_rework_reason</code>, <code>custom_non_conformance</code>, <code>custom_parent_work_order</code>, <code>custom_rework_source_warehouse</code>, <code>custom_rework_source_batch</code>; standart ana iş emirlerinde <code>open_linked_rework_wos</code> dahil), operasyon listesini (her operasyonda <code>completed_qty</code>, <code>pending_qty</code>, <code>status</code> ve en az bir onaylı <code>is_final_confirmation = 1</code> kaydı bulunup bulunmadığını gösteren <code>has_final_confirmation</code> alanı dahil; kısa kapanışta dahi <code>status = "Completed"</code> ve <code>pending_qty = 0.0</code> korunur) ve kullanıcının iptal yetkisini belirten <code>can_cancel_confirmations</code> (<code>System Manager</code> / <code>Manufacturing Manager</code> için <code>true</code>, <code>Manufacturing User</code> için <code>false</code>) alanını döner.
+      Barkod, İş Emri ID veya Job Card ID üzerinden iş emri başlık bilgilerini (Rework WO'larda <code>custom_is_rework</code>, <code>custom_rework_scope</code>, <code>custom_rework_reason</code>, <code>custom_non_conformance</code>, <code>custom_parent_work_order</code>, <code>custom_rework_source_warehouse</code>, <code>custom_rework_source_batch</code>; standart ana iş emirlerinde <code>open_linked_rework_wos</code> dahil), operasyon listesini (her operasyonda <code>completed_qty</code>, <code>pending_qty</code>, <code>status</code> ve en az bir onaylı <code>is_final_confirmation = 1</code> kaydı bulunup bulunmadığını gösteren <code>has_final_confirmation</code> alanı dahil; kısa kapanışta dahi <code>status = "Completed"</code> ve <code>pending_qty = 0.0</code> korunur), kullanıcının iptal yetkisini belirten <code>can_cancel_confirmations</code> alanını, seçili iş emrine özel <code>Work Order</code> belge izinlerini (<code>permissions</code>: <code>read</code>, <code>write</code>, <code>submit</code>, <code>cancel</code>, <code>delete</code>) ve yaşam döngüsü engel/temizlik özetini (<code>lifecycle</code>: <code>can_cancel_now</code>, <code>can_delete_now</code>, <code>cancel_blockers</code>, <code>delete_blockers</code>, aktif teyit/stok fişi/çalışma kartı sayaçları) döner.
     </li>
     <li>
-      <strong><code>get_active_work_orders</code> (Aktif İş Emirleri):</strong>
-      Varsayılan olarak ve <code>limit=0</code> gönderildiğinde sistemdeki tüm eşleşen aktif iş emirleri sınırlandırma olmaksızın listelenir. Opsiyonel <code>rework_filter</code> (<code>all</code> / <code>standard</code> / <code>rework</code>) parametresi ile standart ve Rework iş emirleri ayrıştırılabilir. Tamamlanmış (<code>Completed</code>), kapatılmış (<code>Closed</code>), iptal edilmiş (<code>Cancelled</code>) veya durdurulmuş (<code>Stopped</code>) iş emirleri API ve arayüz katmanında filtrelenerek kokpitten elenir. <code>Operations</code> görünümünde yalnızca serbest bırakılmış (<code>docstatus = 1</code>) ve durumu <code>Not Started</code> (Başlanmamış) veya <code>In Process</code> (Devam Eden) olan iş emirleri sunulur.
+      <strong><code>get_work_order_permissions</code> (Genel İş Emri Yetki Matrisi):</strong>
+      Mevcut kullanıcının ERPNext Role Permissions Manager üzerindeki genel <code>Work Order</code> DocType izinlerini (<code>create</code>, <code>read</code>, <code>write</code>, <code>submit</code>, <code>cancel</code>, <code>delete</code>) döner; <code>Work Orders</code> kenar çubuğundaki oluşturma butonlarının görünürlüğünü belirler.
+    </li>
+    <li>
+      <strong><code>get_active_work_orders</code> (Aktif ve İptal İş Emirleri):</strong>
+      Varsayılan olarak ve <code>limit=0</code> gönderildiğinde sistemdeki tüm eşleşen aktif iş emirleri sınırlandırma olmaksızın listelenir. Opsiyonel <code>rework_filter</code> (<code>all</code> / <code>standard</code> / <code>rework</code>) parametresi ile standart ve Rework iş emirleri ayrıştırılabilir. <code>status="Cancelled"</code> gönderildiğinde (<code>Work Orders</code> görünümündeki <code>İptal</code> sekmesi) varsayılan olarak cari mali yıldaki (<code>fiscal_year</code> ile değiştirilebilir) iptal edilmiş iş emirlerini <code>modified desc</code> sırasıyla döner. <code>Operations</code> görünümünde yalnızca serbest bırakılmış (<code>docstatus = 1</code>) ve durumu <code>Not Started</code> (Başlanmamış) veya <code>In Process</code> (Devam Eden) olan iş emirleri sunulur.
+    </li>
+    <li>
+      <strong><code>cancel_work_order</code> (İş Emri İptali &mdash; <code>POST</code>):</strong>
+      Belge bazlı <code>cancel</code> iznini, <code>docstatus == 1</code> şartını ve yaşam döngüsü iptal engellerini (<code>cancel_blockers</code>) doğruladıktan sonra standart veya Rework iş emrini iptal eder (<code>wo.cancel()</code>).
+    </li>
+    <li>
+      <strong><code>delete_work_order</code> (İş Emri Kalıcı Silme &mdash; <code>POST</code>):</strong>
+      Belge bazlı <code>delete</code> iznini, <code>docstatus in (0, 2)</code> şartını ve denetim izi silme engellerini (<code>delete_blockers</code>) doğrular; tek <code>frappe.db.savepoint</code> içinde işlem görmemiş taslak <code>Job Card</code>, kullanılmamış <code>Serial No</code> ve kullanılmamış <code>Batch</code> kayıtlarını (bölünmüş alt partiler dahil) temizleyip iş emrini kalıcı olarak siler.
+    </li>
+    <li>
+      <strong><code>cancel_and_delete_work_order</code> (Atomik İptal Et ve Sil &mdash; <code>POST</code>):</strong>
+      Hem <code>cancel</code> hem <code>delete</code> izinlerini ve tüm ön engelleri doğrular; tek <code>frappe.db.savepoint</code> içinde atomik olarak iş emrini iptal eder, ardından çocuk kayıt temizliğini ve kalıcı silmeyi gerçekleştirir (hata halinde tüm adımlar geri alınır).
     </li>
     <li>
       <strong><code>create_rework_work_order</code> (Rework İş Emri Oluşturma):</strong>
