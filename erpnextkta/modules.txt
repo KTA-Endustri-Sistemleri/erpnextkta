@@ -5,3 +5,4 @@ kta_sales
 kta_stock
 kta_quality
 kta_shopfloor
+QR Scanner

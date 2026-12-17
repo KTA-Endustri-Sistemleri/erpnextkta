@@ -1,0 +1,274 @@
+{
+  "doctype": "DocType",
+  "name": "QR Scan Record",
+  "module": "QR Scanner",
+  "custom": 0,
+  "istable": 0,
+  "editable_grid": 0,
+  "track_changes": 1,
+  "title_field": "qr_code",
+  "autoname": "field:qr_code",
+  "search_fields": "qr_code,calisma_karti,work_order,item_code",
+  "field_order": [
+    "sec_core",
+    "qr_code",
+    "scan_time",
+    "scanned_by",
+    "scanned_via",
+    "device_id",
+    "col_core_1",
+    "status",
+    "is_duplicate",
+    "metadata",
+    "sec_device",
+    "input_method",
+    "device_uuid",
+    "device_label",
+    "device_vendor",
+    "device_model",
+    "col_dev_1",
+    "client_platform",
+    "client_lang",
+    "client_hw_threads",
+    "client_screen",
+    "client_user_agent",
+    "ip_address",
+    "sec_work_card",
+    "calisma_karti",
+    "work_order",
+    "item_code",
+    "alt_operasyon",
+    "alt_operasyon_row",
+    "col_work_card_1",
+    "qr_sync_status",
+    "reversed_by",
+    "reversed_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "sec_core",
+      "fieldtype": "Section Break",
+      "label": "Core"
+    },
+    {
+      "fieldname": "qr_code",
+      "fieldtype": "Data",
+      "label": "QR Code",
+      "reqd": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "unique": 1,
+      "index": 1
+    },
+    {
+      "fieldname": "scan_time",
+      "fieldtype": "Datetime",
+      "label": "Scan Time",
+      "default": "Now",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "scanned_by",
+      "fieldtype": "Link",
+      "options": "User",
+      "label": "Scanned By",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "scanned_via",
+      "fieldtype": "Select",
+      "label": "Scanned Via",
+      "options": "USB Scanner\nMobile Camera\nManual\nAPI",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "device_id",
+      "fieldtype": "Data",
+      "label": "Device ID"
+    },
+    {
+      "fieldname": "col_core_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "label": "Status",
+      "options": "New\nValidated\nRejected",
+      "default": "New",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "is_duplicate",
+      "fieldtype": "Check",
+      "label": "Is Duplicate"
+    },
+    {
+      "fieldname": "metadata",
+      "fieldtype": "Small Text",
+      "label": "Metadata (JSON)"
+    },
+    {
+      "fieldname": "sec_device",
+      "fieldtype": "Section Break",
+      "label": "Device & Client"
+    },
+    {
+      "fieldname": "input_method",
+      "fieldtype": "Select",
+      "label": "Input Method",
+      "options": "USB Scanner\nManual\nAPI\nMobile App"
+    },
+    {
+      "fieldname": "device_uuid",
+      "fieldtype": "Data",
+      "label": "Device UUID",
+      "length": 64,
+      "index": 1
+    },
+    {
+      "fieldname": "device_label",
+      "fieldtype": "Data",
+      "label": "Device Label"
+    },
+    {
+      "fieldname": "device_vendor",
+      "fieldtype": "Data",
+      "label": "Device Vendor"
+    },
+    {
+      "fieldname": "device_model",
+      "fieldtype": "Data",
+      "label": "Device Model"
+    },
+    {
+      "fieldname": "col_dev_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "client_platform",
+      "fieldtype": "Data",
+      "label": "Client Platform"
+    },
+    {
+      "fieldname": "client_lang",
+      "fieldtype": "Data",
+      "label": "Client Language"
+    },
+    {
+      "fieldname": "client_hw_threads",
+      "fieldtype": "Int",
+      "label": "Hardware Threads"
+    },
+    {
+      "fieldname": "client_screen",
+      "fieldtype": "Data",
+      "label": "Screen (WxH)"
+    },
+    {
+      "fieldname": "client_user_agent",
+      "fieldtype": "Small Text",
+      "label": "User Agent"
+    },
+    {
+      "fieldname": "ip_address",
+      "fieldtype": "Data",
+      "label": "IP Address",
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "sec_work_card",
+      "fieldtype": "Section Break",
+      "label": "Work Card Integration"
+    },
+    {
+      "fieldname": "calisma_karti",
+      "fieldtype": "Link",
+      "options": "Calisma Karti",
+      "label": "Work Card",
+      "read_only": 1,
+      "in_standard_filter": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "work_order",
+      "fieldtype": "Link",
+      "options": "Work Order",
+      "label": "Work Order",
+      "read_only": 1,
+      "in_standard_filter": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "item_code",
+      "fieldtype": "Link",
+      "options": "Item",
+      "label": "Item Code",
+      "read_only": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "alt_operasyon",
+      "fieldtype": "Link",
+      "options": "KTA Calisma Karti Alt Operasyonlari",
+      "label": "Sub Operation",
+      "read_only": 1
+    },
+    {
+      "fieldname": "alt_operasyon_row",
+      "fieldtype": "Data",
+      "label": "Sub Operation Row",
+      "read_only": 1
+    },
+    {
+      "fieldname": "col_work_card_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "qr_sync_status",
+      "fieldtype": "Select",
+      "options": "Unlinked\nSynced\nReversed",
+      "label": "QR Sync Status",
+      "default": "Unlinked",
+      "read_only": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "reversed_by",
+      "fieldtype": "Link",
+      "options": "User",
+      "label": "Reversed By",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reversed_at",
+      "fieldtype": "Datetime",
+      "label": "Reversed At",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    },
+    {
+      "role": "QR Scanner Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    },
+    {
+      "role": "QR Scanner User",
+      "read": 1,
+      "write": 0,
+      "create": 1,
+      "delete": 0
+    }
+  ]
+}
