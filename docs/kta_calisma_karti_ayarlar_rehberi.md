@@ -23,7 +23,18 @@ Sistemin kalbindeki ana kuralları belirler. ERPNext arama çubuğuna **KTA Cali
 - **Tamamlanmış İE Tolerans Süresi (Saat) (`tolerans_saat`):** ERPNext tarafında bir İş Emri kapatılsa bile, son stok hareketinin üzerinden bu kadar saat geçene kadar sahadaki operatör o iş emrine Çalışma Kartı başlatabilir.
 
 ### 🔄 Senkronizasyon ve UI Yenileme
-- **Liste / Detay Yenileme Aralığı (Sn) (`liste_yenileme_araligi_sn`, `detay_yenileme_araligi_sn`):** Sahadaki tablet sayısına göre sunucu yükünü (API Rate Limit) ayarlamak için kullanılır. Frontend ekranlarının (Liste ve İç kart) arka planda veritabanını kaç saniyede bir yoklayacağını belirler.
+
+Frontend ekranları (`list-calisma-cards` ve `view-calisma-karti`), periyodik veritabanı yoklaması (polling) yerine Frappe v15'in yerleşik **3 odalı (room-scoped) gerçek zamanlı Socket.IO** mimarisini kullanır. Sunucu tarafında (`realtime.py`) aynı veritabanı işlemi (transaction) içindeki güncellemeler tekilleştirilir (coalescing) ve yalnızca işlem başarıyla commit edildiğinde yayınlanır (rollback durumunda yayın iptal edilir). Yetki ve yenileme aralıkları oturum açılışında `frappe.boot` (`kta_can_view_all_cards`, `kta_my_employee`, `kta_calisma_karti_refresh`) üzerinden istemciye iletilir; böylece istemciler ayrıca `KTA Calisma Karti Settings` sorgusu atmaz ve yetki kaynaklı 403 hataları önlenir.
+
+- **3 Hedefli Realtime Odası:**
+  - **Operatör Odası (`user:{user}` → `kta_calisma_karti:my_cards_changed`):** Yalnızca ilgili kartın mevcut veya önceki operatörüne bağlı aktif kullanıcıya gönderilir. Operatörler (`admin_roles` dışındaki kullanıcılar) tüm kartların yayınlandığı `doctype` odasına asla abone olmaz.
+  - **Tüm Kartlar Yönetici Odası (`doctype:Calisma Karti` → `kta_calisma_karti:list_changed`):** Yalnızca tüm kartları izlemeye yetkili rollerin (`admin_roles`) liste ekranı aktifken katıldığı odadır. Kullanıcı başka bir Desk sayfasına geçtiğinde abonelik otomatik duraklatılır; geri dönüldüğünde filtre ve kaydırma konumu korunarak tek bir sessiz yenileme çalıştırılır.
+  - **Tekil Kart Detay Odası (`doc:Calisma Karti/{name}` → `kta_calisma_karti:doc_changed`):** Yalnızca ilgili kartın detay ekranını (`view-calisma-karti`) açık tutan istemcilere yayınlanır.
+- **Liste Yenileme Aralığı (Saniye) (`liste_yenileme_araligi_sn` — Standart: `30` sn):** Yalnızca tüm kartları izleyen yetkili rollerin (`admin_roles`) liste ekranı için throttle aralığıdır. Operatörler kendi kartları için kısa debounce (`1.5` sn) ile yalnızca kendi değişikliklerinde sessizce yenilenir.
+- **Detay Yenileme Aralığı (Saniye) (`detay_yenileme_araligi_sn` — Standart: `3` sn):** Kart detay ekranına dışarıdan seri güncelleme geldiğinde uygulanacak minimum yenileme aralığıdır. Kendi işlemlerinde (`2` sn self-echo bastırma penceresi ve sessiz yerinde yenileme ile) ekran titremez ve iskelet (skeleton) flaşı oluşmaz; bekleyen güncelleme rozeti (*Bekleyen güncellemeler var...*) tıklanarak (*Şimdi Yenile*) anında yenilenebilir.
+
+> [!NOTE]
+> Gerçek zamanlı dinleme durum günlükleri yalnızca `developer_mode` açıkken tarayıcı konsoluna yazılır. Kalite rolleri (`KTA Kalite Kullanıcısı`, `KTA Kalite Yöneticisi`, `Quality Manager`) hem liste ve detay sayfalarına hem de `Calisma Karti` (`permlevel: 0`) üzerinde okuma yetkisine sahip olduğundan oda abonelikleri 403 hatası olmadan çalışır.
 
 ### 🛑 Kart Geçiş ve Duruş Kontrolleri
 - **Kart Geçiş Modu (`kart_gecis_modu`):**
@@ -108,6 +119,7 @@ KTA Çalışma Kartı, ERPNext'in üretim ve stok altyapısı üzerine inşa edi
 | Vardiya kapasite sınırını kaldırmak (tüm fiili süreyi karta yazmak) | **KTA Calisma Karti Settings** | `vardiya_kapasite_sinirini_devre_disi_birak` kutucuğunu işaretleyin (Maksimum süre alanı gizlenir). |
 | Vardiya sonunda (16:15 / 00:15) kartların otomatik kapatılmasını engellemek | **KTA Calisma Karti Settings** | `vardiya_sonu_otomatik_kapatmayi_devre_disi_birak` kutucuğunu işaretleyin. |
 | Kaliteci bir çalışma kartının verisini değiştiremiyor (Kilitli) | **KTA Calisma Karti Settings** | `admin_roles` listesine kalitecinin Frappe rolünü ekleyin. |
+| Liste veya kart detayındaki canlı (realtime) yenileme aralığını ayarlamak | **KTA Calisma Karti Settings** | Yetkili liste için `liste_yenileme_araligi_sn` (Standart: `30` sn), detay ekranı dış güncellemeleri için `detay_yenileme_araligi_sn` (Standart: `3` sn) değerini güncelleyin. |
 | X operasyonunda Krimp formunu görmek istiyoruz | **KTA Calisma Karti Operasyonlari** | İlgili operasyonu açıp `has_krimp` tikini işaretleyin. |
 | Y operasyonunda her alt işleme kalite onayı vermek istiyoruz | **KTA Calisma Karti Operasyonlari** | İlgili operasyonu açıp `alt_operasyon_bazli_kalite` tikini işaretleyin. |
 | Yeni bir duruş nedeni eklemek (Örn: Çay Molası) | **KTA Durus Sebebi** | Yeni kayıt açıp Planlı Duruş olarak sisteme kaydedin. |
