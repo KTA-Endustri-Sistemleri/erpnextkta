@@ -3,6 +3,146 @@
 
 
 
+## 🚀 v4.17.0 (2026-12-17)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **calisma-karti**: align quality permissions and refresh defaults
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Documentation
+
+    
+      
+      
+        
+- **calisma-karti**: document room-scoped realtime and add translations
+      
+      
+    
+      
+      
+        
+- **calisma-karti**: add realtime rooms design spec and plan
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **shopfloor**: show customer packaging qty in operations card
+      
+      
+    
+      
+      
+        
+- **shopfloor**: add role-based work order cancel and delete flows
+      
+      
+    
+      
+      
+        
+- **core**: expose calisma karti realtime config in boot session
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Performance improvements
+
+    
+      
+      
+        
+- **view-calisma-karti**: use native doc room and silent refresh
+      
+      
+    
+      
+      
+        
+- **list-calisma-cards**: add room-scoped route-aware silent refresh
+      
+      
+    
+      
+      
+        
+- **calisma-karti**: target realtime events to native frappe rooms
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Testing
+
+    
+      
+      
+        
+- **calisma-karti**: isolate realtime unit test doc and runtime mocks
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.16.0 (2026-12-16)
 
 
