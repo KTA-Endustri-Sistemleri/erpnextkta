@@ -27,7 +27,9 @@
         "job_card_time_log_sync_modu",
         "sb_permissions",
         "admin_roles",
-        "qc_allowed_roles"
+        "qc_allowed_roles",
+        "sb_qr_integration",
+        "qr_integration_enabled"
     ],
     "fields": [
         {
@@ -186,10 +188,22 @@
             "fieldtype": "Table",
             "options": "KTA Calisma Karti QC Rolleri",
             "label": "Kalite Kontrol Rolleri (QC Allowed Roles)"
+        },
+        {
+            "fieldname": "sb_qr_integration",
+            "fieldtype": "Section Break",
+            "label": "QR Integration Settings"
+        },
+        {
+            "default": "0",
+            "description": "When enabled, valid scans on QR Scanner require an open QR-enabled work card.",
+            "fieldname": "qr_integration_enabled",
+            "fieldtype": "Check",
+            "label": "QR Integration Enabled"
         }
     ],
     "issingle": 1,
-    "modified": "2026-12-17 00:18:00.000000",
+    "modified": "2026-12-17 01:36:00.000000",
     "modified_by": "Administrator",
     "module": "kta_calisma_karti",
     "name": "KTA Calisma Karti Settings",
