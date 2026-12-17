@@ -40,9 +40,22 @@
 
 <h3>🔄 Senkronizasyon ve UI Yenileme</h3>
 
+<p>Frontend ekranları (<code>list-calisma-cards</code> ve <code>view-calisma-karti</code>), periyodik veritabanı yoklaması (polling) yerine Frappe v15'in yerleşik <strong>3 odalı (room-scoped) gerçek zamanlı Socket.IO</strong> mimarisini kullanır. Sunucu tarafında (<code>realtime.py</code>) aynı veritabanı işlemi (transaction) içindeki güncellemeler tekilleştirilir (coalescing) ve yalnızca işlem başarıyla commit edildiğinde yayınlanır (rollback durumunda yayın iptal edilir). Yetki ve yenileme aralıkları oturum açılışında <code>frappe.boot</code> (<code>kta_can_view_all_cards</code>, <code>kta_my_employee</code>, <code>kta_calisma_karti_refresh</code>) üzerinden istemciye iletilir; böylece istemciler ayrıca <code>KTA Calisma Karti Settings</code> sorgusu atmaz ve yetki kaynaklı 403 hataları önlenir.</p>
+
 <ul>
-<li><strong>Liste / Detay Yenileme Aralığı (Sn) (<code>liste_yenileme_araligi_sn</code>, <code>detay_yenileme_araligi_sn</code>):</strong> Sahadaki tablet sayısına göre sunucu yükünü (API Rate Limit) ayarlamak için kullanılır. Frontend ekranlarının (Liste ve İç kart) arka planda veritabanını kaç saniyede bir yoklayacağını belirler.</li>
+<li><strong>3 Hedefli Realtime Odası:</strong>
+<ul>
+<li><strong>Operatör Odası (<code>user:{user}</code> &rarr; <code>kta_calisma_karti:my_cards_changed</code>):</strong> Yalnızca ilgili kartın mevcut veya önceki operatörüne bağlı aktif kullanıcıya gönderilir. Operatörler (<code>admin_roles</code> dışındaki kullanıcılar) tüm kartların yayınlandığı <code>doctype</code> odasına asla abone olmaz.</li>
+<li><strong>Tüm Kartlar Yönetici Odası (<code>doctype:Calisma Karti</code> &rarr; <code>kta_calisma_karti:list_changed</code>):</strong> Yalnızca tüm kartları izlemeye yetkili rollerin (<code>admin_roles</code>) liste ekranı aktifken katıldığı odadır. Kullanıcı başka bir Desk sayfasına geçtiğinde abonelik otomatik duraklatılır; geri dönüldüğünde filtre ve kaydırma konumu korunarak tek bir sessiz yenileme çalıştırılır.</li>
+<li><strong>Tekil Kart Detay Odası (<code>doc:Calisma Karti/{name}</code> &rarr; <code>kta_calisma_karti:doc_changed</code>):</strong> Yalnızca ilgili kartın detay ekranını (<code>view-calisma-karti</code>) açık tutan istemcilere yayınlanır.</li>
+</ul></li>
+<li><strong>Liste Yenileme Aralığı (Saniye) (<code>liste_yenileme_araligi_sn</code> &mdash; Standart: <code>30</code> sn):</strong> Yalnızca tüm kartları izleyen yetkili rollerin (<code>admin_roles</code>) liste ekranı için throttle aralığıdır. Operatörler kendi kartları için kısa debounce (<code>1.5</code> sn) ile yalnızca kendi değişikliklerinde sessizce yenilenir.</li>
+<li><strong>Detay Yenileme Aralığı (Saniye) (<code>detay_yenileme_araligi_sn</code> &mdash; Standart: <code>3</code> sn):</strong> Kart detay ekranına dışarıdan seri güncelleme geldiğinde uygulanacak minimum yenileme aralığıdır. Kendi işlemlerinde (<code>2</code> sn self-echo bastırma penceresi ve sessiz yerinde yenileme ile) ekran titremez ve iskelet (skeleton) flaşı oluşmaz; bekleyen güncelleme rozeti (<em>Bekleyen güncellemeler var...</em>) tıklanarak (<em>Şimdi Yenile</em>) anında yenilenebilir.</li>
 </ul>
+
+<div class="kta-doc-info">
+  <strong>Üretim Ortamı ve Yetki Notu:</strong> Gerçek zamanlı dinleme durum günlükleri yalnızca <code>developer_mode</code> açıkken tarayıcı konsoluna yazılır. Kalite rolleri (<code>KTA Kalite Kullanıcısı</code>, <code>KTA Kalite Yöneticisi</code>, <code>Quality Manager</code>) hem liste ve detay sayfalarına hem de <code>Calisma Karti</code> (<code>permlevel: 0</code>) üzerinde okuma yetkisine sahip olduğundan oda abonelikleri 403 hatası olmadan çalışır.
+</div>
 
 <h3>🛑 Kart Geçiş ve Duruş Kontrolleri</h3>
 
@@ -190,6 +203,11 @@
   <td style="text-align:left;">Kaliteci bir çalışma kartının verisini değiştiremiyor (Kilitli)</td>
   <td style="text-align:left;"><strong>KTA Calisma Karti Settings</strong></td>
   <td style="text-align:left;"><code>admin_roles</code> listesine kalitecinin Frappe rolünü ekleyin.</td>
+</tr>
+<tr>
+  <td style="text-align:left;">Liste veya kart detayındaki canlı (realtime) yenileme aralığını ayarlamak</td>
+  <td style="text-align:left;"><strong>KTA Calisma Karti Settings</strong></td>
+  <td style="text-align:left;">Yetkili liste için <code>liste_yenileme_araligi_sn</code> (Standart: <code>30</code> sn), detay ekranı dış güncellemeleri için <code>detay_yenileme_araligi_sn</code> (Standart: <code>3</code> sn) değerini güncelleyin.</td>
 </tr>
 <tr>
   <td style="text-align:left;">X operasyonunda Krimp formunu görmek istiyoruz</td>
