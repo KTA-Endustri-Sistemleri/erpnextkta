@@ -49,7 +49,7 @@ const docname = computed(() => {
 });
 
 const {
-  loading, doc, load, checkActiveCardData, callIslem,
+  loading, doc, load, refreshNow, checkActiveCardData, callIslem,
   updateQC, addHurda, updateHurda, deleteHurda,
   addIdcOlcumu, updateIdcOlcumu, deleteIdcOlcumu,
   addKrimpOlcumu, updateKrimpOlcumu, deleteKrimpOlcumu,
@@ -377,8 +377,8 @@ watch(
     <CkTopbar :onBack="backToList" :onOpenForm="openForm" />
 
     <Transition name="ck-slide-down">
-      <div v-if="pendingUpdate && !loading" class="ck-pending-floating">
-        <span class="ck-dot"></span>{{ __("Bekleyen güncellemeler var...") }}</div>
+      <button type="button" v-if="pendingUpdate && !loading" class="ck-pending-floating" :title="__('Şimdi Yenile')" @click="refreshNow">
+        <span class="ck-dot"></span>{{ __("Bekleyen güncellemeler var...") }}</button>
     </Transition>
 
     <div v-if="loading" class="ck-muted">{{ __("Yükleniyor...") }}</div>
@@ -492,30 +492,20 @@ watch(
 <style>
 /* Pending Update Indicator */
 .ck-pending-floating {
-  position: fixed;
-  top: 70px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--ck-info-bg);
-  color: var(--ck-info);
-  padding: 6px 14px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 700;
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 100;
+  display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px);
+  background: var(--ck-info-bg); color: var(--ck-info); padding: 6px 14px; border-radius: 20px;
+  font-family: inherit; font-size: 12px; font-weight: 700; line-height: 1.3; text-align: center;
+  border: 1px solid var(--ck-info-border); backdrop-filter: blur(12px);
+  box-shadow: 0 4px 12px var(--ck-glass-shadow); cursor: pointer; pointer-events: auto; appearance: none;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
 }
+.ck-pending-floating:hover { background: var(--ck-info-hover-bg); }
+.ck-pending-floating:focus-visible { outline: 2px solid var(--ck-info); outline-offset: 2px; }
+.ck-pending-floating:active { transform: translateX(-50%) scale(0.98); }
 
 .ck-dot {
-  width: 8px;
-  height: 8px;
-  background: var(--ck-info);
-  border-radius: 50%;
+  width: 8px; height: 8px; flex-shrink: 0; background: var(--ck-info); border-radius: 50%;
   animation: ck-pulse 1.5s infinite;
 }
 
@@ -578,6 +568,7 @@ watch(
   --ck-warning-bg: var(--alert-warning-bg, rgba(245, 158, 11, .16));
   --ck-success-bg: var(--alert-success-bg, rgba(34, 197, 94, .14));
   --ck-info-bg: var(--alert-info-bg, rgba(59, 130, 246, .14));
+  --ck-info-hover-bg: rgba(59, 130, 246, .22); --ck-info-border: rgba(59, 130, 246, .3);
 }
 
 [data-theme="dark"] {
@@ -594,7 +585,8 @@ watch(
   --ck-danger-bg: rgba(239, 68, 68, 0.18);
   --ck-warning-bg: rgba(245, 158, 11, 0.18);
   --ck-success-bg: rgba(34, 197, 94, 0.18);
-  --ck-info-bg: rgba(59, 130, 246, 0.18);
+  --ck-info: var(--info, #60a5fa); --ck-info-bg: rgba(59, 130, 246, 0.18);
+  --ck-info-hover-bg: rgba(59, 130, 246, 0.28); --ck-info-border: rgba(96, 165, 250, 0.35);
 }
 
 /* =========================
