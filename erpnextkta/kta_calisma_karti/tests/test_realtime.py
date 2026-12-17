@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 import importlib
+import json
 import sys
+import unittest
 from contextlib import contextmanager
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe.utils import cint
 
 from erpnextkta.kta_calisma_karti.realtime import publish_calisma_karti_changed
-from erpnextkta.tests.test_utils import KTAUnitTestCase
+from erpnextkta.tests.test_utils import KTABaseTestCase, KTAUnitTestCase
 
 
 class _LocalCallbackList(list):
@@ -68,6 +72,10 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
     def setUp(self):
         super().setUp()
         self._orig_user = getattr(frappe.session, "user", "Administrator")
+        self._had_ignore_permissions = hasattr(frappe.flags, "ignore_permissions")
+        self._orig_ignore_permissions = getattr(
+            frappe.flags, "ignore_permissions", None
+        )
         frappe.set_user("Administrator")
         self._clear_realtime_state()
         self._after_commit = _LocalCallbackList()
@@ -76,6 +84,10 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
     def tearDown(self):
         self._clear_realtime_state()
         frappe.set_user(self._orig_user)
+        if self._had_ignore_permissions:
+            frappe.flags.ignore_permissions = self._orig_ignore_permissions
+        elif hasattr(frappe.flags, "ignore_permissions"):
+            delattr(frappe.flags, "ignore_permissions")
         super().tearDown()
 
     def _clear_realtime_state(self):
@@ -1012,3 +1024,212 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
             if c.args[0] == "kta_calisma_karti:my_cards_changed"
         ]
         self.assertEqual(my_card_users, ["shared@kta.com"])
+
+
+class TestCalismaKartiRealtimeSchemaAndSetup(KTAUnitTestCase):
+    @staticmethod
+    def _module_root() -> Path:
+        return Path(__file__).resolve().parents[1]
+
+    def test_settings_and_page_json_defaults_and_roles(self):
+        root = self._module_root()
+        settings = json.loads(
+            (
+                root
+                / "doctype"
+                / "kta_calisma_karti_settings"
+                / "kta_calisma_karti_settings.json"
+            ).read_text(encoding="utf-8")
+        )
+        list_page = json.loads(
+            (
+                root / "page" / "list_calisma_cards" / "list_calisma_cards.json"
+            ).read_text(encoding="utf-8")
+        )
+        view_page = json.loads(
+            (
+                root / "page" / "view_calisma_karti" / "view_calisma_karti.json"
+            ).read_text(encoding="utf-8")
+        )
+
+        fields_by_name = {
+            f["fieldname"]: f for f in settings.get("fields", []) if f.get("fieldname")
+        }
+        liste_field = fields_by_name["liste_yenileme_araligi_sn"]
+        detay_field = fields_by_name["detay_yenileme_araligi_sn"]
+
+        self.assertEqual(liste_field.get("default"), "30")
+        self.assertEqual(
+            liste_field.get("description"),
+            "Tüm kartları izleyen yetkili kullanıcıların liste ekranı için minimum "
+            "yenileme aralığı (saniye). Operatörler kendi kartları için anlık "
+            "(kısa debounce ile) güncellenir.",
+        )
+        self.assertEqual(detay_field.get("default"), "3")
+        self.assertEqual(
+            detay_field.get("description"),
+            "Kart detay ekranına dışarıdan seri güncelleme geldiğinde uygulanacak "
+            "minimum yenileme aralığı (saniye).",
+        )
+
+        list_roles = {r["role"] for r in list_page.get("roles", [])}
+        view_roles = {r["role"] for r in view_page.get("roles", [])}
+        expected_roles = {
+            "Quality Manager",
+            "KTA Çalışma Kartı Yöneticisi",
+            "KTA Kalite Yöneticisi",
+        }
+        self.assertTrue(expected_roles.issubset(list_roles))
+        self.assertTrue(expected_roles.issubset(view_roles))
+        self.assertEqual(list_roles, view_roles)
+
+    def test_setup_permissions_grants_quality_roles_calisma_karti_read_unit(self):
+        from erpnextkta.kta_calisma_karti.setup import setup_permissions
+
+        stored_perms: list[dict] = [
+            {
+                "doctype": "Custom DocPerm",
+                "parent": "Calisma Karti",
+                "role": "KTA Kalite Kullanıcısı",
+                "permlevel": 0,
+                "read": 0,
+                "write": 1,
+            },
+            {
+                "doctype": "Custom DocPerm",
+                "parent": "Calisma Karti Alt Operasyon Kayitlari",
+                "role": "KTA Kalite Yöneticisi",
+                "permlevel": 1,
+                "read": 0,
+                "write": 0,
+            },
+        ]
+
+        def _fake_delete(doctype, filters):
+            if doctype != "Custom DocPerm":
+                return
+            stored_perms[:] = [
+                row
+                for row in stored_perms
+                if not all(row.get(k) == v for k, v in filters.items())
+            ]
+
+        def _fake_get_doc(payload):
+            def _insert(ignore_permissions=False):
+                self.assertTrue(ignore_permissions)
+                stored_perms.append(dict(payload))
+
+            return SimpleNamespace(insert=_insert)
+
+        with (
+            patch.object(frappe.db, "delete", side_effect=_fake_delete),
+            patch("frappe.get_doc", side_effect=_fake_get_doc),
+            patch.object(frappe.db, "commit") as mock_commit,
+        ):
+            setup_permissions()
+
+        self.assertEqual(mock_commit.call_count, 1)
+
+        def _find(parent: str, role: str, permlevel: int) -> list[dict]:
+            return [
+                row
+                for row in stored_perms
+                if row.get("parent") == parent
+                and row.get("role") == role
+                and cint(row.get("permlevel")) == permlevel
+            ]
+
+        for role in (
+            "KTA Kalite Kullanıcısı",
+            "KTA Kalite Yöneticisi",
+            "Quality Manager",
+        ):
+            rows_lvl0 = _find("Calisma Karti", role, 0)
+            self.assertEqual(
+                len(rows_lvl0),
+                1,
+                f"Expected single Calisma Karti permlevel=0 row for {role}",
+            )
+            self.assertEqual(cint(rows_lvl0[0].get("read")), 1)
+            for flag in ("write", "create", "delete", "submit", "cancel", "amend"):
+                self.assertEqual(cint(rows_lvl0[0].get(flag)), 0)
+
+            rows_lvl1 = _find("Calisma Karti", role, 1)
+            self.assertEqual(
+                len(rows_lvl1),
+                1,
+                f"Expected single Calisma Karti permlevel=1 row for {role}",
+            )
+            self.assertEqual(cint(rows_lvl1[0].get("read")), 1)
+            self.assertEqual(cint(rows_lvl1[0].get("write")), 1)
+
+        sub_op_rows = _find(
+            "Calisma Karti Alt Operasyon Kayitlari", "KTA Kalite Yöneticisi", 1
+        )
+        self.assertEqual(len(sub_op_rows), 1)
+        self.assertEqual(cint(sub_op_rows[0].get("read")), 1)
+        self.assertEqual(cint(sub_op_rows[0].get("write")), 1)
+
+
+@unittest.skipUnless(
+    getattr(frappe, "local", None) and getattr(frappe.local, "site", None),
+    "Requires live Frappe site DB",
+)
+class TestCalismaKartiRealtimePermissions(KTABaseTestCase):
+    def test_setup_permissions_grants_quality_roles_calisma_karti_read(self):
+        from erpnextkta.kta_calisma_karti.setup import (
+            create_kta_roles,
+            setup_permissions,
+        )
+
+        create_kta_roles()
+        setup_permissions()
+
+        for role in (
+            "KTA Kalite Kullanıcısı",
+            "KTA Kalite Yöneticisi",
+            "Quality Manager",
+        ):
+            rows = frappe.get_all(
+                "Custom DocPerm",
+                filters={"parent": "Calisma Karti", "role": role, "permlevel": 0},
+                fields=[
+                    "read",
+                    "write",
+                    "create",
+                    "delete",
+                    "submit",
+                    "cancel",
+                    "amend",
+                ],
+            )
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(cint(rows[0].read), 1)
+            for flag in ("write", "create", "delete", "submit", "cancel", "amend"):
+                self.assertEqual(cint(rows[0].get(flag)), 0)
+
+        qm_lvl1 = frappe.get_all(
+            "Custom DocPerm",
+            filters={
+                "parent": "Calisma Karti",
+                "role": "Quality Manager",
+                "permlevel": 1,
+            },
+            fields=["read", "write"],
+        )
+        self.assertEqual(len(qm_lvl1), 1)
+        self.assertEqual(cint(qm_lvl1[0].read), 1)
+        self.assertEqual(cint(qm_lvl1[0].write), 1)
+
+        sub_op_mgr = frappe.get_all(
+            "Custom DocPerm",
+            filters={
+                "parent": "Calisma Karti Alt Operasyon Kayitlari",
+                "role": "KTA Kalite Yöneticisi",
+                "permlevel": 1,
+            },
+            fields=["read", "write"],
+        )
+        self.assertEqual(len(sub_op_mgr), 1)
+        self.assertEqual(cint(sub_op_mgr[0].read), 1)
+        self.assertEqual(cint(sub_op_mgr[0].write), 1)
