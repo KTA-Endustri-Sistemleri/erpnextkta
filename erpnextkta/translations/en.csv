@@ -2600,3 +2600,199 @@ Aşağıdaki {0} koli için Zebra yazıcıdan güncel etiket basılacaktır. Sto
 Yazıcı,Printer
 Etiketleri Bas ({0}),Print Labels ({0})
 Etiketi Bas,Print Label
+QR Scanner,QR Scanner
+QR Scan Record,QR Scan Record
+QR Scan Lock Log,QR Scan Lock Log
+QR Scan Settings,QR Scan Settings
+QR Scanner Settings,QR Scanner Settings
+Locked Users,Locked Users
+QR Scanner User,QR Scanner User
+QR Scanner Manager,QR Scanner Manager
+Kısa Yollar,Shortcuts
+Scanned QR Codes List,Scanned QR Codes List
+Kilitli Kullanıcılar,Locked Users
+Kilit Geçmişi (Lock Log),Lock History (Lock Log)
+Core,Core
+QR Code,QR Code
+Scan Time,Scan Time
+Scanned By,Scanned By
+Scanned Via,Scanned Via
+Device ID,Device ID
+Status,Status
+Is Duplicate,Is Duplicate
+Metadata (JSON),Metadata (JSON)
+Device & Client,Device & Client
+Input Method,Input Method
+Device UUID,Device UUID
+Device Label,Device Label
+Device Vendor,Device Vendor
+Device Model,Device Model
+Client Platform,Client Platform
+Client Language,Client Language
+Hardware Threads,Hardware Threads
+Screen (WxH),Screen (WxH)
+User Agent,User Agent
+IP Address,IP Address
+Work Card Integration,Work Card Integration
+Work Card,Work Card
+Sub Operation,Sub Operation
+Sub Operation Row,Sub Operation Row
+QR Sync Status,QR Sync Status
+Reversed By,Reversed By
+Reversed At,Reversed At
+Locked User,Locked User
+Locked At,Locked At
+Duplicate Type,Duplicate Type
+Duplicate QR Code,Duplicate QR Code
+Original Scan Time,Original Scan Time
+Original Scanned By,Original Scanned By
+Unlocked By,Unlocked By
+Unlocked At,Unlocked At
+UI,UI
+Success Toast (ms),Success Toast (ms)
+Beep Enabled,Beep Enabled
+Vibrate Enabled,Vibrate Enabled
+Debounce (ms),Debounce (ms)
+Auto Focus Back,Auto Focus Back
+Burst Silence (ms),Burst Silence (ms)
+Loading Enabled,Loading Enabled
+UI Cooldown (ms),UI Cooldown (ms)
+Lock & Security,Lock & Security
+Lock on Duplicate,Lock on Duplicate
+Consecutive Scan Window (sec),Consecutive Scan Window (sec)
+Expected QR Length,Expected QR Length
+QR Integration Settings,QR Integration Settings
+QR Integration Enabled,QR Integration Enabled
+QR Scanner Rules,QR Scanner Rules
+Item Code Position,Item Code Position
+Item Code Start Index,Item Code Start Index
+Item Code Length,Item Code Length
+Item Code Source,Item Code Source
+Enforce Target Qty Limit,Enforce Target Qty Limit
+Auto Finish on Switch,Auto Finish on Switch
+QR Synced,QR Synced
+USB Scanner,USB Scanner
+Mobile Camera,Mobile Camera
+Manual,Manual
+API,API
+Mobile App,Mobile App
+New,New
+Validated,Validated
+Rejected,Rejected
+Unlinked,Unlinked
+Synced,Synced
+Reversed,Reversed
+Locked,Locked
+Unlocked,Unlocked
+Consecutive,Consecutive
+Historical,Historical
+Legacy,Legacy
+End,End
+Start,Start
+Range,Range
+Customer Item Code,Customer Item Code
+QR,QR
+QR Senkronize,QR Synced
+Input girişinden sonra kısa süreli loading/cooldown uygula,Apply a short loading/cooldown after input submission.
+Input’u bu süre boyunca kilitle (ms),Lock input for this duration (ms).
+Aynı kullanıcının en son taradığı barkodu bu süre içinde tekrar okutması 'Arka Arkaya Okutma' sayılır (0 veya negatif: süre sınırı yok).,Rescanning the same user's most recent barcode within this window counts as 'Consecutive' (0 or negative: no time limit).
+Required QR character length. Set to 0 to disable global length validation and delegate to sub-operation rules.,Required QR character length. Set to 0 to disable global length validation and delegate to sub-operation rules.
+"When enabled, valid scans on QR Scanner require an open QR-enabled work card.","When enabled, valid scans on QR Scanner require an open QR-enabled work card."
+Set to 0 to allow any non-empty QR length for this sub-operation.,Set to 0 to allow any non-empty QR length for this sub-operation.
+Zero-based start index when Item Code Position is Range.,Zero-based start index when Item Code Position is Range.
+You do not have permission to access work card status.,You do not have permission to access work card status.
+You do not have permission to check lock status.,You do not have permission to check lock status.
+You do not have permission to unlock users.,You do not have permission to unlock users.
+Target user is required.,Target user is required.
+Target user does not exist.,Target user does not exist.
+Lock record not found.,Lock record not found.
+Lock record does not belong to target user.,Lock record does not belong to target user.
+No active lock found for this user.,No active lock found for this user.
+Unlock signal sent.,Unlock signal sent.
+You do not have permission to scan QR codes.,You do not have permission to scan QR codes.
+Empty QR code,Empty QR code
+QR code must be exactly {0} characters.,QR code must be exactly {0} characters.
+A duplicate was previously scanned. Please unlock first.,A duplicate was previously scanned. Please unlock first.
+Concurrent duplicate scan blocked; the QR code was already scanned.,Concurrent duplicate scan blocked; the QR code was already scanned.
+QR Code is required,QR Code is required
+Only QR Scanner Managers can reject QR Scan Records.,Only QR Scanner Managers can reject QR Scan Records.
+Only QR Scanner Managers can delete QR Scan Records.,Only QR Scanner Managers can delete QR Scan Records.
+"Linked Work Card {0} is already closed or submitted, so its quantity was not automatically decremented. Please adjust manually if needed.","Linked Work Card {0} is already closed or submitted, so its quantity was not automatically decremented. Please adjust manually if needed."
+Beklenen QR uzunluğu negatif olamaz.,Expected QR length cannot be negative.
+Ürün kodu uzunluğu 0'dan büyük olmalıdır.,Item Code length must be greater than 0.
+Ürün kodu başlangıç indeksi negatif olamaz.,Item Code start index cannot be negative.
+Ana operasyon ({0}) altında zaten aktif bir QR alt operasyonu ({1}) tanımlı. Aynı anda yalnızca bir aktif QR alt operasyonuna izin verilir.,An active QR sub-operation ({1}) is already defined under parent operation ({0}). Only one active QR sub-operation is allowed at a time.
+QR tarayıcı ile senkronize edilen satırlar yalnızca yetkili yöneticiler tarafından düzenlenebilir veya silinebilir.,Rows synced by the QR scanner can only be edited or deleted by authorized managers.
+Bu alt operasyon QR tarayıcı ile otomatik sayılır; manuel kayıt eklenemez.,This sub-operation is counted automatically by the QR scanner; manual entries cannot be added.
+Kullanıcınıza bağlı Çalışan (Employee) kaydı bulunamadı. Lütfen yöneticinizden kullanıcı eşleşmesini tamamlamasını isteyin.,No Employee record linked to your user was found. Please ask your manager to complete the user mapping.
+Bu ürün için açık Çalışma Kartınız bulunamadı. Lütfen yetkilinizden Çalışma Kartı açmasını isteyin.,No open Work Card was found for this item. Please ask your supervisor to open a Work Card.
+Bu ürüne ait açık Çalışma Kartlarının İş Emri hedef adedi ({0}/{1}) doldu. Yeni İş Emri için yetkilinizden Çalışma Kartı açmasını isteyin.,The Work Order target quantity ({0}/{1}) for open Work Cards of this item has been reached. Please ask your supervisor to open a Work Card for a new Work Order.
+Bu ürüne ait açık Çalışma Kartlarının İş Emri kapalı veya iptal edilmiş. Yeni İş Emri için yetkilinizden Çalışma Kartı açmasını isteyin.,The Work Order for open Work Cards of this item is closed or cancelled. Please ask your supervisor to open a Work Card for a new Work Order.
+Bakım ekibi bildirilen arızayı tamamlamadan bu kartta üretime devam edilemez.,Production cannot resume on this card until the maintenance team completes the reported breakdown.
+USB / Keyboard Wedge,USB / Keyboard Wedge
+Scan with USB scanner or type and press Enter,Scan with USB scanner or type and press Enter
+"States are displayed as opaque overlays inside the card. On duplicate, scanning is locked until a manager unlocks it remotely.","States are displayed as opaque overlays inside the card. On duplicate, scanning is locked until a manager unlocks it remotely."
+Çalışma Kartı Durumu,Work Card Status
+Çalışma Kartı durumu yükleniyor...,Loading Work Card status...
+Hedef Tamamlandı,Target Reached
+Alt Operasyon,Sub Operation
+Sıradaki Açık Kartlar,Upcoming Open Cards
+Kullanıcınıza bağlı Çalışan kaydı bulunamadı. Lütfen yöneticinizden kullanıcı eşleşmesini tamamlamasını isteyin.,No Employee record linked to your user was found. Please ask your manager to complete the user mapping.
+Üzerinizde açık QR Çalışma Kartı bulunmuyor. Tarama öncesi yetkilinizden Çalışma Kartı açmasını isteyin.,You have no open QR Work Cards. Please ask your supervisor to open a Work Card before scanning.
+Processing...,Processing...
+"Submitting record, please wait.","Submitting record, please wait."
+Saved,Saved
+Document: {0},Document: {0}
+Done.,Done.
+Otomatik Tamamlanan Kartlar: {0},Auto-Finished Cards: {0}
+Warning,Warning
+QR code must be exactly {0} characters. Please rescan.,QR code must be exactly {0} characters. Please rescan.
+Cannot process scan. Please check your active Work Card.,Cannot process scan. Please check your active Work Card.
+Duplicate: already scanned.,Duplicate: already scanned.
+Operation failed.,Operation failed.
+Server unreachable.,Server unreachable.
+Kilit yönetici tarafından kaldırıldı.,Lock was removed by a manager.
+Kilit hâlâ aktif — yönetici onayı bekleniyor.,Lock is still active — awaiting manager approval.
+Sunucudan geçersiz yanıt alındı. Lütfen tekrar deneyin.,Invalid response received from server. Please try again.
+Sunucuya ulaşılamadı. Lütfen tekrar deneyin.,Could not reach the server. Please try again.
+Arka Arkaya Okutma,Consecutive Scan
+Geçmiş Kayıt Tekrarı,Historical Repeat
+Eski Kilit,Legacy Lock
+Erişim Kilitlendi,Access Locked
+Mükerrer barkod okutulduğu için tarama durduruldu.,Scanning was stopped because a duplicate barcode was scanned.
+Tekrar Tipi: {0},Repeat Type: {0}
+Kilitlenme,Locked At
+Kilidin kaldırılması için yetkilinize bildirin.,Notify your supervisor to remove the lock.
+Kontrol Ediliyor...,Checking...
+Durumu Kontrol Et,Check Status
+Son kontrol: {0},Last checked: {0}
+Kilit Yönetimi Sekmeleri,Lock Management Tabs
+Aktif Kilitliler ({0}),Active Locks ({0})
+Kilit Geçmişi,Lock History
+Tüm Kayıtlar,All Records
+Kilitli kullanıcılar yükleniyor...,Loading locked users...
+Kilitli Kullanıcılar Yüklenemedi,Failed To Load Locked Users
+Harika! Kilitli hiçbir kullanıcı yok.,Great! There are no locked users.
+Saha operasyonu kesintisiz devam ediyor.,Shopfloor operations are running without interruption.
+Son yenileme başarısız oldu: {0},Last refresh failed: {0}
+Kilit,Lock
+İlk Okutma,First Scan
+Açılıyor...,Unlocking...
+Kilidi Kaldır,Unlock
+Kilit geçmişi yükleniyor...,Loading lock history...
+Kilit Geçmişi Yüklenemedi,Failed To Load Lock History
+Henüz kilit geçmişi kaydı bulunmuyor.,No lock history records found yet.
+Oluşan kilit ve kilit açma işlemleri burada listelenir.,Lock and unlock events are listed here.
+Kilidi Açan,Unlocked By
+Açılma,Unlocked At
+Kilidi Kaldırma Onayı,Unlock Confirmation
+Bu barkod daha önce farklı bir zamanda veya başka bir operatör tarafından okutulmuş. Kilidi kaldırmadan önce ilk okutma bilgilerini doğrulayın:,This barcode was previously scanned at another time or by another operator. Verify the first scan details before unlocking:
+Barkod (QR),Barcode (QR)
+İlk Okutma Zamanı,First Scan Time
+İlk Okutan,First Scanned By
+Onayla ve Kilidi Kaldır,Confirm and Unlock
+Kilitli kullanıcılar alınamadı. Bağlantınızı veya oturumunuzu kontrol edin.,Could not fetch locked users. Check your connection or session.
+Kilit geçmişi alınamadı. Bağlantınızı veya oturumunuzu kontrol edin.,Could not fetch lock history. Check your connection or session.
+Kullanıcının kilidi kaldırıldı.,User has been unlocked.
+Kilit kaldırılamadı.,Failed to remove lock.
+Kilit kaldırılırken bir hata oluştu.,An error occurred while removing the lock.
