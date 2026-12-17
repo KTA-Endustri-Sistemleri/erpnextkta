@@ -158,6 +158,7 @@ def setup_permissions():
         "KTA Çalışma Kartı Kullanıcısı",
         "KTA Çalışma Kartı Yöneticisi",
         "KTA Kalite Kullanıcısı",
+        "KTA Kalite Yöneticisi",
     ]
 
     # Accurate transcription from the provided image
@@ -288,6 +289,42 @@ def setup_permissions():
             "read": 1,
             "write": 1,
             "permlevel": 2,
+        },
+        {
+            "parent": "Calisma Karti",
+            "role": "KTA Kalite Kullanıcısı",
+            "read": 1,
+            "write": 0,
+            "create": 0,
+            "delete": 0,
+            "submit": 0,
+            "cancel": 0,
+            "amend": 0,
+            "permlevel": 0,
+        },
+        {
+            "parent": "Calisma Karti",
+            "role": "KTA Kalite Yöneticisi",
+            "read": 1,
+            "write": 0,
+            "create": 0,
+            "delete": 0,
+            "submit": 0,
+            "cancel": 0,
+            "amend": 0,
+            "permlevel": 0,
+        },
+        {
+            "parent": "Calisma Karti",
+            "role": "Quality Manager",
+            "read": 1,
+            "write": 0,
+            "create": 0,
+            "delete": 0,
+            "submit": 0,
+            "cancel": 0,
+            "amend": 0,
+            "permlevel": 0,
         },
         # Stock Entry
         {
@@ -894,6 +931,13 @@ def setup_permissions():
         {
             "parent": "Calisma Karti",
             "role": "KTA Kalite Yöneticisi",
+            "read": 1,
+            "write": 1,
+            "permlevel": 1,
+        },
+        {
+            "parent": "Calisma Karti",
+            "role": "Quality Manager",
             "read": 1,
             "write": 1,
             "permlevel": 1,

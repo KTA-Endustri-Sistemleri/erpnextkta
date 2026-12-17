@@ -4,7 +4,7 @@
  "docstatus": 0,
  "doctype": "Page",
  "idx": 0,
- "modified": "2026-02-10 15:02:05.436893",
+ "modified": "2026-12-17 00:18:00.000000",
  "modified_by": "Administrator",
  "module": "kta_calisma_karti",
  "name": "list-calisma-cards",
@@ -21,10 +21,19 @@
    "role": "Manufacturing User"
   },
   {
+   "role": "Quality Manager"
+  },
+  {
    "role": "KTA Kalite Kullan\u0131c\u0131s\u0131"
   },
   {
+   "role": "KTA Kalite Yöneticisi"
+  },
+  {
    "role": "KTA \u00c7al\u0131\u015fma Kart\u0131 Kullan\u0131c\u0131s\u0131"
+  },
+  {
+   "role": "KTA Çalışma Kartı Yöneticisi"
   },
   {
    "role": "Employee"

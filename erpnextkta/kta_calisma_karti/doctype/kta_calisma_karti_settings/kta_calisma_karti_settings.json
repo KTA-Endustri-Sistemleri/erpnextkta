@@ -70,14 +70,14 @@
             "fieldname": "liste_yenileme_araligi_sn",
             "fieldtype": "Int",
             "label": "Liste Yenileme Aral\u0131\u011f\u0131 (Saniye)",
-            "description": "Kullan\u0131c\u0131 say\u0131s\u0131 artt\u0131\u011f\u0131nda trafi\u011fi azaltmak i\u00e7in listeyi en fazla bu s\u00fcrede bir yeniler."
+            "description": "Tüm kartları izleyen yetkili kullanıcıların liste ekranı için minimum yenileme aralığı (saniye). Operatörler kendi kartları için anlık (kısa debounce ile) güncellenir."
         },
         {
-            "default": "10",
+            "default": "3",
             "fieldname": "detay_yenileme_araligi_sn",
             "fieldtype": "Int",
             "label": "Detay Yenileme Aral\u0131\u011f\u0131 (Saniye)",
-            "description": "Kart detay ekran\u0131n\u0131 en fazla bu s\u00fcrede bir yeniler."
+            "description": "Kart detay ekranına dışarıdan seri güncelleme geldiğinde uygulanacak minimum yenileme aralığı (saniye)."
         },
         {
             "fieldname": "sb_kart_gecis",
@@ -189,7 +189,7 @@
         }
     ],
     "issingle": 1,
-    "modified": "2026-12-01 18:48:00.000000",
+    "modified": "2026-12-17 00:18:00.000000",
     "modified_by": "Administrator",
     "module": "kta_calisma_karti",
     "name": "KTA Calisma Karti Settings",
