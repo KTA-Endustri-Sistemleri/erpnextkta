@@ -298,6 +298,11 @@ def _get_finalized_scrap_detail_ids(ck_hurdalar) -> set[str]:
     return {r[0] for r in rows}
 
 
+def _commit_if_not_deferred() -> None:
+    if not getattr(getattr(frappe, "flags", None), "kta_defer_hurda_commit", False):
+        frappe.db.commit()
+
+
 def sync_calisma_karti_hurdalar_to_se(ck_doc, method=None):
     """
     Triggered on Calisma Karti on_update.
@@ -405,7 +410,7 @@ def sync_calisma_karti_hurdalar_to_se(ck_doc, method=None):
             # Restore work_order in case validation cleared it
             if wo:
                 frappe.db.set_value("Stock Entry", se_name, "work_order", wo, update_modified=False)
-            frappe.db.commit()
+            _commit_if_not_deferred()
 
             # Write back stock_entry_detail_ids for any newly added rows
             if newly_appended_hurdalar:
@@ -432,13 +437,13 @@ def sync_calisma_karti_hurdalar_to_se(ck_doc, method=None):
                         frappe.db.set_value("Calisma Karti Hurda", h.name, "stock_entry_detail_id", matched.name, update_modified=False)
                         changed = True
                 if changed:
-                    frappe.db.commit()
+                    _commit_if_not_deferred()
         elif not is_new and se_doc.docstatus == 0:
             # All draft items removed — delete the Draft SE and clear the link
             try:
                 se_doc.delete(ignore_permissions=True)
                 frappe.db.set_value("Calisma Karti", ck_doc.name, "scrap_stock_entry", None, update_modified=False)
-                frappe.db.commit()
+                _commit_if_not_deferred()
             except Exception:
                 pass
 

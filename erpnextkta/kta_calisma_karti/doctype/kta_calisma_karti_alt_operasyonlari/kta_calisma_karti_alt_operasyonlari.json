@@ -13,7 +13,16 @@
         "is_active",
         "operasyon_tipi",
         "is_tuketim_hesaplanir",
-        "allowed_material_groups"
+        "allowed_material_groups",
+        "sb_qr_rules",
+        "qr_integration_enabled",
+        "qr_expected_length",
+        "qr_item_code_position",
+        "qr_item_code_start",
+        "qr_item_code_length",
+        "qr_item_code_source",
+        "qr_enforce_target_qty_limit",
+        "qr_auto_finish_on_switch"
     ],
     "fields": [
         {
@@ -63,12 +72,84 @@
             "label": "Allowed Material Groups",
             "description": "If empty, inherits from parent operation's allowed material groups.",
             "options": "KTA Sub Operation Allowed Material Groups"
+        },
+        {
+            "fieldname": "sb_qr_rules",
+            "fieldtype": "Section Break",
+            "label": "QR Scanner Rules"
+        },
+        {
+            "allow_on_submit": 1,
+            "default": "0",
+            "fieldname": "qr_integration_enabled",
+            "fieldtype": "Check",
+            "label": "QR Integration Enabled"
+        },
+        {
+            "allow_on_submit": 1,
+            "default": "33",
+            "depends_on": "eval:doc.qr_integration_enabled",
+            "description": "Set to 0 to allow any non-empty QR length for this sub-operation.",
+            "fieldname": "qr_expected_length",
+            "fieldtype": "Int",
+            "label": "Expected QR Length"
+        },
+        {
+            "allow_on_submit": 1,
+            "default": "End",
+            "depends_on": "eval:doc.qr_integration_enabled",
+            "fieldname": "qr_item_code_position",
+            "fieldtype": "Select",
+            "label": "Item Code Position",
+            "options": "End\nStart\nRange"
+        },
+        {
+            "allow_on_submit": 1,
+            "default": "0",
+            "depends_on": "eval:doc.qr_integration_enabled && doc.qr_item_code_position=='Range'",
+            "description": "Zero-based start index when Item Code Position is Range.",
+            "fieldname": "qr_item_code_start",
+            "fieldtype": "Int",
+            "label": "Item Code Start Index"
+        },
+        {
+            "allow_on_submit": 1,
+            "default": "10",
+            "depends_on": "eval:doc.qr_integration_enabled",
+            "fieldname": "qr_item_code_length",
+            "fieldtype": "Int",
+            "label": "Item Code Length"
+        },
+        {
+            "allow_on_submit": 1,
+            "default": "Item Code",
+            "depends_on": "eval:doc.qr_integration_enabled",
+            "fieldname": "qr_item_code_source",
+            "fieldtype": "Select",
+            "label": "Item Code Source",
+            "options": "Item Code\nCustomer Item Code"
+        },
+        {
+            "allow_on_submit": 1,
+            "default": "1",
+            "depends_on": "eval:doc.qr_integration_enabled",
+            "fieldname": "qr_enforce_target_qty_limit",
+            "fieldtype": "Check",
+            "label": "Enforce Target Qty Limit"
+        },
+        {
+            "allow_on_submit": 1,
+            "default": "1",
+            "depends_on": "eval:doc.qr_integration_enabled",
+            "fieldname": "qr_auto_finish_on_switch",
+            "fieldtype": "Check",
+            "label": "Auto Finish on Switch"
         }
     ],
     "grid_page_length": 50,
     "links": [],
     "is_submittable": 1,
-    "modified": "2026-02-26 00:00:00.000000",
+    "modified": "2026-12-17 01:36:00.000000",
     "modified_by": "Administrator",
     "module": "kta_calisma_karti",
     "name": "KTA Calisma Karti Alt Operasyonlari",

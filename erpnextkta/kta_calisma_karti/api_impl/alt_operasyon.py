@@ -2,7 +2,7 @@ from __future__ import annotations
 import json
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import cint, flt
 
 from ._helpers import (
     _assert_enjeksiyon_kalip_valid,
@@ -287,6 +287,52 @@ def _assert_enjeksiyon_kalip_hammadde_unique(doc, kalip_no: str, hammadde: str, 
                 )
 
 
+def _assert_qr_row_editable(row) -> None:
+    is_qr_synced = (
+        row.get("is_qr_synced", 0)
+        if hasattr(row, "get")
+        else getattr(row, "is_qr_synced", 0)
+    )
+    if cint(is_qr_synced or 0) == 1 and not has_admin_roles():
+        frappe.throw(
+            _(
+                "QR tarayıcı ile senkronize edilen satırlar yalnızca yetkili yöneticiler tarafından düzenlenebilir veya silinebilir."
+            ),
+            frappe.PermissionError,
+        )
+
+
+def _assert_not_qr_managed_subop(alt_operasyon: str) -> None:
+    if not alt_operasyon:
+        return
+    if (
+        cint(
+            frappe.db.get_single_value(
+                "KTA Calisma Karti Settings", "qr_integration_enabled"
+            )
+        )
+        != 1
+    ):
+        return
+    if (
+        cint(
+            frappe.db.get_value(
+                "KTA Calisma Karti Alt Operasyonlari",
+                alt_operasyon,
+                "qr_integration_enabled",
+            )
+        )
+        == 1
+        and not has_admin_roles()
+    ):
+        frappe.throw(
+            _(
+                "Bu alt operasyon QR tarayıcı ile otomatik sayılır; manuel kayıt eklenemez."
+            ),
+            frappe.PermissionError,
+        )
+
+
 @frappe.whitelist()
 def add_alt_operasyon_kaydi(
     calisma_karti: str,
@@ -302,6 +348,7 @@ def add_alt_operasyon_kaydi(
     doc.check_permission("write")
     _assert_can_write(doc)
     alt_operasyon = extract_alt_op_code(alt_operasyon)
+    _assert_not_qr_managed_subop(alt_operasyon)
     
     op_meta = frappe.db.get_value(
         "KTA Calisma Karti Operasyonlari", doc.operasyon,
@@ -598,7 +645,15 @@ def update_alt_operasyon_kaydi(
     doc = frappe.get_doc("Calisma Karti", calisma_karti)
     doc.check_permission("write")
     _assert_can_write(doc)
+    target_rows = [
+        r
+        for r in (doc.get("alt_operasyon_kayitlari") or [])
+        if (r.get("name") if hasattr(r, "get") else getattr(r, "name", None)) == row_id
+    ]
+    if target_rows:
+        _assert_qr_row_editable(target_rows[0])
     alt_operasyon = extract_alt_op_code(alt_operasyon)
+    _assert_not_qr_managed_subop(alt_operasyon)
     
     op_meta = frappe.db.get_value(
         "KTA Calisma Karti Operasyonlari", doc.operasyon,
@@ -754,6 +809,7 @@ def delete_alt_operasyon_kaydi(calisma_karti: str, row_id: str):
         frappe.throw(_("Kayıt bulunamadı."))
 
     row = to_remove[0]
+    _assert_qr_row_editable(row)
     _assert_qc_unlocked(doc, row)
 
     qi_name = (row.quality_inspection or "").strip()
