@@ -68,6 +68,21 @@ def _make_db_get_value(
     return _fake_get_value
 
 
+def _make_calisma_karti(**kwargs):
+    from erpnextkta.kta_calisma_karti.doctype.calisma_karti.calisma_karti import (
+        CalismaKarti,
+    )
+
+    doc = CalismaKarti.__new__(CalismaKarti)
+    doc.doctype = "Calisma Karti"
+    doc.name = kwargs.get("name")
+    doc.flags = frappe._dict()
+    doc._doc_before_save = None
+    for key, value in kwargs.items():
+        setattr(doc, key, value)
+    return doc
+
+
 class TestCalismaKartiRealtime(KTAUnitTestCase):
     def setUp(self):
         super().setUp()
@@ -438,11 +453,7 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
         self.assertEqual(mock_log.call_count, 3)
 
     def test_defer_realtime_flag_prevents_on_update_double_emit(self):
-        from erpnextkta.kta_calisma_karti.doctype.calisma_karti.calisma_karti import (
-            CalismaKarti,
-        )
-
-        doc = CalismaKarti(name="CK-001", operator="EMP-2")
+        doc = _make_calisma_karti(name="CK-001", operator="EMP-2")
         doc._doc_before_save = SimpleNamespace(operator="EMP-1")
         doc.db_set = MagicMock()
 
@@ -497,9 +508,6 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
             _auto_pause_other_active_cards,
             islem_yap,
         )
-        from erpnextkta.kta_calisma_karti.doctype.calisma_karti.calisma_karti import (
-            CalismaKarti,
-        )
 
         employees = {
             "EMP-1": {
@@ -510,7 +518,7 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
         }
         users = {"op1@kta.com": {"name": "op1@kta.com", "enabled": 1}}
 
-        doc = CalismaKarti(
+        doc = _make_calisma_karti(
             name="CK-001",
             operator="EMP-1",
             operasyon="OP-MAIN",
@@ -542,7 +550,7 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
         doc.save = MagicMock(side_effect=_fake_save)
         doc.submit = MagicMock(side_effect=_fake_submit)
 
-        old_doc = CalismaKarti(
+        old_doc = _make_calisma_karti(
             name="CK-OLD",
             operator="EMP-1",
             operasyon="OP-MAIN",
@@ -566,6 +574,9 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
                 return_value=["user_id", "company_email", "personal_email"],
             ),
             patch("frappe.get_doc", return_value=doc),
+            patch(
+                "frappe.utils.now_datetime", return_value=datetime(2026, 1, 1, 9, 0, 0)
+            ),
             patch("frappe.get_all", return_value=[]),
             patch("frappe.get_cached_value", return_value=0),
             patch(
@@ -615,9 +626,6 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
     def test_alt_operasyon_defers_on_update_and_commits_after_publish(self):
         with self._ensure_search_decorator():
             from erpnextkta.kta_calisma_karti.api_impl import alt_operasyon
-        from erpnextkta.kta_calisma_karti.doctype.calisma_karti.calisma_karti import (
-            CalismaKarti,
-        )
 
         employees = {
             "EMP-1": {
@@ -631,7 +639,7 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
         ao_row = frappe._dict(
             name="AO-1", alt_operasyon="OP-SUB", quality_inspection=""
         )
-        doc = CalismaKarti(
+        doc = _make_calisma_karti(
             name="CK-001",
             operator="EMP-1",
             operasyon="OP-MAIN",
@@ -716,9 +724,6 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
 
     def test_create_calisma_karti_passes_operator_and_flushes_on_commit(self):
         from erpnextkta.kta_calisma_karti.api_impl.create import create_calisma_karti
-        from erpnextkta.kta_calisma_karti.doctype.calisma_karti.calisma_karti import (
-            CalismaKarti,
-        )
 
         employees = {
             "EMP-1": {
@@ -745,7 +750,7 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
             qty=10,
             has_permission=MagicMock(return_value=True),
         )
-        ck_doc = CalismaKarti(name="CK-NEW", operator="EMP-1")
+        ck_doc = _make_calisma_karti(name="CK-NEW", operator="EMP-1")
         ck_doc.insert = MagicMock(side_effect=lambda: ck_doc.on_update())
         ck_doc.as_dict = MagicMock(return_value={"name": "CK-NEW", "operator": "EMP-1"})
 
@@ -803,10 +808,6 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
             with patch.dict(sys.modules, stubs):
                 tasks_mod = importlib.import_module("erpnextkta.tasks")
 
-        from erpnextkta.kta_calisma_karti.doctype.calisma_karti.calisma_karti import (
-            CalismaKarti,
-        )
-
         employees = {
             "EMP-1": {
                 "user_id": "op1@kta.com",
@@ -816,7 +817,7 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
         }
         users = {"op1@kta.com": {"name": "op1@kta.com", "enabled": 1}}
 
-        doc_submit = CalismaKarti(
+        doc_submit = _make_calisma_karti(
             name="CK-WEEKLY",
             operator="EMP-1",
             docstatus=0,
@@ -825,7 +826,7 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
         )
         doc_submit.submit = MagicMock(side_effect=lambda: doc_submit.on_update())
 
-        doc_close = CalismaKarti(
+        doc_close = _make_calisma_karti(
             name="CK-CLOSE",
             operator="EMP-1",
             operasyon="OP-1",
@@ -856,6 +857,7 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
             ),
             patch("frappe.get_all", return_value=[frappe._dict(name="CK-WEEKLY")]),
             patch("frappe.get_doc", return_value=doc_submit),
+            patch("frappe.logger", return_value=MagicMock()),
             patch(
                 "erpnextkta.kta_calisma_karti.api_impl.hurda.sync_calisma_karti_hurdalar_to_se"
             ),
@@ -883,6 +885,7 @@ class TestCalismaKartiRealtime(KTAUnitTestCase):
             patch("frappe.db.get_single_value", return_value=0),
             patch("frappe.get_all", return_value=[frappe._dict(name="CK-CLOSE")]),
             patch("frappe.get_doc", return_value=doc_close),
+            patch("frappe.logger", return_value=MagicMock()),
             patch.object(
                 tasks_mod, "now_datetime", return_value=datetime(2026, 1, 1, 16, 15)
             ),
