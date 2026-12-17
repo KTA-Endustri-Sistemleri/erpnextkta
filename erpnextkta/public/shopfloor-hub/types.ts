@@ -104,6 +104,7 @@ export interface WorkOrderContext {
   item_code: string;
   item_name: string;
   stock_uom?: string;
+  customer_packaging_qty?: number;
   qty: number;
   produced_qty: number;
   docstatus?: number;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import type { WorkOrderContext } from '../types';
+import { formatQtyDisplay } from '../utils/reworkHelpers';
 import WorkOrderPrintButton from './WorkOrderPrintButton.vue';
 import ReworkBadge from './rework/ReworkBadge.vue';
 
@@ -15,6 +16,7 @@ const copied = ref<boolean>(false);
 const targetQty = computed<number>(() => Number(props.context?.qty) || 0);
 const producedQty = computed<number>(() => Number(props.context?.produced_qty) || 0);
 const remainingQty = computed<number>(() => Math.max(0, targetQty.value - producedQty.value));
+const packagingQty = computed<number>(() => Number(props.context?.customer_packaging_qty) || 0);
 
 const progressPercent = computed<number>(() => {
   if (targetQty.value <= 0) return 0;
@@ -92,8 +94,12 @@ function copyWorkOrderNumber() {
         <span class="product-tag">{{ __('Ürün') }}</span>
         <span class="item-code">{{ context.item_code }}</span>
       </div>
-      <div v-if="context.item_name && context.item_name !== context.item_code" class="item-name">
-        {{ context.item_name }}
+      <div class="packaging-row">
+        <span class="packaging-label">{{ __('Paketleme Miktarı') }}</span>
+        <span v-if="packagingQty > 0" class="packaging-value">
+          {{ formatQtyDisplay(packagingQty) }} {{ context.stock_uom || __('Adet') }}
+        </span>
+        <span v-else class="packaging-value packaging-empty">—</span>
       </div>
     </div>
 
@@ -327,12 +333,41 @@ function copyWorkOrderNumber() {
   font-size: 1.1rem;
   font-weight: 800;
   color: var(--text-color, #0f172a);
+  min-width: 0;
+  word-break: break-word;
 }
 
-.item-name {
-  font-size: 0.88rem;
+.packaging-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.packaging-label {
+  background: var(--bg-color, #f1f5f9);
   color: var(--text-muted, #64748b);
-  line-height: 1.4;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.14rem 0.48rem;
+  border-radius: 0.35rem;
+}
+
+[data-theme='dark'] .packaging-label {
+  background: rgba(255, 255, 255, 0.08);
+  color: #94a3b8;
+}
+
+.packaging-value {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-color, #0f172a);
+}
+
+.packaging-empty {
+  color: var(--text-muted, #64748b);
+  font-weight: 600;
 }
 
 /* KPI Cards */

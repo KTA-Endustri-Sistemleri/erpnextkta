@@ -2552,3 +2552,4 @@ Bağlı {0} adet yevmiye fişi kaydı bulunduğu için İş Emri kalıcı olarak
 Üzerinde işlem yapılmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} bearbeitete Job-Karte(n) vorhanden sind."
 Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} Charge(n) in Lagerbewegungen oder Etiketten verwendet wurden."
 Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} verwendete Seriennummer(n) vorhanden sind."
+Paketleme Miktarı,Verpackungsmenge
