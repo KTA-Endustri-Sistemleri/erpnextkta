@@ -427,6 +427,7 @@ def add_alt_operasyon_kaydi(
 
     doc.flags.ignore_validate_update_after_submit = True
     doc.flags.ignore_links = True
+    doc.flags.kta_defer_realtime = True
     doc.save(ignore_permissions=True)
     frappe.db.commit()
     
@@ -438,7 +439,12 @@ def add_alt_operasyon_kaydi(
     doc.reload()
     _update_parent_qc_status_from_alt_ops(doc)
     
-    publish_calisma_karti_changed(calisma_karti, reason="alt_operasyon:add")
+    publish_calisma_karti_changed(
+        calisma_karti,
+        reason="alt_operasyon:add",
+        operator=getattr(doc, "operator", None),
+    )
+    frappe.db.commit()
     return new_ao_row.name
 
 
@@ -720,6 +726,7 @@ def update_alt_operasyon_kaydi(
 
     doc.flags.ignore_validate_update_after_submit = True
     doc.flags.ignore_links = True
+    doc.flags.kta_defer_realtime = True
     doc.save(ignore_permissions=True)
     frappe.db.commit()
 
@@ -727,7 +734,12 @@ def update_alt_operasyon_kaydi(
     doc.reload()
     _update_parent_qc_status_from_alt_ops(doc)
 
-    publish_calisma_karti_changed(calisma_karti, reason="alt_operasyon:update")
+    publish_calisma_karti_changed(
+        calisma_karti,
+        reason="alt_operasyon:update",
+        operator=getattr(doc, "operator", None),
+    )
+    frappe.db.commit()
     return row.name
 
 
@@ -760,6 +772,7 @@ def delete_alt_operasyon_kaydi(calisma_karti: str, row_id: str):
         doc.remove(r)
 
     doc.flags.ignore_validate_update_after_submit = True
+    doc.flags.kta_defer_realtime = True
     doc.save(ignore_permissions=True)
     frappe.db.commit()
 
@@ -767,7 +780,12 @@ def delete_alt_operasyon_kaydi(calisma_karti: str, row_id: str):
     doc.reload()
     _update_parent_qc_status_from_alt_ops(doc)
 
-    publish_calisma_karti_changed(calisma_karti, reason="alt_operasyon:delete")
+    publish_calisma_karti_changed(
+        calisma_karti,
+        reason="alt_operasyon:delete",
+        operator=getattr(doc, "operator", None),
+    )
+    frappe.db.commit()
     return True
 
 

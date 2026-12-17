@@ -32,9 +32,14 @@ def submit_draft_calisma_kartlari():
         frappe.flags.syncing_hurda_from_card = True
         try:
             doc = frappe.get_doc("Calisma Karti", k.name)
+            doc.flags.kta_defer_realtime = True
             doc.submit()
+            publish_calisma_karti_changed(
+                doc.name,
+                reason="scheduler:weekly_submit",
+                operator=getattr(doc, "operator", None),
+            )
             frappe.db.commit()
-            publish_calisma_karti_changed(doc.name, reason="scheduler:weekly_submit")
         except Exception as e:
             frappe.db.rollback()
             frappe.log_error(title=f"submit_draft_calisma_kartlari hatası: {k.name}", message=frappe.get_traceback())
@@ -141,6 +146,7 @@ def auto_close_timed_out_cards():
 
             if doc.docstatus == 1:
                 doc.flags.ignore_validate_update_after_submit = True
+            doc.flags.kta_defer_realtime = True
             prev_sync_flag = getattr(frappe.flags, "syncing_hurda_from_card", False)
             frappe.flags.syncing_hurda_from_card = True
             try:
@@ -165,10 +171,15 @@ def auto_close_timed_out_cards():
             except Exception:
                 frappe.log_error(title=f"auto_close sync_time_log_to_job_card hatası: {k.name}", message=frappe.get_traceback())
             
+            publish_calisma_karti_changed(
+                doc.name,
+                reason="scheduler:auto_close",
+                operator=getattr(doc, "operator", None),
+            )
             frappe.db.commit()
-            publish_calisma_karti_changed(doc.name, reason="scheduler:auto_close")
 
         except Exception as e:
+            frappe.db.rollback()
             frappe.log_error(title=f"auto_close_timed_out_cards hatası: {k.name}", message=frappe.get_traceback())
 
 def delete_old_unstarted_cards():

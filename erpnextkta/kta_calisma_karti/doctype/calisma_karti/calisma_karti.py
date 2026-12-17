@@ -137,7 +137,18 @@ def _other_cards_net_seconds_in_shift(operator: str, shift_start, shift_end, exc
 
 class CalismaKarti(Document):
     def on_update(self):
-        publish_calisma_karti_changed(self.name, reason="doc:on_update")
+        flags = getattr(self, "flags", None)
+        if not getattr(flags, "kta_defer_realtime", False):
+            before = self.get_doc_before_save() if hasattr(self, "get_doc_before_save") else None
+            prev_op = getattr(before, "operator", None) if before else None
+            include_list = not bool(getattr(flags, "kta_skip_list_realtime", False))
+            publish_calisma_karti_changed(
+                self.name,
+                reason="doc:on_update",
+                operator=getattr(self, "operator", None),
+                previous_operator=prev_op,
+                include_list=include_list,
+            )
         from erpnextkta.kta_calisma_karti.api_impl.hurda import sync_calisma_karti_hurdalar_to_se
         sync_calisma_karti_hurdalar_to_se(self)
 
@@ -155,7 +166,11 @@ class CalismaKarti(Document):
 
     def on_cancel(self):
         self.db_set("durum", "İptal Edildi", update_modified=True)
-        publish_calisma_karti_changed(self.name, reason="doc:on_cancel")
+        publish_calisma_karti_changed(
+            self.name,
+            reason="doc:on_cancel",
+            operator=getattr(self, "operator", None),
+        )
         from erpnextkta.kta_calisma_karti.api_impl.job_card_sync import remove_time_log_from_job_card
         remove_time_log_from_job_card(self)
 
