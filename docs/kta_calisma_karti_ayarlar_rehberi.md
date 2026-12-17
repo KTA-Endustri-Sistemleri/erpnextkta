@@ -7,7 +7,7 @@ title: "KTA Çalışma Kartı Konfigürasyon ve Ayarlar Rehberi"
 
 # ⚙️ KTA Çalışma Kartı Konfigürasyon ve Ayarlar Rehberi
 
-KTA Çalışma Kartı uygulamasının davranışı, yöneticiler tarafından 3 farklı noktadan dinamik olarak yönetilir. Uygulamanın esnekliğini sağlayan tüm ayarlar, bunların ne işe yaradığı ve hangi modüllere etki ettiği aşağıda detaylandırılmıştır.
+KTA Çalışma Kartı uygulamasının davranışı, yöneticiler tarafından 4 farklı noktadan dinamik olarak yönetilir. Uygulamanın esnekliğini sağlayan tüm ayarlar, bunların ne işe yaradığı ve hangi modüllere etki ettiği aşağıda detaylandırılmıştır.
 
 ---
 
@@ -53,6 +53,12 @@ Frontend ekranları (`list-calisma-cards` ve `view-calisma-karti`), periyodik ve
 - **Kalite Kontrol Rolleri (QC Allowed Roles):** Modüler (alt operasyon bazlı) kalite onaylarında, "Onaylandı" durumuna gelmiş ve kalite belgesi (Quality Inspection) kesilmiş bir satır operatörler tarafından silinemez veya düzenlenemez. Sadece bu tabloya (KTA Calisma Karti QC Rolleri) eklenen rollere sahip kullanıcılar (Örn: *Quality Manager*, *KTA Kalite Kullanıcısı*) bu kilidi aşarak (bypass) düzenleme ve silme işlemi yapabilir.
 - **Admin Kontrol Rolleri (`admin_roles`):** Virgülle ayrılarak girilen roller (Örn: *System Manager, Quality Manager, Manufacturing Manager*); "Bitmiş" statüsüne geçerek normal operatörlere kilitlenen çalışma kartlarına dışarıdan girip içindeki verileri (alt işlem ekleme, hurda silme vb.) bypass ederek değiştirebilme yetkisine sahip olur. (Not: İptal edilmiş kartlara kimse müdahale edemez).
 
+### 📷 QR Entegrasyon Ayarları (`sb_qr_integration`)
+- **QR Entegrasyonu Aktif (`qr_integration_enabled` — Varsayılan: `0`):** İşaretliyse `/app/qr_scanner` üzerindeki tüm geçerli QR taramaları operatörün açık ve QR-etkin bir Çalışma Kartına sahip olması zorunluluğuna tabi olur (Seçenek A — Poka-Yoke). Her geçerli tarama tek atomik DB transaction'ı içinde hedef kartı bulur, gerekirse `Hazır`/`Duruşta` durumundan `Çalışıyor` durumuna geçirir ve alt operasyon adedini `+1` artırır.
+- **Bağımsız Mod (`0`):** Kapalıyken QR taramaları Çalışma Kartına bağlanmadan `QR Scan Record` (`qr_sync_status = Unlinked`) olarak kaydedilir; mükerrer kilit denetimi çalışmaya devam eder.
+- **Genel Uzunluk Kilidi (`QR Scan Settings.expected_qr_length` — Varsayılan: `33`):** `> 0` ise tüm taramalarda bu uzunluk zorunlu tutulur; `0` ayarlandığında genel uzunluk kilidi devre dışı kalır ve uzunluk doğrulaması alt operasyonun `qr_expected_length` kuralına devredilir.
+- **Cutover / Geçiş Prosedürü:** `qr_scanner` uygulamasının `erpnextkta` içine veri kayıpsız taşınması için [`docs/qr_scanner_cutover_runbook.md`](qr_scanner_cutover_runbook.md) adımlarını izleyin.
+
 ---
 
 ## 2. Operasyon Bazlı Ayarlar (`KTA Calisma Karti Operasyonlari`)
@@ -85,7 +91,33 @@ Bir operasyonun içine girdiğinizde arayüzde hangi sekmelerin görüneceğini 
 
 ---
 
-## 3. Duruş Sebebi Konfigürasyonları (`KTA Durus Sebebi`)
+## 3. Alt Operasyon Bazlı QR Kuralları (`KTA Calisma Karti Alt Operasyonlari`)
+
+Hangi operasyonun QR tarayıcı ile otomatik sayılacağı, QR dizisinden ürün/referans kodunun nasıl ayrıştırılacağı ve İş Emri hedef limiti davranışları **KTA Calisma Karti Alt Operasyonlari** üzerindeki **QR Scanner Rules** (`sb_qr_rules`) bölümünden yönetilir. Belge `is_submittable: 1` yapısında olmasına karşın tüm QR alanları `allow_on_submit: 1` tanımına sahiptir; onaylı alt operasyonlarda iptal/amend yapılmadan güncellenebilir.
+
+> [!IMPORTANT]
+> **Tek Aktif QR Alt Operasyonu Kuralı:** Aynı `parent_operation` altında `is_active = 1`, `docstatus < 2` ve `qr_integration_enabled = 1` olan **en fazla 1** aktif QR alt operasyonuna izin verilir (`validate` ve `before_update_after_submit` üzerinde zorlanır). İkinci bir aktif kayıt açıldığında `ValidationError` fırlatılır.
+
+| Alan Adı | Etiket / Varsayılan | `depends_on` ve Doğrulama Kuralları |
+| :--- | :--- | :--- |
+| `qr_integration_enabled` | **QR Integration Enabled** (`0`) | `allow_on_submit: 1`. Alt operasyonun QR tarayıcı entegrasyonuna katılmasını sağlar. |
+| `qr_expected_length` | **Expected QR Length** (`33`) | `eval:doc.qr_integration_enabled`. `0` = uzunluk serbest (boş olmamalı); `< 0` geçersiz (`ValidationError`). |
+| `qr_item_code_position` | **Item Code Position** (`End\nStart\nRange`, varsayılan: `End`) | Ürün/referans kodunun QR içindeki konumu (`End` = Sondan, `Start` = Baştan, `Range` = Belirli Aralık). |
+| `qr_item_code_start` | **Item Code Start Index** (`0`) | `eval:doc.qr_integration_enabled && doc.qr_item_code_position=='Range'`. `0`-tabanlı başlangıç indeksi (`>= 0` olmalıdır). |
+| `qr_item_code_length` | **Item Code Length** (`10`) | `qr_integration_enabled == 1` iken **`> 0`** zorunludur (`ValidationError`). |
+| `qr_item_code_source` | **Item Code Source** (`Item Code\nCustomer Item Code`, varsayılan: `Item Code`) | `Item Code` → `Calisma Karti.urun_kodu`; `Customer Item Code` → `Item Customer Detail.ref_code` (`parent = urun_kodu`). |
+| `qr_enforce_target_qty_limit` | **Enforce Target Qty Limit** (`1`) | `Work Order.qty` hedef adedinin aşılmasını engeller; dolduğunda FIFO sırasındaki bir sonraki uygun açık karta taşar. |
+| `qr_auto_finish_on_switch` | **Auto Finish on Switch** (`1`) | Hedef adede ulaşmış (örn. 50/50) kartı başka bir ürüne veya İş Emrine geçildiğinde (51. okutma) `savepoint("kta_qr_auto_finish")` içinde otomatik kapatır (`docstatus = 1`). Kalite onayı eksikse kalite kilidini baypas etmez; rollback sonrası kartı güvenli fallback olan otomatik duraklatmaya alır. |
+
+### 🔒 Operatör Manuel Giriş Koruması (`is_qr_synced`)
+
+- **Satır Kilidi (`Calisma Karti Alt Operasyon Kayitlari.is_qr_synced`):** QR tarayıcı tarafından oluşturulan/güncellenen satırlar `is_qr_synced = 1` (`read_only: 1`, `allow_on_submit: 1`) olarak işaretlenir ve kart ekranında `QR` rozeti ile gösterilir.
+- **Düzenleme/Silme Koruması:** `admin_roles` dışındaki operatörler `is_qr_synced = 1` satırlarında `Düzenle`/`Sil` butonları yerine `🔒 QR Senkronize` kilidi görür; `update_alt_operasyon_kaydi` ve `delete_alt_operasyon_kaydi` sunucu tarafında `PermissionError` fırlatır.
+- **Manuel Ekleme ve Satır Taşıma Koruması:** Genel ve alt operasyon `qr_integration_enabled = 1` açıkken `admin_roles` dışındaki operatörler `add_alt_operasyon_kaydi` ile QR-yönetimli alt operasyonu manuel ekleyemez ve `update_alt_operasyon_kaydi` ile manuel bir satırı QR-yönetimli alt operasyona dönüştüremez.
+
+---
+
+## 4. Duruş Sebebi Konfigürasyonları (`KTA Durus Sebebi`)
 
 Operatörlerin arayüzde seçtiği veya sistemin atadığı duruş nedenleri **KTA Durus Sebebi** listesinden yönetilir. 
 
@@ -95,7 +127,7 @@ Operatörlerin arayüzde seçtiği veya sistemin atadığı duruş nedenleri **K
 
 ---
 
-## 4. ERPNext Çekirdek (Core) Bağımlılıkları
+## 5. ERPNext Çekirdek (Core) Bağımlılıkları
 
 > [!IMPORTANT]
 > **Bu ayarlar KTA menüsünde veya kodlarında bulunmaz!** Bunlar ERPNext'in standart modül ayarlarıdır. Eğer operatörler sahada *"Kapasite Aşıldı"* veya *"Stok Yetersiz"* gibi sistem hataları alıyorsa, bunun sebebi KTA Çalışma Kartı kodu değil, aşağıdaki ERPNext standart kısıtlamalarıdır.
@@ -123,5 +155,8 @@ KTA Çalışma Kartı, ERPNext'in üretim ve stok altyapısı üzerine inşa edi
 | X operasyonunda Krimp formunu görmek istiyoruz | **KTA Calisma Karti Operasyonlari** | İlgili operasyonu açıp `has_krimp` tikini işaretleyin. |
 | Y operasyonunda her alt işleme kalite onayı vermek istiyoruz | **KTA Calisma Karti Operasyonlari** | İlgili operasyonu açıp `alt_operasyon_bazli_kalite` tikini işaretleyin. |
 | Yeni bir duruş nedeni eklemek (Örn: Çay Molası) | **KTA Durus Sebebi** | Yeni kayıt açıp Planlı Duruş olarak sisteme kaydedin. |
+| QR okutmalarını Çalışma Kartına otomatik bağlamak / kapatmak | **KTA Calisma Karti Settings** | `qr_integration_enabled` kutucuğunu işaretleyin veya kaldırın. |
+| Hatta özel QR uzunluğu, ürün kodu ayrıştırma ve hedef limiti belirlemek | **KTA Calisma Karti Alt Operasyonlari** | İlgili alt operasyonda `qr_integration_enabled` ile birlikte 8 QR kural alanını yapılandırın (`allow_on_submit: 1`). |
+| Farklı hatlarda değişken QR uzunluklarına izin vermek | **QR Scan Settings** | Genel `expected_qr_length` değerini `0` yapın; uzunluk kontrolü alt operasyon kuralına devredilir. |
 
 </main>

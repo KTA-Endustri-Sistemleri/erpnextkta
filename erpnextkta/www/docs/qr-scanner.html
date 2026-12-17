@@ -1,0 +1,333 @@
+{% extends "erpnextkta/www/docs/kta_docs_base.html" %}
+{% set active_page = "qr-scanner" %}
+
+{% block doc_content %}
+<style>
+  .qr-doc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 16px;
+    margin: 18px 0 26px;
+  }
+  .qr-doc-panel {
+    background: var(--kta-surface, #ffffff);
+    border: 1px solid var(--kta-border, #e2e8f0);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: var(--kta-shadow-sm);
+    min-width: 0;
+  }
+  .qr-doc-panel h3 {
+    margin: 0 0 8px;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--kta-text-primary, #0f172a);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .qr-doc-panel p {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--kta-text-secondary, #475569);
+    line-height: 1.6;
+  }
+  .qr-doc-mock-bar {
+    background: var(--kta-surface, #ffffff);
+    border: 1px solid var(--kta-border, #cbd5e1);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin: 16px 0 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .qr-doc-mock-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .qr-doc-mock-id {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    color: var(--kta-text-primary, #0f172a);
+  }
+  .qr-doc-mock-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 13px;
+    color: var(--kta-text-secondary, #475569);
+  }
+  .qr-doc-mock-upcoming {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--kta-border, #cbd5e1);
+    font-size: 12.5px;
+    color: var(--kta-text-secondary, #475569);
+  }
+  .qr-doc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 6px;
+    background: var(--kta-bg, #f8fafc);
+    border: 1px solid var(--kta-border, #cbd5e1);
+    font-weight: 600;
+    font-size: 12px;
+  }
+  .qr-doc-related-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .qr-doc-related-card {
+    display: block;
+    padding: 14px 16px;
+    border: 1px solid var(--kta-border, #cbd5e1);
+    border-radius: 10px;
+    background: var(--kta-bg, #f8fafc);
+    text-decoration: none !important;
+    color: var(--kta-text-primary, #0f172a);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+  .qr-doc-related-card:hover {
+    border-color: var(--kta-accent, #3b82f6);
+    transform: translateY(-2px);
+  }
+  .qr-doc-related-card strong {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 14px;
+  }
+  .qr-doc-related-card span {
+    font-size: 12.5px;
+    color: var(--kta-text-secondary, #475569);
+  }
+  [data-theme="dark"] .qr-doc-panel,
+  [data-theme="dark"] .qr-doc-mock-bar {
+    background: var(--card-bg, #1e293b);
+    border-color: var(--border-color, #334155);
+  }
+  [data-theme="dark"] .qr-doc-panel h3,
+  [data-theme="dark"] .qr-doc-mock-id,
+  [data-theme="dark"] .qr-doc-related-card {
+    color: var(--text-color, #f1f5f9);
+  }
+  [data-theme="dark"] .qr-doc-panel p,
+  [data-theme="dark"] .qr-doc-mock-meta,
+  [data-theme="dark"] .qr-doc-mock-upcoming,
+  [data-theme="dark"] .qr-doc-related-card span {
+    color: var(--text-muted, #94a3b8);
+  }
+  [data-theme="dark"] .qr-doc-chip,
+  [data-theme="dark"] .qr-doc-related-card {
+    background: var(--control-bg, #0f172a);
+    border-color: var(--border-color, #334155);
+  }
+  @media (max-width: 480px) {
+    .qr-doc-grid,
+    .qr-doc-related-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<div class="kta-doc-hero">
+  <span class="kta-doc-hero-icon">📷</span>
+  <h1>QR Tarayıcı ve Çalışma Kartı Entegrasyonu</h1>
+  <p>Son kontrol ve paketleme istasyonlarında QR okutma, canlı Çalışma Kartı durum şeridi, Poka-Yoke uyarı/kilit yönetimi ve yönetici geri alma prosedürleri kılavuzu.</p>
+</div>
+
+<div class="kta-doc-section">
+  <h2>1. Genel Bakış ve Roller</h2>
+  <p><code>QR Scanner</code> modülü doğrudan <code>erpnextkta</code> içinde yer alır ve geçerli her barkod okutmasını (<strong><code>KTA Calisma Karti Settings.qr_integration_enabled = 1</code></strong> açıkken) tek bir atomik veritabanı işleminde operatörün açık <strong>Çalışma Kartı</strong> satırıyla senkronize eder. Böylece operatörün vardiya sonunda ayrıca adet yazmasına gerek kalmaz.</p>
+
+  <div class="qr-doc-grid">
+    <div class="qr-doc-panel">
+      <h3><span class="kta-doc-badge green">Operatör</span> <code>/app/qr_scanner</code></h3>
+      <p>USB / klavye okuyucu ile QR okutur, giriş alanının üstündeki canlı Çalışma Kartı durum şeridini takip eder ve anlık yeşil/sarı/kırmızı geri bildirimleri alır. Yetki: <code>QR Scanner User</code>.</p>
+    </div>
+    <div class="qr-doc-panel">
+      <h3><span class="kta-doc-badge orange">Yönetici</span> <code>/app/qr_scanner_locked_users</code></h3>
+      <p>Mükerrer QR nedeniyle kilitlenen operatörleri canlı izler, geçmiş okutma doğrulamasıyla kilidi uzaktan kaldırır ve gerekirse <code>QR Scan Record</code> üzerinde <code>Rejected</code> / silme geri alması yapar. Yetki: <code>QR Scanner Manager</code> veya <code>System Manager</code>.</p>
+    </div>
+    <div class="qr-doc-panel">
+      <h3><span class="kta-doc-badge blue">Sistem Ayarı</span> Modüler Kurallar</h3>
+      <p>Entegrasyon şalteri <code>KTA Calisma Karti Settings</code> üzerinden açılır; hat bazlı QR uzunluğu, ürün kodu konumu ve hedef limiti <code>KTA Calisma Karti Alt Operasyonlari</code> üzerinde tanımlanır.</p>
+    </div>
+  </div>
+</div>
+
+<div class="kta-doc-section">
+  <h2>2. Canlı Çalışma Kartı Durum Şeridi ve Operatör Akışı</h2>
+  <p>Entegrasyon aktifken <code>/app/qr_scanner</code> ekranında giriş kutusunun hemen üzerinde operatörün aktif ve sıradaki QR-etkin kartları gösterilir. Şerit hem her başarılı tarama yanıtıyla anında hem de dışarıdan kart açıldığında/güncellendiğinde gerçek zamanlı Socket.IO (<code>kta_calisma_karti:my_cards_changed</code>) ile sessizce yenilenir.</p>
+
+  <div class="qr-doc-mock-bar" aria-label="Canlı Çalışma Kartı Durum Şeridi Örneği">
+    <div class="qr-doc-mock-top">
+      <div class="qr-doc-mock-id">
+        <span class="kta-doc-badge green">● Çalışıyor</span>
+        <span>MFG-WO-2026-00099</span>
+        <span style="font-weight:500;opacity:0.75;">(CK-2026-00041)</span>
+      </div>
+      <span class="kta-doc-badge green">50 / 50 — Hedef Tamamlandı</span>
+    </div>
+    <div class="qr-doc-mock-meta">
+      <span><strong>Ürün Kodu:</strong> <code>ITEM-001</code></span>
+      <span><strong>Alt Operasyon:</strong> <strong>Son Kontrol</strong></span>
+    </div>
+    <div class="qr-doc-mock-upcoming">
+      <strong>Sıradaki Açık Kartlar:</strong>
+      <span class="qr-doc-chip">MFG-WO-2026-00100 · ITEM-001 [0 / 50]</span>
+      <span class="qr-doc-chip">MFG-WO-2026-00102 · ITEM-002 [12 / 30]</span>
+    </div>
+  </div>
+
+  <div class="kta-doc-flow">
+    <div class="kta-doc-flow-step">1. QR Okutulur</div>
+    <div class="kta-doc-flow-arrow">➔</div>
+    <div class="kta-doc-flow-step">2. Uzunluk &amp; Mükerrer Denetimi</div>
+    <div class="kta-doc-flow-arrow">➔</div>
+    <div class="kta-doc-flow-step">3. Açık Kart &amp; İş Emri FIFO Eşleşmesi</div>
+    <div class="kta-doc-flow-arrow">➔</div>
+    <div class="kta-doc-flow-step active">4. Kart +1 &amp; QR Kaydı Commit</div>
+  </div>
+
+  <ul>
+    <li><strong>Açık Kart Yoksa:</strong> Durum şeridinde sarı uyarı bandı (<em>"Üzerinizde açık QR Çalışma Kartı bulunmuyor. Tarama öncesi yetkilinizden Çalışma Kartı açmasını isteyin."</em>) görünür. Tarama ekranından yeni kart açılmaz; kart sahadaki yetkili tarafından oluşturulur.</li>
+    <li><strong>Tersine Kart-Öncelikli Ürün Eşleştirme:</strong> Sistem önce operatörün açık (<code>docstatus = 0</code>, bitmemiş) QR-etkin kartlarını alır, her kartın bağlı alt operasyon kuralına göre (<code>End</code> / <code>Start</code> / <code>Range</code> ve <code>Item Code</code> / <code>Customer Item Code</code>) QR içinden ürün kodunu ayrıştırır ve kartla eşleştirir.</li>
+    <li><strong>İş Emri FIFO Sırası ve Taşma (Spillover):</strong> Aynı ürüne ait birden fazla açık kart varsa en eski İş Emri (doğal FIFO sırası) seçilir. Seçilen İş Emrinin hedef adedi (<code>Work Order.qty</code>) dolduğunda sistem otomatik olarak sıradaki bir sonraki açık İş Emri kartına geçer. İptal edilmiş, <code>Closed</code> veya <code>tolerans_saat</code> süresi dolmuş <code>Completed</code> İş Emirleri atlanır.</li>
+    <li><strong>Otomatik Başlatma ve Devam:</strong> Hedef kart <code>Hazır</code> durumundaysa otomatik başlatılır (<code>Çalışıyor</code>); <code>Duruşta</code> ise açık duruşu kapatılarak üretime devam ettirilir.</li>
+    <li><strong>50. ve 51. Okutma Kuralı:</strong> İş Emri hedefi <code>50/50</code> olduğunda kart açık kalır ve ekranda yeşil <strong>Hedef Tamamlandı</strong> vurgusu görünür. Operatör yeni bir İş Emrine veya başka bir ürüne ait QR okuttuğunda (51. okutma), hedefe ulaşmış önceki kart kalite ön şartı uygunsa DB <code>savepoint</code> içinde otomatik kapatılır (<code>docstatus = 1</code>). Kalite onayı henüz tamamlanmamışsa (ör. klasik modda <code>Onay Bekliyor</code> veya alt operasyon kalite onayı eksikse) kalite kilidi asla baypas edilmez; kart güvenli fallback olarak otomatik duraklatmaya alınır.</li>
+  </ul>
+</div>
+
+<div class="kta-doc-section">
+  <h2>3. Geri Bildirim Türleri: Yeşil Başarı, Sarı Uyarı ve Kırmızı Kilit</h2>
+
+  <div class="kta-doc-table-wrap"><table class="kta-doc-table">
+    <thead>
+      <tr>
+        <th style="text-align:left;">Durum / Renk</th>
+        <th style="text-align:left;">Tetikleyen Koşul</th>
+        <th style="text-align:left;">Sistem Davranışı &amp; Aksiyon</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td style="text-align:left;"><span class="kta-doc-badge green">Yeşil Başarı</span></td>
+        <td style="text-align:left;">Yeni ve kurallara uygun QR barkodu; eşleşen açık İş Emri kartı bulundu.</td>
+        <td style="text-align:left;"><code>QR Scan Record</code> (<code>Synced</code>) oluşturulur, Çalışma Kartı satırı <code>+1</code> artar ve overlay üzerinde <code>WO No [toplam / hedef]</code> gösterilir.</td>
+      </tr>
+      <tr>
+        <td style="text-align:left;"><span class="kta-doc-badge orange">Sarı Uyarı</span><br /><code>invalid_length</code></td>
+        <td style="text-align:left;">Genel <code>QR Scan Settings.expected_qr_length</code> uzunluğuna uymayan okutma.</td>
+        <td style="text-align:left;"><strong>Kayıt açılmaz, kilit açılmaz.</strong> Kısa cooldown sonrası imleç tekrar giriş kutusuna odaklanır.</td>
+      </tr>
+      <tr>
+        <td style="text-align:left;"><span class="kta-doc-badge orange">Sarı Uyarı</span><br /><code>no_employee</code></td>
+        <td style="text-align:left;">Giriş yapan Frappe kullanıcısına bağlı bir <code>Employee</code> kaydı yok.</td>
+        <td style="text-align:left;"><strong>Kayıt açılmaz, kilit açılmaz.</strong> Yöneticinin kullanıcı ↔ çalışan eşleşmesini tamamlaması istenir.</td>
+      </tr>
+      <tr>
+        <td style="text-align:left;"><span class="kta-doc-badge orange">Sarı Uyarı</span><br /><code>no_open_work_card</code></td>
+        <td style="text-align:left;">Okutulan ürüne ve QR kuralına uyan açık Çalışma Kartı bulunamadı.</td>
+        <td style="text-align:left;"><strong>Kayıt açılmaz, kilit açılmaz.</strong> Yetkiliden ilgili ürün için Çalışma Kartı açması istenir.</td>
+      </tr>
+      <tr>
+        <td style="text-align:left;"><span class="kta-doc-badge orange">Sarı Uyarı</span><br /><code>work_order_closed</code></td>
+        <td style="text-align:left;">Açık kartların bağlı olduğu tüm İş Emirleri kapalı, iptal edilmiş veya tamamlama toleransını aşmış.</td>
+        <td style="text-align:left;"><strong>Kayıt açılmaz, kilit açılmaz.</strong> Yeni aktif İş Emri için kart açtırılması gerekir.</td>
+      </tr>
+      <tr>
+        <td style="text-align:left;"><span class="kta-doc-badge orange">Sarı Uyarı</span><br /><code>work_order_limit_reached</code></td>
+        <td style="text-align:left;">Eşleşen tüm uygun açık kartların İş Emri hedef adedi dolmuş.</td>
+        <td style="text-align:left;"><strong>Kayıt açılmaz, kilit açılmaz.</strong> Taşacak başka açık İş Emri yoksa üretim durdurulur.</td>
+      </tr>
+      <tr>
+        <td style="text-align:left;"><span class="kta-doc-badge orange">Sarı Uyarı</span><br /><code>breakdown_locked</code></td>
+        <td style="text-align:left;">Hedef kart açık bir <code>Arıza</code> duruşunda ve <code>ariza_devam_modu = Katı (Hard)</code> aktif.</td>
+        <td style="text-align:left;"><strong>Kayıt açılmaz, kilit açılmaz.</strong> Bakım ekibi ilgili <code>Asset Maintenance Log</code> kaydını kapatmadan tarama kabul edilmez.</td>
+      </tr>
+      <tr>
+        <td style="text-align:left;"><span class="kta-doc-badge red">Kırmızı Kilit</span><br /><code>duplicate</code> / <code>already_locked</code></td>
+        <td style="text-align:left;">Daha önce taranmış aynı QR barkodunun tekrar okutulması (eşzamanlı yarış dahil).</td>
+        <td style="text-align:left;"><strong>Çalışma Kartına kesinlikle dokunulmaz (+1 yazılmaz).</strong> <code>QR Scan Lock Log</code> kaydı açılır ve ekran kırmızı kilide geçer; yöneticinin <code>/app/qr_scanner_locked_users</code> ekranından kilit açması gerekir.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <div class="kta-doc-info danger">
+    <strong>Mükerrer Tarama Koruması:</strong> Sarı uyarılarda operatör yalnızca bilgilendirilir ve kırmızı kilide düşmez. Kırmızı tam ekran kilit yalnızca daha önce sisteme işlenmiş bir QR barkodu yeniden okutulduğunda (<code>Consecutive</code> / <em>Arka Arkaya Okutma</em> veya <code>Historical</code> / <em>Geçmiş Kayıt Tekrarı</em>) devreye girer.
+  </div>
+</div>
+
+<div class="kta-doc-section">
+  <h2>4. Yönetici Kilit Açma, Geri Alma ve Satır Koruması</h2>
+
+  <h3>🔓 Uzaktan Kilit Açma (<code>/app/qr_scanner_locked_users</code>)</h3>
+  <ul>
+    <li><code>QR Scanner Manager</code> veya <code>System Manager</code> rolündeki yetkili, aktif kilitli operatörleri <strong>Aktif Kilitliler</strong> sekmesinde görür.</li>
+    <li><strong>Arka Arkaya Okutma (<code>Consecutive</code>):</strong> Aynı operatörün kısa süre içinde son okuttuğu barkodu yanlışlıkla tekrar geçirmesi durumunda doğrudan kilit açılabilir.</li>
+    <li><strong>Geçmiş Kayıt Tekrarı (<code>Historical</code>):</strong> Barkod daha önce başka bir operatör veya farklı bir zamanda okutulmuşsa <strong>Kilidi Kaldırma Onayı</strong> penceresi açılarak ilk okutan kişi, ilk okutma zamanı ve barkod bilgisinin doğrulanmasını ister.</li>
+  </ul>
+
+  <h3>↩️ Yönetici Geri Alma Prosedürü (<code>Rejected</code> ve Silme)</h3>
+  <p>Hatalı veya hurdaya ayrılan ürünün taramasını Çalışma Kartından geri almak için <strong>QR Scan Record</strong> (<code>/app/qr-scan-record</code>) üzerinde yalnızca <code>QR Scanner Manager</code> veya <code>System Manager</code> yetkisiyle iki işlem yapılabilir:</p>
+  <ol>
+    <li><strong>Durumu <code>Rejected</code> Yapma (Hurda / Rework Poka-Yoke):</strong>
+      <ul>
+        <li>Bağlı Çalışma Kartı hâlâ <strong>Taslak</strong> ve <strong>açık</strong> (<code>docstatus = 0</code>, <code>bitis_saati</code> boş) ise ilgili alt operasyon satırındaki adet otomatik <code>-1</code> düşürülür (adet <code>0</code> olur ve satıra <code>Quality Inspection</code> bağlı değilse satır kaldırılır).</li>
+        <li><code>qr_sync_status</code> değeri <code>Reversed</code> olur; <code>reversed_by</code> ve <code>reversed_at</code> kaydedilir.</li>
+        <li>Kayıt veritabanında kalmaya devam ettiği için aynı eski QR etiketinin sahada tekrar okutulması hâlâ kırmızı mükerrer kilidi verir.</li>
+      </ul>
+    </li>
+    <li><strong>Kaydı Silme (Yeniden Okutmaya İzin Verme):</strong>
+      <ul>
+        <li>Yalnızca <code>qr_sync_status == "Synced"</code> iken Çalışma Kartından <code>-1</code> düşer. Önceden <code>Rejected</code> yapılmış (<code>Reversed</code>) veya entegrasyon kapalıyken oluşmuş (<code>Unlinked</code>) bir kayıt silindiğinde <strong>ikinci kez düşüm yapılmaz</strong>.</li>
+        <li>Tarihsel denetim logu (<code>QR Scan Lock Log.duplicate_qr_code</code>) silme işlemini engellemez ve denetim kaydı korunur.</li>
+      </ul>
+    </li>
+  </ol>
+
+  <div class="kta-doc-info warning">
+    <strong>Kapalı / Onaylı Çalışma Kartı Notu:</strong> Bağlı <code>Calisma Karti</code> kapatılmış (<code>bitis_saati</code> dolu), onaylanmış (<code>docstatus = 1</code>) veya iptal edilmiş (<code>docstatus = 2</code>) ise geri alma sırasında karta <strong>sessizce dokunulmaz</strong>; yöneticiye ekranda turuncu uyarı mesajı gösterilir ve gerekiyorsa yetkili kullanıcı manuel düzeltme yapar.
+  </div>
+
+  <h3>🔒 Çalışma Kartı Ekranında Satır Koruması</h3>
+  <p>Çalışma Kartı detayındaki alt operasyon listesinde QR tarayıcı tarafından sayılan satırlar <code>QR</code> rozeti ile işaretlenir. Normal operatörler bu satırlarda <code>Düzenle</code> ve <code>Sil</code> butonları yerine <code>🔒 QR Senkronize</code> kilidi görür ve QR-yönetimli alt operasyonu manuel olarak ekleyemez; yalnızca <code>admin_roles</code> yetkisi olan yöneticiler müdahale edebilir.</p>
+</div>
+
+<div class="kta-doc-section">
+  <h2>🔗 İlgili Kılavuzlar</h2>
+  <div class="qr-doc-related-grid">
+    <a href="/docs/calisma-karti-ayarlar" class="qr-doc-related-card">
+      <strong>⚙️ Sistem Ayarları (Yönetici)</strong>
+      <span><code>qr_integration_enabled</code> ve 8 alt operasyon QR kuralı.</span>
+    </a>
+    <a href="/docs/calisma-karti-olusturma" class="qr-doc-related-card">
+      <strong>🆕 Kart Oluşturma Kılavuzu</strong>
+      <span>İş Emri / İş Kartı ile yeni Çalışma Kartı açma adımları.</span>
+    </a>
+    <a href="/docs/calisma-karti" class="qr-doc-related-card">
+      <strong>👷 Operatör Kullanım Kılavuzu</strong>
+      <span>Başlat, Duruş, Alt İşlem, Hurda, Bakım ve Bitir akışları.</span>
+    </a>
+    <a href="/docs/calisma-karti-kalite" class="qr-doc-related-card">
+      <strong>✅ Kalite İşlemleri Kılavuzu</strong>
+      <span>Alt operasyon onayları ve kalite kilit kuralları.</span>
+    </a>
+  </div>
+</div>
+{% endblock %}

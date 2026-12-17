@@ -2589,3 +2589,199 @@ Aşağıdaki {0} koli için Zebra yazıcıdan güncel etiket basılacaktır. Sto
 Yazıcı,Drucker
 Etiketleri Bas ({0}),Etiketten Drucken ({0})
 Etiketi Bas,Etikett Drucken
+QR Scanner,QR-Scanner
+QR Scan Record,QR-Scan-Datensatz
+QR Scan Lock Log,QR-Scan-Sperrprotokoll
+QR Scan Settings,QR-Scan-Einstellungen
+QR Scanner Settings,QR-Scanner-Einstellungen
+Locked Users,Gesperrte Benutzer
+QR Scanner User,QR-Scanner-Benutzer
+QR Scanner Manager,QR-Scanner-Verwalter
+Kısa Yollar,Verknüpfungen
+Scanned QR Codes List,Liste Der Gescannten QR-Codes
+Kilitli Kullanıcılar,Gesperrte Benutzer
+Kilit Geçmişi (Lock Log),Sperrverlauf (Lock Log)
+Core,Basisdaten
+QR Code,QR-Code
+Scan Time,Scanzeit
+Scanned By,Gescannt Von
+Scanned Via,Gescannt Über
+Device ID,Geräte-ID
+Status,Status
+Is Duplicate,Ist Duplikat
+Metadata (JSON),Metadaten (JSON)
+Device & Client,Gerät & Client
+Input Method,Eingabemethode
+Device UUID,Geräte-UUID
+Device Label,Gerätebezeichnung
+Device Vendor,Gerätehersteller
+Device Model,Gerätemodell
+Client Platform,Client-Plattform
+Client Language,Client-Sprache
+Hardware Threads,Hardware-Threads
+Screen (WxH),Bildschirm (BxH)
+User Agent,User Agent
+IP Address,IP-Adresse
+Work Card Integration,Arbeitskarten-Integration
+Work Card,Arbeitskarte
+Sub Operation,Untervorgang
+Sub Operation Row,Untervorgangszeile
+QR Sync Status,QR-Synchronisierungsstatus
+Reversed By,Zurückgesetzt Von
+Reversed At,Zurückgesetzt Am
+Locked User,Gesperrter Benutzer
+Locked At,Gesperrt Am
+Duplicate Type,Duplikattyp
+Duplicate QR Code,Doppelter QR-Code
+Original Scan Time,Ursprüngliche Scanzeit
+Original Scanned By,Ursprünglich Gescannt Von
+Unlocked By,Entsperrt Von
+Unlocked At,Entsperrt Am
+UI,Benutzeroberfläche
+Success Toast (ms),Erfolgsbenachrichtigung (ms)
+Beep Enabled,Signalton Aktiviert
+Vibrate Enabled,Vibration Aktiviert
+Debounce (ms),Entprellzeit (ms)
+Auto Focus Back,Automatisch Zurückfokussieren
+Burst Silence (ms),Scan-Pausenzeit (ms)
+Loading Enabled,Ladeanzeige Aktiviert
+UI Cooldown (ms),UI-Abkühlzeit (ms)
+Lock & Security,Sperre & Sicherheit
+Lock on Duplicate,Bei Duplikat Sperren
+Consecutive Scan Window (sec),Zeitfenster Für Aufeinanderfolgende Scans (Sek.)
+Expected QR Length,Erwartete QR-Länge
+QR Integration Settings,QR-Integrationseinstellungen
+QR Integration Enabled,QR-Integration Aktiviert
+QR Scanner Rules,QR-Scanner-Regeln
+Item Code Position,Artikelcode-Position
+Item Code Start Index,Artikelcode-Startindex
+Item Code Length,Artikelcode-Länge
+Item Code Source,Artikelcode-Quelle
+Enforce Target Qty Limit,Zielmengenlimit Erzwingen
+Auto Finish on Switch,Bei Wechsel Automatisch Abschließen
+QR Synced,QR-Synchronisiert
+USB Scanner,USB-Scanner
+Mobile Camera,Handykamera
+Manual,Manuell
+API,API
+Mobile App,Mobile App
+New,Neu
+Validated,Validiert
+Rejected,Abgelehnt
+Unlinked,Nicht Verknüpft
+Synced,Synchronisiert
+Reversed,Zurückgesetzt
+Locked,Gesperrt
+Unlocked,Entsperrt
+Consecutive,Aufeinanderfolgend
+Historical,Historische Wiederholung
+Legacy,Alte Sperre
+End,Vom Ende
+Start,Vom Anfang
+Range,Bereich
+Customer Item Code,Kundenartikelnummer
+QR,QR
+QR Senkronize,QR-Synchronisiert
+Input girişinden sonra kısa süreli loading/cooldown uygula,Nach der Eingabe eine kurze Lade-/Abkühlzeit anwenden.
+Input’u bu süre boyunca kilitle (ms),Eingabefeld für diese Dauer sperren (ms).
+Aynı kullanıcının en son taradığı barkodu bu süre içinde tekrar okutması 'Arka Arkaya Okutma' sayılır (0 veya negatif: süre sınırı yok).,Das erneute Scannen des zuletzt vom selben Benutzer gescannten Barcodes innerhalb dieses Zeitraums gilt als „Aufeinanderfolgend“ (0 oder negativ: kein Zeitlimit).
+Required QR character length. Set to 0 to disable global length validation and delegate to sub-operation rules.,"Erforderliche QR-Zeichenlänge. Auf 0 setzen, um die globale Längenprüfung zu deaktivieren und an Untervorgangsregeln zu delegieren."
+"When enabled, valid scans on QR Scanner require an open QR-enabled work card.","Wenn aktiviert, erfordern gültige Scans im QR-Scanner eine offene QR-fähige Arbeitskarte."
+Set to 0 to allow any non-empty QR length for this sub-operation.,"Auf 0 setzen, um für diesen Untervorgang jede nicht-leere QR-Länge zuzulassen."
+Zero-based start index when Item Code Position is Range.,"Nullbasierter Startindex, wenn die Artikelcode-Position Bereich ist."
+You do not have permission to access work card status.,"Sie sind nicht berechtigt, auf den Arbeitskartenstatus zuzugreifen."
+You do not have permission to check lock status.,"Sie sind nicht berechtigt, den Sperrstatus zu prüfen."
+You do not have permission to unlock users.,"Sie sind nicht berechtigt, Benutzer zu entsperren."
+Target user is required.,Zielbenutzer ist erforderlich.
+Target user does not exist.,Zielbenutzer existiert nicht.
+Lock record not found.,Sperrdatensatz nicht gefunden.
+Lock record does not belong to target user.,Der Sperrdatensatz gehört nicht zum Zielbenutzer.
+No active lock found for this user.,Für diesen Benutzer wurde keine aktive Sperre gefunden.
+Unlock signal sent.,Entsperrsignal gesendet.
+You do not have permission to scan QR codes.,"Sie sind nicht berechtigt, QR-Codes zu scannen."
+Empty QR code,Leerer QR-Code
+QR code must be exactly {0} characters.,Der QR-Code muss genau {0} Zeichen lang sein.
+A duplicate was previously scanned. Please unlock first.,Zuvor wurde ein Duplikat gescannt. Bitte zuerst entsperren.
+Concurrent duplicate scan blocked; the QR code was already scanned.,Gleichzeitiger doppelter Scan blockiert; der QR-Code wurde bereits gescannt.
+QR Code is required,QR-Code ist erforderlich
+Only QR Scanner Managers can reject QR Scan Records.,Nur QR-Scanner-Verwalter können QR-Scan-Datensätze ablehnen.
+Only QR Scanner Managers can delete QR Scan Records.,Nur QR-Scanner-Verwalter können QR-Scan-Datensätze löschen.
+"Linked Work Card {0} is already closed or submitted, so its quantity was not automatically decremented. Please adjust manually if needed.","Die verknüpfte Arbeitskarte {0} ist bereits abgeschlossen oder gebucht, daher wurde ihre Menge nicht automatisch verringert. Bitte passen Sie sie bei Bedarf manuell an."
+Beklenen QR uzunluğu negatif olamaz.,Die erwartete QR-Länge darf nicht negativ sein.
+Ürün kodu uzunluğu 0'dan büyük olmalıdır.,Die Länge des Artikelcodes muss größer als 0 sein.
+Ürün kodu başlangıç indeksi negatif olamaz.,Der Startindex des Artikelcodes darf nicht negativ sein.
+Ana operasyon ({0}) altında zaten aktif bir QR alt operasyonu ({1}) tanımlı. Aynı anda yalnızca bir aktif QR alt operasyonuna izin verilir.,Unter dem Hauptvorgang ({0}) ist bereits ein aktiver QR-Untervorgang ({1}) definiert. Es ist jeweils nur ein aktiver QR-Untervorgang zulässig.
+QR tarayıcı ile senkronize edilen satırlar yalnızca yetkili yöneticiler tarafından düzenlenebilir veya silinebilir.,"Zeilen, die vom QR-Scanner synchronisiert wurden, können nur von autorisierten Verwaltern bearbeitet oder gelöscht werden."
+Bu alt operasyon QR tarayıcı ile otomatik sayılır; manuel kayıt eklenemez.,Dieser Untervorgang wird automatisch vom QR-Scanner gezählt; manuelle Einträge können nicht hinzugefügt werden.
+Kullanıcınıza bağlı Çalışan (Employee) kaydı bulunamadı. Lütfen yöneticinizden kullanıcı eşleşmesini tamamlamasını isteyin.,"Für Ihren Benutzer wurde kein verknüpfter Mitarbeiterdatensatz gefunden. Bitte bitten Sie Ihren Vorgesetzten, die Benutzerzuordnung abzuschließen."
+Bu ürün için açık Çalışma Kartınız bulunamadı. Lütfen yetkilinizden Çalışma Kartı açmasını isteyin.,"Für diesen Artikel wurde keine offene Arbeitskarte gefunden. Bitte bitten Sie Ihren Vorgesetzten, eine Arbeitskarte zu öffnen."
+Bu ürüne ait açık Çalışma Kartlarının İş Emri hedef adedi ({0}/{1}) doldu. Yeni İş Emri için yetkilinizden Çalışma Kartı açmasını isteyin.,"Die Zielmenge des Fertigungsauftrags ({0}/{1}) für offene Arbeitskarten dieses Artikels ist erreicht. Bitte bitten Sie Ihren Vorgesetzten, eine Arbeitskarte für einen neuen Fertigungsauftrag zu öffnen."
+Bu ürüne ait açık Çalışma Kartlarının İş Emri kapalı veya iptal edilmiş. Yeni İş Emri için yetkilinizden Çalışma Kartı açmasını isteyin.,"Der Fertigungsauftrag für offene Arbeitskarten dieses Artikels ist geschlossen oder storniert. Bitte bitten Sie Ihren Vorgesetzten, eine Arbeitskarte für einen neuen Fertigungsauftrag zu öffnen."
+Bakım ekibi bildirilen arızayı tamamlamadan bu kartta üretime devam edilemez.,"Die Produktion auf dieser Karte kann erst fortgesetzt werden, wenn das Wartungsteam die gemeldete Störung abgeschlossen hat."
+USB / Keyboard Wedge,USB / Tastatur-Scanner
+Scan with USB scanner or type and press Enter,Mit USB-Scanner scannen oder eingeben und Enter drücken
+"States are displayed as opaque overlays inside the card. On duplicate, scanning is locked until a manager unlocks it remotely.","Statusmeldungen werden als deckende Einblendungen in der Karte angezeigt. Bei einem Duplikat wird das Scannen gesperrt, bis ein Verwalter es aus der Ferne entsperrt."
+Çalışma Kartı Durumu,Arbeitskartenstatus
+Çalışma Kartı durumu yükleniyor...,Arbeitskartenstatus wird geladen...
+Hedef Tamamlandı,Ziel Erreicht
+Alt Operasyon,Untervorgang
+Sıradaki Açık Kartlar,Nächste Offene Karten
+Kullanıcınıza bağlı Çalışan kaydı bulunamadı. Lütfen yöneticinizden kullanıcı eşleşmesini tamamlamasını isteyin.,"Für Ihren Benutzer wurde kein verknüpfter Mitarbeiterdatensatz gefunden. Bitte bitten Sie Ihren Vorgesetzten, die Benutzerzuordnung abzuschließen."
+Üzerinizde açık QR Çalışma Kartı bulunmuyor. Tarama öncesi yetkilinizden Çalışma Kartı açmasını isteyin.,"Sie haben keine offenen QR-Arbeitskarten. Bitte bitten Sie Ihren Vorgesetzten, vor dem Scannen eine Arbeitskarte zu öffnen."
+Processing...,Wird verarbeitet...
+"Submitting record, please wait.","Datensatz wird gesendet, bitte warten."
+Saved,Gespeichert
+Document: {0},Dokument: {0}
+Done.,Erledigt.
+Otomatik Tamamlanan Kartlar: {0},Automatisch Abgeschlossene Karten: {0}
+Warning,Warnung
+QR code must be exactly {0} characters. Please rescan.,Der QR-Code muss genau {0} Zeichen lang sein. Bitte erneut scannen.
+Cannot process scan. Please check your active Work Card.,Scan kann nicht verarbeitet werden. Bitte prüfen Sie Ihre aktive Arbeitskarte.
+Duplicate: already scanned.,Duplikat: Bereits gescannt.
+Operation failed.,Vorgang fehlgeschlagen.
+Server unreachable.,Server nicht erreichbar.
+Kilit yönetici tarafından kaldırıldı.,Die Sperre wurde von einem Verwalter aufgehoben.
+Kilit hâlâ aktif — yönetici onayı bekleniyor.,Die Sperre ist noch aktiv — Warten auf Freigabe durch den Verwalter.
+Sunucudan geçersiz yanıt alındı. Lütfen tekrar deneyin.,Ungültige Antwort vom Server erhalten. Bitte versuchen Sie es erneut.
+Sunucuya ulaşılamadı. Lütfen tekrar deneyin.,Server konnte nicht erreicht werden. Bitte versuchen Sie es erneut.
+Arka Arkaya Okutma,Aufeinanderfolgender Scan
+Geçmiş Kayıt Tekrarı,Historische Wiederholung
+Eski Kilit,Alte Sperre
+Erişim Kilitlendi,Zugriff Gesperrt
+Mükerrer barkod okutulduğu için tarama durduruldu.,"Das Scannen wurde gestoppt, da ein doppelter Barcode gescannt wurde."
+Tekrar Tipi: {0},Wiederholungstyp: {0}
+Kilitlenme,Gesperrt Am
+Kilidin kaldırılması için yetkilinize bildirin.,"Benachrichtigen Sie Ihren Vorgesetzten, um die Sperre aufzuheben."
+Kontrol Ediliyor...,Wird Geprüft...
+Durumu Kontrol Et,Status Prüfen
+Son kontrol: {0},Zuletzt geprüft: {0}
+Kilit Yönetimi Sekmeleri,Sperrverwaltungs-Tabs
+Aktif Kilitliler ({0}),Aktive Sperren ({0})
+Kilit Geçmişi,Sperrverlauf
+Tüm Kayıtlar,Alle Datensätze
+Kilitli kullanıcılar yükleniyor...,Gesperrte Benutzer werden geladen...
+Kilitli Kullanıcılar Yüklenemedi,Gesperrte Benutzer Konnten Nicht Geladen Werden
+Harika! Kilitli hiçbir kullanıcı yok.,Großartig! Es sind keine Benutzer gesperrt.
+Saha operasyonu kesintisiz devam ediyor.,Der Produktionsbetrieb läuft ohne Unterbrechung weiter.
+Son yenileme başarısız oldu: {0},Letzte Aktualisierung fehlgeschlagen: {0}
+Kilit,Sperre
+İlk Okutma,Erster Scan
+Açılıyor...,Wird Entsperrt...
+Kilidi Kaldır,Entsperren
+Kilit geçmişi yükleniyor...,Sperrverlauf wird geladen...
+Kilit Geçmişi Yüklenemedi,Sperrverlauf Konnte Nicht Geladen Werden
+Henüz kilit geçmişi kaydı bulunmuyor.,Noch keine Sperrverlaufsdatensätze vorhanden.
+Oluşan kilit ve kilit açma işlemleri burada listelenir.,Erstellte Sperr- und Entsperrvorgänge werden hier aufgelistet.
+Kilidi Açan,Entsperrt Von
+Açılma,Entsperrt Am
+Kilidi Kaldırma Onayı,Entsperrbestätigung
+Bu barkod daha önce farklı bir zamanda veya başka bir operatör tarafından okutulmuş. Kilidi kaldırmadan önce ilk okutma bilgilerini doğrulayın:,Dieser Barcode wurde bereits zu einem anderen Zeitpunkt oder von einem anderen Bediener gescannt. Überprüfen Sie die Details des ersten Scans vor dem Entsperren:
+Barkod (QR),Barcode (QR)
+İlk Okutma Zamanı,Zeit Des Ersten Scans
+İlk Okutan,Zuerst Gescannt Von
+Onayla ve Kilidi Kaldır,Bestätigen und Entsperren
+Kilitli kullanıcılar alınamadı. Bağlantınızı veya oturumunuzu kontrol edin.,Gesperrte Benutzer konnten nicht abgerufen werden. Prüfen Sie Ihre Verbindung oder Sitzung.
+Kilit geçmişi alınamadı. Bağlantınızı veya oturumunuzu kontrol edin.,Sperrverlauf konnte nicht abgerufen werden. Prüfen Sie Ihre Verbindung oder Sitzung.
+Kullanıcının kilidi kaldırıldı.,Der Benutzer wurde entsperrt.
+Kilit kaldırılamadı.,Sperre konnte nicht aufgehoben werden.
+Kilit kaldırılırken bir hata oluştu.,Beim Aufheben der Sperre ist ein Fehler aufgetreten.

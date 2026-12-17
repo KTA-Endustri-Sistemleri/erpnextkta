@@ -17,10 +17,11 @@
     <a href="/docs/calisma-karti-olusturma" style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;background:#1d4ed8;color:#fff;font-weight:700;font-size:13px;text-decoration:none;">🆕 Kart Oluşturma Kılavuzu</a>
     <a href="/docs/calisma-karti" style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;background:#0f766e;color:#fff;font-weight:700;font-size:13px;text-decoration:none;">👷 Operatör Kullanım Kılavuzu</a>
     <a href="/docs/calisma-karti-kalite" style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;background:#7c3aed;color:#fff;font-weight:700;font-size:13px;text-decoration:none;">✅ Kalite İşlemleri Kılavuzu</a>
+    <a href="/docs/qr-scanner" style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;background:#0369a1;color:#fff;font-weight:700;font-size:13px;text-decoration:none;">📷 QR Tarayıcı Kılavuzu</a>
   </div>
 </div>
 
-<p>KTA Çalışma Kartı uygulamasının davranışı, yöneticiler tarafından 3 farklı noktadan dinamik olarak yönetilir. Uygulamanın esnekliğini sağlayan tüm ayarlar, zamanlanmış görevler (cron) ve hangi modüllere etki ettiği aşağıda detaylandırılmıştır.</p>
+<p>KTA Çalışma Kartı uygulamasının davranışı, yöneticiler tarafından 4 farklı noktadan dinamik olarak yönetilir. Uygulamanın esnekliğini sağlayan tüm ayarlar, zamanlanmış görevler (cron) ve hangi modüllere etki ettiği aşağıda detaylandırılmıştır.</p>
 
 <hr />
 
@@ -93,6 +94,18 @@
 <li><strong>Admin Kontrol Rolleri (<code>admin_roles</code>):</strong> Virgülle ayrılarak girilen roller (Örn: <em>System Manager, Quality Manager, Manufacturing Manager</em>); "Bitmiş" statüsüne geçerek normal operatörlere kilitlenen çalışma kartlarına dışarıdan girip içindeki verileri (alt işlem ekleme, hurda silme vb.) bypass ederek değiştirebilme yetkisine sahip olur. (Not: İptal edilmiş kartlara kimse müdahale edemez).</li>
 </ul>
 
+<h3>📷 QR Entegrasyon Ayarları (<code>sb_qr_integration</code>)</h3>
+
+<ul>
+<li><strong>QR Entegrasyonu Aktif (<code>qr_integration_enabled</code> &mdash; Varsayılan: <code>0</code>):</strong> İşaretliyse <code>/app/qr_scanner</code> ekranındaki tüm geçerli QR okutmaları için operatörün üzerinde açık ve QR-etkin bir Çalışma Kartı bulunması zorunlu tutulur (Seçenek A &mdash; Poka-Yoke). Her geçerli tarama atomik tek DB işlemi içinde hedef kartı bulur, gerekirse başlatır/devam ettirir ve alt operasyon adedini <code>+1</code> artırır.</li>
+<li><strong>Bağımsız Mod (<code>0</code> — Varsayılan):</strong> Kapalıyken QR taramaları Çalışma Kartına bağlanmadan <code>QR Scan Record</code> (<code>qr_sync_status = Unlinked</code>) olarak kaydedilir; mükerrer kilit mekanizması bağımsız olarak çalışmaya devam eder.</li>
+<li><strong>Genel Uzunluk Kilidi (<code>QR Scan Settings.expected_qr_length</code> &mdash; Varsayılan: <code>33</code>):</strong> <code>&gt; 0</code> ise tüm taramalarda bu karakter uzunluğu zorunludur; <code>0</code> yapıldığında genel uzunluk kilidi kapatılır ve uzunluk doğrulaması ilgili alt operasyonun <code>qr_expected_length</code> kuralına bırakılır.</li>
+</ul>
+
+<div class="kta-doc-info">
+  <strong>İlgili Kılavuz:</strong> Operatör tarama akışı, canlı durum şeridi, sarı uyarılar vs. kırmızı mükerrer kilit farkı ve yönetici geri alma prosedürü için <a href="/docs/qr-scanner"><strong>QR Tarayıcı &amp; Çalışma Kartı Entegrasyonu Kılavuzu</strong></a> sayfasına bakın.
+</div>
+
 <hr />
 
 <h2>2. Operasyon Bazlı Ayarlar (<code>KTA Calisma Karti Operasyonlari</code>)</h2>
@@ -138,7 +151,77 @@
 
 <hr />
 
-<h2>3. Duruş Sebebi Konfigürasyonları (<code>KTA Durus Sebebi</code>)</h2>
+<h2>3. Alt Operasyon Bazlı QR Kuralları (<code>KTA Calisma Karti Alt Operasyonlari</code>)</h2>
+
+<p>Hangi operasyonun QR tarayıcı ile otomatik sayılacağı, barkod içerisinden ürün kodunun nasıl ayrıştırılacağı ve İş Emri hedef limiti kuralları <strong>KTA Calisma Karti Alt Operasyonlari</strong> kayıtlarındaki <strong>QR Scanner Rules</strong> (<code>sb_qr_rules</code>) bölümünden modüler olarak yönetilir. Belge <code>is_submittable: 1</code> olduğu hâlde tüm QR alanları <code>allow_on_submit: 1</code> taşır; onaylı alt operasyonlarda iptal/amend gerekmeden güncellenebilir.</p>
+
+<div class="kta-doc-info warning">
+  <strong>Tek Aktif QR Alt Operasyonu Kuralı:</strong> Aynı ana operasyon (<code>parent_operation</code>) altında <code>is_active = 1</code>, <code>docstatus &lt; 2</code> ve <code>qr_integration_enabled = 1</code> olan <strong>en fazla 1 aktif alt operasyon</strong> tanımlanabilir. İkinci bir aktif QR alt operasyonu kaydetmeye çalışıldığında sistem <code>validate</code> ve <code>before_update_after_submit</code> aşamalarında <code>ValidationError</code> ile engeller.
+</div>
+
+<div class="kta-doc-table-wrap"><table class="kta-doc-table">
+<thead>
+<tr>
+  <th style="text-align:left;">Alan Adı</th>
+  <th style="text-align:left;">Etiket / Varsayılan</th>
+  <th style="text-align:left;">Görünürlük &amp; Doğrulama Kuralı</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td style="text-align:left;"><code>qr_integration_enabled</code></td>
+  <td style="text-align:left;"><strong>QR Integration Enabled</strong><br />Varsayılan: <code>0</code></td>
+  <td style="text-align:left;"><code>allow_on_submit: 1</code>. Bu alt operasyonun QR tarayıcı ile otomatik sayılmasını etkinleştirir.</td>
+</tr>
+<tr>
+  <td style="text-align:left;"><code>qr_expected_length</code></td>
+  <td style="text-align:left;"><strong>Expected QR Length</strong><br />Varsayılan: <code>33</code></td>
+  <td style="text-align:left;"><code>depends_on: eval:doc.qr_integration_enabled</code>. <code>0</code> yapılırsa bu alt operasyonda serbest uzunlukta boş olmayan QR kodları kabul edilir; negatif (<code>&lt; 0</code>) değer reddedilir.</td>
+</tr>
+<tr>
+  <td style="text-align:left;"><code>qr_item_code_position</code></td>
+  <td style="text-align:left;"><strong>Item Code Position</strong><br />Seçenekler: <code>End</code> / <code>Start</code> / <code>Range</code><br />Varsayılan: <code>End</code></td>
+  <td style="text-align:left;">Ürün/referans kodunun QR içindeki konumu: <code>End</code> (Sondan), <code>Start</code> (Baştan) veya <code>Range</code> (Belirli Aralık).</td>
+</tr>
+<tr>
+  <td style="text-align:left;"><code>qr_item_code_start</code></td>
+  <td style="text-align:left;"><strong>Item Code Start Index</strong><br />Varsayılan: <code>0</code></td>
+  <td style="text-align:left;"><code>depends_on: eval:doc.qr_integration_enabled &amp;&amp; doc.qr_item_code_position=='Range'</code>. 0-tabanlı başlangıç indeksi (<code>&gt;= 0</code> olmalıdır). QR uzunluğu <code>start + length</code> değerinden kısaysa eşleşme başarısız döner.</td>
+</tr>
+<tr>
+  <td style="text-align:left;"><code>qr_item_code_length</code></td>
+  <td style="text-align:left;"><strong>Item Code Length</strong><br />Varsayılan: <code>10</code></td>
+  <td style="text-align:left;"><code>qr_integration_enabled = 1</code> iken <strong>0'dan büyük (<code>&gt; 0</code>)</strong> olmak zorundadır.</td>
+</tr>
+<tr>
+  <td style="text-align:left;"><code>qr_item_code_source</code></td>
+  <td style="text-align:left;"><strong>Item Code Source</strong><br />Seçenekler: <code>Item Code</code> / <code>Customer Item Code</code><br />Varsayılan: <code>Item Code</code></td>
+  <td style="text-align:left;"><code>Item Code</code>: Çıkarılan kodu <code>Calisma Karti.urun_kodu</code> ile eşleştirir.<br /><code>Customer Item Code</code>: <code>Item Customer Detail.ref_code</code> (<code>parent = urun_kodu</code>) değerleriyle eşleştirir.</td>
+</tr>
+<tr>
+  <td style="text-align:left;"><code>qr_enforce_target_qty_limit</code></td>
+  <td style="text-align:left;"><strong>Enforce Target Qty Limit</strong><br />Varsayılan: <code>1</code></td>
+  <td style="text-align:left;"><code>Work Order.qty</code> hedef adedini aşmayı engeller; mevcut İş Emri dolduğunda FIFO sırasındaki bir sonraki uygun açık karta taşar.</td>
+</tr>
+<tr>
+  <td style="text-align:left;"><code>qr_auto_finish_on_switch</code></td>
+  <td style="text-align:left;"><strong>Auto Finish on Switch</strong><br />Varsayılan: <code>1</code></td>
+  <td style="text-align:left;">Hedef adede ulaşmış (örn. 50/50) kartı operatör yeni bir İş Emrine veya ürüne geçtiğinde (51. okutma) <code>savepoint</code> içinde otomatik kapatır (<code>docstatus = 1</code>). Kalite onayı eksikse kalite kilidini baypas etmez ve kartı güvenli fallback ile otomatik duraklatır.</td>
+</tr>
+</tbody>
+</table></div>
+
+<h3>🔒 Operatör Manuel Giriş Koruması (<code>is_qr_synced</code>)</h3>
+
+<ul>
+<li><strong>Otomatik İşaretleme (<code>Calisma Karti Alt Operasyon Kayitlari.is_qr_synced</code>):</strong> QR tarayıcı tarafından oluşturulan veya artırılan alt operasyon satırları <code>is_qr_synced = 1</code> (<code>read_only: 1</code>, <code>allow_on_submit: 1</code>) olarak işaretlenir. Çalışma Kartı arayüzünde bu satırlarda <code>QR</code> rozeti görüntülenir.</li>
+<li><strong>Normal Operatör Kilidi:</strong> <code>admin_roles</code> dışındaki operatörler <code>is_qr_synced = 1</code> satırlarında <strong>Düzenle</strong> ve <strong>Sil</strong> butonları yerine <code>🔒 QR Senkronize</code> uyarısı görür; sunucu tarafında da (<code>update_alt_operasyon_kaydi</code>, <code>delete_alt_operasyon_kaydi</code>) <code>PermissionError</code> ile engellenir.</li>
+<li><strong>Manuel Ekleme &amp; Satır Değiştirme Engeli:</strong> Genel <code>qr_integration_enabled = 1</code> ve ilgili alt operasyonda <code>qr_integration_enabled = 1</code> aktifken normal operatörler o alt operasyonu manuel olarak ekleyemez (<code>add_alt_operasyon_kaydi</code>) veya mevcut bir manuel satırı QR-yönetimli alt operasyona dönüştüremez; yalnızca <code>admin_roles</code> yetkili istisna kapsamındadır.</li>
+</ul>
+
+<hr />
+
+<h2>4. Duruş Sebebi Konfigürasyonları (<code>KTA Durus Sebebi</code>)</h2>
 
 <p>Operatörlerin arayüzde seçtiği veya sistemin atadığı duruş nedenleri <strong>KTA Durus Sebebi</strong> listesinden yönetilir. </p>
 
@@ -150,7 +233,7 @@
 
 <hr />
 
-<h2>4. ERPNext Çekirdek (Core) Bağımlılıkları</h2>
+<h2>5. ERPNext Çekirdek (Core) Bağımlılıkları</h2>
 
 <blockquote>
   <p><strong>Önemli:</strong> <strong>Bu ayarlar KTA menüsünde veya kodlarında bulunmaz!</strong> Bunlar ERPNext'in standart modül ayarlarıdır. Eğer operatörler sahada <em>"Kapasite Aşıldı"</em> veya <em>"Stok Yetersiz"</em> gibi sistem hataları alıyorsa, bunun sebebi KTA Çalışma Kartı kodu değil, aşağıdaki ERPNext standart kısıtlamalarıdır.</p>
@@ -224,6 +307,21 @@
   <td style="text-align:left;"><strong>KTA Durus Sebebi</strong></td>
   <td style="text-align:left;">Yeni kayıt açıp Planlı Duruş olarak sisteme kaydedin.</td>
 </tr>
+<tr>
+  <td style="text-align:left;">QR okutmalarını Çalışma Kartına otomatik bağlamak / kapatmak</td>
+  <td style="text-align:left;"><strong>KTA Calisma Karti Settings</strong></td>
+  <td style="text-align:left;"><code>qr_integration_enabled</code> kutucuğunu işaretleyin veya kaldırın.</td>
+</tr>
+<tr>
+  <td style="text-align:left;">Hatta özel QR karakter uzunluğu, ürün kodu ayrıştırma ve hedef limiti belirlemek</td>
+  <td style="text-align:left;"><strong>KTA Calisma Karti Alt Operasyonlari</strong></td>
+  <td style="text-align:left;">İlgili alt operasyonda <code>qr_integration_enabled</code> ile birlikte 8 QR kural alanını yapılandırın (<code>allow_on_submit</code> desteklidir).</td>
+</tr>
+<tr>
+  <td style="text-align:left;">Farklı hatlarda değişken QR uzunluklarına izin vermek</td>
+  <td style="text-align:left;"><strong>QR Scan Settings</strong></td>
+  <td style="text-align:left;">Genel <code>expected_qr_length</code> değerini <code>0</code> yapın; uzunluk kontrolü alt operasyon kuralına devredilir.</td>
+</tr>
 </tbody>
 </table></div>
 
@@ -242,6 +340,10 @@
   <a href="/docs/calisma-karti-kalite" style="display:block;padding:14px 16px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;text-decoration:none;color:#0f172a;">
     <strong style="display:block;margin-bottom:4px;">✅ Kalite İşlemleri Kılavuzu</strong>
     <span style="font-size:12.5px;color:#475569;">Alt operasyon onayları ve Krimp / Enjeksiyon ölçümleri.</span>
+  </a>
+  <a href="/docs/qr-scanner" style="display:block;padding:14px 16px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;text-decoration:none;color:#0f172a;">
+    <strong style="display:block;margin-bottom:4px;">📷 QR Tarayıcı &amp; Kart Sync</strong>
+    <span style="font-size:12.5px;color:#475569;">Canlı durum şeridi, uyarılar, mükerrer kilit ve geri alma.</span>
   </a>
   <a href="/docs/calisma-karti-mimarisi" style="display:block;padding:14px 16px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;text-decoration:none;color:#0f172a;">
     <strong style="display:block;margin-bottom:4px;">📐 Mimari &amp; Algoritma Akışı</strong>

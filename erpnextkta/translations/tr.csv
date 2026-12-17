@@ -1789,3 +1789,202 @@ Aşağıdaki {0} koli için Zebra yazıcıdan güncel etiket basılacaktır. Sto
 Yazıcı,Yazıcı
 Etiketleri Bas ({0}),Etiketleri Bas ({0})
 Etiketi Bas,Etiketi Bas
+QR Scanner,QR Tarayıcı
+QR Scan Record,QR Tarama Kaydı
+QR Scan Lock Log,QR Tarama Kilit Günlüğü
+QR Scan Settings,QR Tarama Ayarları
+QR Scanner Settings,QR Tarayıcı Ayarları
+Locked Users,Kilitli Kullanıcılar
+QR Scanner User,QR Tarayıcı Kullanıcısı
+QR Scanner Manager,QR Tarayıcı Yöneticisi
+Kısa Yollar,Kısa Yollar
+Scanned QR Codes List,Taranan QR Kodları Listesi
+Kilitli Kullanıcılar,Kilitli Kullanıcılar
+Kilit Geçmişi (Lock Log),Kilit Geçmişi (Lock Log)
+Core,Temel Bilgiler
+QR Code,QR Kodu
+Scan Time,Tarama Zamanı
+Scanned By,Tarayan Kullanıcı
+Scanned Via,Tarama Kanalı
+Device ID,Cihaz Kimliği
+Status,Durum
+Is Duplicate,Mükerrer Mi
+Metadata (JSON),Üst Veri (JSON)
+Device & Client,Cihaz ve İstemci
+Input Method,Giriş Yöntemi
+Device UUID,Cihaz UUID
+Device Label,Cihaz Etiketi
+Device Vendor,Cihaz Üreticisi
+Device Model,Cihaz Modeli
+Client Platform,İstemci Platformu
+Client Language,İstemci Dili
+Hardware Threads,Donanım İş Parçacığı
+Screen (WxH),Ekran (GxY)
+User Agent,Kullanıcı Aracısı (User Agent)
+IP Address,IP Adresi
+Work Card Integration,Çalışma Kartı Entegrasyonu
+Work Card,Çalışma Kartı
+Item Code,Ürün Kodu
+Sub Operation,Alt Operasyon
+Sub Operation Row,Alt Operasyon Satırı
+QR Sync Status,QR Senkronizasyon Durumu
+Reversed By,Geri Alan
+Reversed At,Geri Alma Zamanı
+Locked User,Kilitli Kullanıcı
+Locked At,Kilitlenme Zamanı
+Duplicate Type,Mükerrer Türü
+Duplicate QR Code,Mükerrer QR Kodu
+Original Scan Time,İlk Okutma Zamanı
+Original Scanned By,İlk Okutan Kullanıcı
+Unlocked By,Kilidi Açan
+Unlocked At,Açılma Zamanı
+UI,Arayüz
+Success Toast (ms),Başarı Bildirim Süresi (ms)
+Beep Enabled,Sesli Uyarı Aktif
+Vibrate Enabled,Titreşim Aktif
+Debounce (ms),Tekrar Engelleme Süresi (ms)
+Auto Focus Back,Otomatik Geri Odaklan
+Burst Silence (ms),Okuma Sessizlik Süresi (ms)
+Loading Enabled,Yükleniyor Göstergesi Aktif
+UI Cooldown (ms),Arayüz Bekleme Süresi (ms)
+Lock & Security,Kilit ve Güvenlik
+Lock on Duplicate,Mükerrerde Kilitle
+Consecutive Scan Window (sec),Arka Arkaya Okutma Penceresi (sn)
+Expected QR Length,Beklenen QR Uzunluğu
+QR Integration Settings,QR Entegrasyon Ayarları
+QR Integration Enabled,QR Entegrasyonu Aktif
+QR Scanner Rules,QR Tarayıcı Kuralları
+Item Code Position,Ürün Kodu Konumu
+Item Code Start Index,Ürün Kodu Başlangıç İndeksi
+Item Code Length,Ürün Kodu Uzunluğu
+Item Code Source,Ürün Kodu Kaynağı
+Enforce Target Qty Limit,Hedef Adet Limitini Zorla
+Auto Finish on Switch,Geçişte Otomatik Bitir
+QR Synced,QR Senkronize
+USB Scanner,USB Tarayıcı
+Mobile Camera,Mobil Kamera
+Manual,Manuel
+API,API
+Mobile App,Mobil Uygulama
+New,Yeni
+Validated,Doğrulandı
+Rejected,Reddedildi
+Unlinked,Bağlantısız
+Synced,Senkronize
+Reversed,Geri Alındı
+Locked,Kilitli
+Unlocked,Açık
+Consecutive,Arka Arkaya Okutma
+Historical,Geçmiş Kayıt Tekrarı
+Legacy,Eski Kilit
+End,Sondan
+Start,Baştan
+Range,Belirli Aralık
+Customer Item Code,Müşteri Referans Kodu
+QR,QR
+QR Senkronize,QR Senkronize
+Input girişinden sonra kısa süreli loading/cooldown uygula,Input girişinden sonra kısa süreli loading/cooldown uygula
+Input’u bu süre boyunca kilitle (ms),Input’u bu süre boyunca kilitle (ms)
+Aynı kullanıcının en son taradığı barkodu bu süre içinde tekrar okutması 'Arka Arkaya Okutma' sayılır (0 veya negatif: süre sınırı yok).,Aynı kullanıcının en son taradığı barkodu bu süre içinde tekrar okutması 'Arka Arkaya Okutma' sayılır (0 veya negatif: süre sınırı yok).
+Required QR character length. Set to 0 to disable global length validation and delegate to sub-operation rules.,Gerekli QR karakter uzunluğu. Genel uzunluk doğrulamasını kapatıp alt operasyon kurallarına devretmek için 0 girin.
+"When enabled, valid scans on QR Scanner require an open QR-enabled work card.",Etkinleştirildiğinde QR Tarayıcıdaki geçerli taramalar için açık ve QR-etkin bir Çalışma Kartı zorunlu olur.
+Set to 0 to allow any non-empty QR length for this sub-operation.,Bu alt operasyonda boş olmayan her QR uzunluğuna izin vermek için 0 girin.
+Zero-based start index when Item Code Position is Range.,Ürün Kodu Konumu Belirli Aralık iken 0-tabanlı başlangıç indeksi.
+You do not have permission to access work card status.,Çalışma Kartı durumuna erişim yetkiniz yok.
+You do not have permission to check lock status.,Kilit durumunu kontrol etme yetkiniz yok.
+You do not have permission to unlock users.,Kullanıcıların kilidini kaldırma yetkiniz yok.
+Target user is required.,Hedef kullanıcı zorunludur.
+Target user does not exist.,Hedef kullanıcı bulunamadı.
+Lock record not found.,Kilit kaydı bulunamadı.
+Lock record does not belong to target user.,Kilit kaydı hedef kullanıcıya ait değil.
+No active lock found for this user.,Bu kullanıcı için aktif kilit bulunamadı.
+Unlock signal sent.,Kilit açma sinyali gönderildi.
+You do not have permission to scan QR codes.,QR kod tarama yetkiniz yok.
+Empty QR code,QR kodu boş olamaz.
+QR code must be exactly {0} characters.,QR kodu tam olarak {0} karakter olmalıdır.
+A duplicate was previously scanned. Please unlock first.,Daha önce mükerrer bir barkod okutuldu. Lütfen önce kilidi kaldırın.
+Concurrent duplicate scan blocked; the QR code was already scanned.,Eşzamanlı mükerrer tarama engellendi; QR kodu daha önce okutulmuş.
+QR Code is required,QR Kodu zorunludur.
+Only QR Scanner Managers can reject QR Scan Records.,Yalnızca QR Tarayıcı Yöneticileri QR Tarama Kayıtlarını reddedebilir.
+Only QR Scanner Managers can delete QR Scan Records.,Yalnızca QR Tarayıcı Yöneticileri QR Tarama Kayıtlarını silebilir.
+"Linked Work Card {0} is already closed or submitted, so its quantity was not automatically decremented. Please adjust manually if needed.",Bağlı Çalışma Kartı {0} zaten kapatılmış veya onaylanmış olduğu için adedi otomatik düşürülmedi. Gerekirse manuel olarak düzeltin.
+Beklenen QR uzunluğu negatif olamaz.,Beklenen QR uzunluğu negatif olamaz.
+Ürün kodu uzunluğu 0'dan büyük olmalıdır.,Ürün kodu uzunluğu 0'dan büyük olmalıdır.
+Ürün kodu başlangıç indeksi negatif olamaz.,Ürün kodu başlangıç indeksi negatif olamaz.
+Ana operasyon ({0}) altında zaten aktif bir QR alt operasyonu ({1}) tanımlı. Aynı anda yalnızca bir aktif QR alt operasyonuna izin verilir.,Ana operasyon ({0}) altında zaten aktif bir QR alt operasyonu ({1}) tanımlı. Aynı anda yalnızca bir aktif QR alt operasyonuna izin verilir.
+QR tarayıcı ile senkronize edilen satırlar yalnızca yetkili yöneticiler tarafından düzenlenebilir veya silinebilir.,QR tarayıcı ile senkronize edilen satırlar yalnızca yetkili yöneticiler tarafından düzenlenebilir veya silinebilir.
+Bu alt operasyon QR tarayıcı ile otomatik sayılır; manuel kayıt eklenemez.,Bu alt operasyon QR tarayıcı ile otomatik sayılır; manuel kayıt eklenemez.
+Kullanıcınıza bağlı Çalışan (Employee) kaydı bulunamadı. Lütfen yöneticinizden kullanıcı eşleşmesini tamamlamasını isteyin.,Kullanıcınıza bağlı Çalışan (Employee) kaydı bulunamadı. Lütfen yöneticinizden kullanıcı eşleşmesini tamamlamasını isteyin.
+Bu ürün için açık Çalışma Kartınız bulunamadı. Lütfen yetkilinizden Çalışma Kartı açmasını isteyin.,Bu ürün için açık Çalışma Kartınız bulunamadı. Lütfen yetkilinizden Çalışma Kartı açmasını isteyin.
+Bu ürüne ait açık Çalışma Kartlarının İş Emri hedef adedi ({0}/{1}) doldu. Yeni İş Emri için yetkilinizden Çalışma Kartı açmasını isteyin.,Bu ürüne ait açık Çalışma Kartlarının İş Emri hedef adedi ({0}/{1}) doldu. Yeni İş Emri için yetkilinizden Çalışma Kartı açmasını isteyin.
+Bu ürüne ait açık Çalışma Kartlarının İş Emri kapalı veya iptal edilmiş. Yeni İş Emri için yetkilinizden Çalışma Kartı açmasını isteyin.,Bu ürüne ait açık Çalışma Kartlarının İş Emri kapalı veya iptal edilmiş. Yeni İş Emri için yetkilinizden Çalışma Kartı açmasını isteyin.
+Bakım ekibi bildirilen arızayı tamamlamadan bu kartta üretime devam edilemez.,Bakım ekibi bildirilen arızayı tamamlamadan bu kartta üretime devam edilemez.
+USB / Keyboard Wedge,USB / Klavye Okuyucu
+Scan with USB scanner or type and press Enter,USB okuyucu ile okutun veya yazıp Enter tuşuna basın
+"States are displayed as opaque overlays inside the card. On duplicate, scanning is locked until a manager unlocks it remotely.",Durumlar kartın içinde tam ekran katman olarak gösterilir. Mükerrer okutmada yönetici uzaktan kilidi açana kadar tarama durdurulur.
+Çalışma Kartı Durumu,Çalışma Kartı Durumu
+Çalışma Kartı durumu yükleniyor...,Çalışma Kartı durumu yükleniyor...
+Hedef Tamamlandı,Hedef Tamamlandı
+Alt Operasyon,Alt Operasyon
+Sıradaki Açık Kartlar,Sıradaki Açık Kartlar
+Kullanıcınıza bağlı Çalışan kaydı bulunamadı. Lütfen yöneticinizden kullanıcı eşleşmesini tamamlamasını isteyin.,Kullanıcınıza bağlı Çalışan kaydı bulunamadı. Lütfen yöneticinizden kullanıcı eşleşmesini tamamlamasını isteyin.
+Üzerinizde açık QR Çalışma Kartı bulunmuyor. Tarama öncesi yetkilinizden Çalışma Kartı açmasını isteyin.,Üzerinizde açık QR Çalışma Kartı bulunmuyor. Tarama öncesi yetkilinizden Çalışma Kartı açmasını isteyin.
+Processing...,İşleniyor...
+"Submitting record, please wait.","Kayıt gönderiliyor, lütfen bekleyin."
+Saved,Kaydedildi
+Document: {0},Belge: {0}
+Done.,Tamamlandı.
+Otomatik Tamamlanan Kartlar: {0},Otomatik Tamamlanan Kartlar: {0}
+Warning,Uyarı
+QR code must be exactly {0} characters. Please rescan.,QR kodu tam olarak {0} karakter olmalıdır. Lütfen yeniden okutun.
+Cannot process scan. Please check your active Work Card.,Tarama işlenemedi. Lütfen aktif Çalışma Kartınızı kontrol edin.
+Duplicate: already scanned.,Mükerrer: Daha önce okutulmuş.
+Operation failed.,İşlem başarısız oldu.
+Server unreachable.,Sunucuya ulaşılamadı.
+Kilit yönetici tarafından kaldırıldı.,Kilit yönetici tarafından kaldırıldı.
+Kilit hâlâ aktif — yönetici onayı bekleniyor.,Kilit hâlâ aktif — yönetici onayı bekleniyor.
+Sunucudan geçersiz yanıt alındı. Lütfen tekrar deneyin.,Sunucudan geçersiz yanıt alındı. Lütfen tekrar deneyin.
+Sunucuya ulaşılamadı. Lütfen tekrar deneyin.,Sunucuya ulaşılamadı. Lütfen tekrar deneyin.
+Arka Arkaya Okutma,Arka Arkaya Okutma
+Geçmiş Kayıt Tekrarı,Geçmiş Kayıt Tekrarı
+Eski Kilit,Eski Kilit
+Erişim Kilitlendi,Erişim Kilitlendi
+Mükerrer barkod okutulduğu için tarama durduruldu.,Mükerrer barkod okutulduğu için tarama durduruldu.
+Tekrar Tipi: {0},Tekrar Tipi: {0}
+Barkod,Barkod
+Kilitlenme,Kilitlenme
+Kilidin kaldırılması için yetkilinize bildirin.,Kilidin kaldırılması için yetkilinize bildirin.
+Kontrol Ediliyor...,Kontrol Ediliyor...
+Durumu Kontrol Et,Durumu Kontrol Et
+Son kontrol: {0},Son kontrol: {0}
+Kilit Yönetimi Sekmeleri,Kilit Yönetimi Sekmeleri
+Aktif Kilitliler ({0}),Aktif Kilitliler ({0})
+Kilit Geçmişi,Kilit Geçmişi
+Tüm Kayıtlar,Tüm Kayıtlar
+Bilinmiyor,Bilinmiyor
+Kilitli kullanıcılar yükleniyor...,Kilitli kullanıcılar yükleniyor...
+Kilitli Kullanıcılar Yüklenemedi,Kilitli Kullanıcılar Yüklenemedi
+Harika! Kilitli hiçbir kullanıcı yok.,Harika! Kilitli hiçbir kullanıcı yok.
+Saha operasyonu kesintisiz devam ediyor.,Saha operasyonu kesintisiz devam ediyor.
+Son yenileme başarısız oldu: {0},Son yenileme başarısız oldu: {0}
+Kilit,Kilit
+İlk Okutma,İlk Okutma
+Açılıyor...,Açılıyor...
+Kilidi Kaldır,Kilidi Kaldır
+Kilit geçmişi yükleniyor...,Kilit geçmişi yükleniyor...
+Kilit Geçmişi Yüklenemedi,Kilit Geçmişi Yüklenemedi
+Henüz kilit geçmişi kaydı bulunmuyor.,Henüz kilit geçmişi kaydı bulunmuyor.
+Oluşan kilit ve kilit açma işlemleri burada listelenir.,Oluşan kilit ve kilit açma işlemleri burada listelenir.
+Kilidi Açan,Kilidi Açan
+Açılma,Açılma
+Kilidi Kaldırma Onayı,Kilidi Kaldırma Onayı
+Bu barkod daha önce farklı bir zamanda veya başka bir operatör tarafından okutulmuş. Kilidi kaldırmadan önce ilk okutma bilgilerini doğrulayın:,Bu barkod daha önce farklı bir zamanda veya başka bir operatör tarafından okutulmuş. Kilidi kaldırmadan önce ilk okutma bilgilerini doğrulayın:
+Barkod (QR),Barkod (QR)
+İlk Okutma Zamanı,İlk Okutma Zamanı
+İlk Okutan,İlk Okutan
+Onayla ve Kilidi Kaldır,Onayla ve Kilidi Kaldır
+Kilitli kullanıcılar alınamadı. Bağlantınızı veya oturumunuzu kontrol edin.,Kilitli kullanıcılar alınamadı. Bağlantınızı veya oturumunuzu kontrol edin.
+Kilit geçmişi alınamadı. Bağlantınızı veya oturumunuzu kontrol edin.,Kilit geçmişi alınamadı. Bağlantınızı veya oturumunuzu kontrol edin.
+Kullanıcının kilidi kaldırıldı.,Kullanıcının kilidi kaldırıldı.
+Kilit kaldırılamadı.,Kilit kaldırılamadı.
+Kilit kaldırılırken bir hata oluştu.,Kilit kaldırılırken bir hata oluştu.
