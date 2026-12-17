@@ -44,6 +44,45 @@ def resolve_manufacturing_lead_days(item_code: str, customer: str | None = None)
     return DEFAULT_MANUFACTURING_LEAD_DAYS
 
 
+def resolve_customer_packaging_qty(
+    item_code: str | None, customer: str | None = None
+) -> float:
+    """Resolve customer packaging quantity from Item Customer Detail.
+
+    Checks customer-specific row first when customer is provided, then falls back
+    to the maximum packaging quantity configured across customer_items rows.
+    """
+    if not item_code or not frappe.db.has_column(
+        "Item Customer Detail", "custom_musteri_paketleme_miktari"
+    ):
+        return 0.0
+
+    if customer:
+        cust_val = frappe.db.get_value(
+            "Item Customer Detail",
+            {
+                "parent": item_code,
+                "parenttype": "Item",
+                "parentfield": "customer_items",
+                "customer_name": customer,
+            },
+            "custom_musteri_paketleme_miktari",
+        )
+        if flt(cust_val) > 0:
+            return flt(cust_val)
+
+    fallback_val = frappe.db.get_value(
+        "Item Customer Detail",
+        {
+            "parent": item_code,
+            "parenttype": "Item",
+            "parentfield": "customer_items",
+        },
+        "max(custom_musteri_paketleme_miktari)",
+    )
+    return max(0.0, flt(fallback_val or 0))
+
+
 def check_work_order_material_availability(work_order) -> dict:
     """Check Bin stock availability against Work Order required_items across line and company warehouses."""
     wo = _load_work_order(work_order)

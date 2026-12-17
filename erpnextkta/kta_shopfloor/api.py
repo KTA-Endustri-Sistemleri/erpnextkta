@@ -61,6 +61,7 @@ from erpnextkta.kta_shopfloor.services.work_order_service import (
     get_work_order_item_alternatives,
     get_work_order_lifecycle_state,
     release_work_order_service,
+    resolve_customer_packaging_qty,
     resolve_manufacturing_lead_days,
     restore_work_order_item_original,
     set_work_order_item_alternative,
@@ -212,12 +213,21 @@ def get_shopfloor_hub_context(barcode: str | None = None) -> dict:
     open_linked_rework_wos = (
         get_open_linked_rework_work_orders(wo.name) if is_rework == 0 else []
     )
+    customer = (
+        frappe.db.get_value("Sales Order", wo.sales_order, "customer")
+        if wo.get("sales_order")
+        else None
+    )
+    customer_packaging_qty = resolve_customer_packaging_qty(
+        wo.production_item, customer=customer
+    )
 
     return {
         "work_order": wo.name,
         "item_code": wo.production_item,
         "item_name": wo.item_name or wo.production_item,
         "stock_uom": wo.stock_uom,
+        "customer_packaging_qty": customer_packaging_qty,
         "qty": wo_qty,
         "produced_qty": flt(wo.produced_qty or 0),
         "docstatus": cint(wo.docstatus),

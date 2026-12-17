@@ -2238,3 +2238,94 @@ class TestCO11NAPI(KTATestCase):
                 )
             ]
             self.assertNotIn(wo_res["name"], tab_names)
+
+    def test_get_shopfloor_hub_context_customer_packaging_qty(self):
+        """get_shopfloor_hub_context resolves customer_packaging_qty from SO customer or max Item Customer Detail."""
+        fg_item, _, bom_name, src_wh, fg_wh = self._setup_api_bom_and_warehouses()
+        frappe.db.delete("Item Customer Detail", {"parent": fg_item})
+
+        wo_res = create_work_order(
+            item_code=fg_item,
+            qty=10,
+            bom_no=bom_name,
+            source_warehouse=src_wh,
+            fg_warehouse=fg_wh,
+            company=self.company,
+        )
+        wo_name = wo_res["name"]
+
+        # 1. No Item Customer Detail packaging qty -> 0.0
+        ctx_empty = get_shopfloor_hub_context(wo_name)
+        self.assertEqual(ctx_empty["customer_packaging_qty"], 0.0)
+
+        # Ensure two Customers exist and add Item Customer Detail rows
+        customer_group = (
+            frappe.db.get_value("Customer Group", {"is_group": 0}, "name")
+            or "_Test Customer Group"
+        )
+        territory = (
+            frappe.db.get_value("Territory", {"is_group": 0}, "name")
+            or "All Territories"
+        )
+        cust_a = "_Test Pkg Cust A"
+        cust_b = "_Test Pkg Cust B"
+        for cname in (cust_a, cust_b):
+            if not frappe.db.exists("Customer", cname):
+                frappe.get_doc(
+                    {
+                        "doctype": "Customer",
+                        "customer_name": cname,
+                        "customer_type": "Company",
+                        "customer_group": customer_group,
+                        "territory": territory,
+                    }
+                ).insert(ignore_permissions=True)
+
+        item_doc = frappe.get_doc("Item", fg_item)
+        item_doc.set("customer_items", [])
+        item_doc.append(
+            "customer_items",
+            {
+                "customer_name": cust_a,
+                "ref_code": "REF-A",
+                "custom_musteri_paketleme_miktari": 25.0,
+            },
+        )
+        item_doc.append(
+            "customer_items",
+            {
+                "customer_name": cust_b,
+                "ref_code": "REF-B",
+                "custom_musteri_paketleme_miktari": 40.0,
+            },
+        )
+        item_doc.save(ignore_permissions=True)
+
+        # 2. No sales_order on WO -> fallback to max(custom_musteri_paketleme_miktari) = 40.0
+        ctx_fallback = get_shopfloor_hub_context(wo_name)
+        self.assertEqual(ctx_fallback["customer_packaging_qty"], 40.0)
+
+        # 3. Linked sales_order for cust_a -> returns cust_a packaging qty = 25.0
+        so_doc = frappe.get_doc(
+            {
+                "doctype": "Sales Order",
+                "customer": cust_a,
+                "company": self.company,
+                "delivery_date": add_days(getdate(), 7),
+                "items": [
+                    {
+                        "item_code": fg_item,
+                        "qty": 10,
+                        "rate": 100,
+                        "warehouse": fg_wh,
+                    }
+                ],
+            }
+        )
+        so_doc.flags.ignore_permissions = True
+        so_doc.flags.ignore_mandatory = True
+        so_doc.insert(ignore_permissions=True)
+        frappe.db.set_value("Work Order", wo_name, "sales_order", so_doc.name)
+
+        ctx_customer = get_shopfloor_hub_context(wo_name)
+        self.assertEqual(ctx_customer["customer_packaging_qty"], 25.0)

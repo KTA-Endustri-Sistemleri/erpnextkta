@@ -2563,3 +2563,4 @@ Bağlı {0} adet yevmiye fişi kaydı bulunduğu için İş Emri kalıcı olarak
 Üzerinde işlem yapılmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} processed Job Card(s).
 Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} Batch record(s) used in stock movements or labels.
 Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} used Serial No record(s).
+Paketleme Miktarı,Packaging Quantity
