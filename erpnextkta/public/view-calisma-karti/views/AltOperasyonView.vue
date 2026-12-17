@@ -27,6 +27,14 @@ function isApprovedEnjeksiyon(h: any): boolean {
   );
 }
 
+const isAdmin = computed(() =>
+  typeof window !== "undefined" && Boolean((window as any)?.frappe?.boot?.kta_can_view_all_cards)
+);
+
+function isQRSyncedLocked(h: any): boolean {
+  return Boolean(Number(h?.is_qr_synced) === 1 && !isAdmin.value);
+}
+
 function getIsTuketimHesaplanir(h: any) {
   const op = altOpOptions.value.find((o: any) => o.value === h.alt_operasyon || o.label === h.alt_operasyon);
   return op && op.is_tuketim_hesaplanir !== undefined ? op.is_tuketim_hesaplanir : 1;
@@ -271,6 +279,7 @@ function onAltOperasyonSil(h: any) {
             <div class="ck-mini-content">
                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                     <b class="ck-mini-title">{{ __(h.alt_operasyon_title || h.alt_operasyon) }}</b>
+                    <span v-if="Number(h.is_qr_synced) === 1" class="ck-qr-pill">{{ __("QR") }}</span>
                     <span v-if="h.kalip_no" class="ck-mold-pill">🏷️ {{ h.kalip_no }}</span>
                 </div>
 
@@ -326,7 +335,10 @@ function onAltOperasyonSil(h: any) {
         </div>
 
         <div class="ck-mini-actions" v-if="props.canEditData">
-          <template v-if="!isQCLocked(h) || props.doc.is_qc_user">
+          <template v-if="isQRSyncedLocked(h)">
+            <span class="ck-badge ck-badge--info ck-badge--small">🔒 {{ __("QR Senkronize") }}</span>
+          </template>
+          <template v-else-if="!isQCLocked(h) || props.doc.is_qc_user">
             <button class="ck-btn ck-btn--ghost ck-btn-small" @click="onAltOperasyonDuzenle(h)">{{ __("Düzenle") }}</button>
             <button class="ck-btn ck-btn--danger ck-btn-small" @click="onAltOperasyonSil(h)">{{ __("Sil") }}</button>
           </template>
@@ -446,6 +458,7 @@ function onAltOperasyonSil(h: any) {
   font-size: 15px;
   font-weight: 800;
   color: var(--ck-text);
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -467,5 +480,10 @@ function onAltOperasyonSil(h: any) {
   border-radius: 8px;
   font-weight: 700;
 }
+.ck-qr-pill { font-size: 10px; font-weight: 800; letter-spacing: 0.04em; background: var(--ck-info-bg); color: var(--ck-info); border: 1px solid var(--ck-info-border); padding: 1px 6px; border-radius: 6px; display: inline-flex; align-items: center; flex-shrink: 0; }
+.ck-badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; font-weight: 700; max-width: 100%; white-space: nowrap; }
+.ck-badge--info { background: var(--ck-info-bg); color: var(--ck-info); border: 1px solid var(--ck-info-border); }
+.ck-badge--success { background: var(--ck-success-bg); color: var(--ck-success); border: 1px solid var(--ck-glass-border); }
+.ck-badge--danger { background: var(--ck-danger-bg); color: var(--ck-danger); border: 1px solid var(--ck-glass-border); }
+.ck-badge--small { font-size: 10px; padding: 2px 6px; }
 </style>
-
