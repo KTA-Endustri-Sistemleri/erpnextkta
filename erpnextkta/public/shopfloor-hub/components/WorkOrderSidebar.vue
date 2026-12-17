@@ -9,10 +9,12 @@ const props = withDefaults(
   defineProps<{
     currentWorkOrder?: string | null;
     activeView?: WorkOrderViewMode;
+    canCreate?: boolean;
   }>(),
   {
     currentWorkOrder: null,
     activeView: 'operations',
+    canCreate: false,
   }
 );
 
@@ -46,6 +48,7 @@ const filterTabs = computed<FilterTab[]>(() => {
       { value: '', label: __('Tümü') },
       { value: 'Draft', label: __('Taslak') },
       { value: 'Released', label: __('Serbest') },
+      { value: 'Cancelled', label: __('İptal') },
     ];
   }
   if (props.activeView === 'work_cards') {
@@ -117,15 +120,21 @@ const filteredWorkOrders = computed<WorkOrderSummary[]>(() => {
       }
     }
   } else if (props.activeView === 'work_orders') {
-    list = workOrders.value.filter(
-      (wo) => !['Completed', 'Closed', 'Cancelled', 'Stopped'].includes(wo.status)
-    );
-    if (statusFilter.value === 'Draft') {
-      list = list.filter((wo) => wo.docstatus === 0 || wo.status === 'Draft');
-    } else if (statusFilter.value === 'Released') {
-      list = list.filter(
-        (wo) => wo.docstatus === 1 && ['Not Started', 'In Process'].includes(wo.status)
+    if (statusFilter.value === 'Cancelled') {
+      list = workOrders.value.filter(
+        (wo) => wo.docstatus === 2 || wo.status === 'Cancelled'
       );
+    } else {
+      list = workOrders.value.filter(
+        (wo) => !['Completed', 'Closed', 'Cancelled', 'Stopped'].includes(wo.status)
+      );
+      if (statusFilter.value === 'Draft') {
+        list = list.filter((wo) => wo.docstatus === 0 || wo.status === 'Draft');
+      } else if (statusFilter.value === 'Released') {
+        list = list.filter(
+          (wo) => wo.docstatus === 1 && ['Not Started', 'In Process'].includes(wo.status)
+        );
+      }
     }
   } else {
     list = workOrders.value.filter(
@@ -210,7 +219,7 @@ defineExpose({
       </button>
     </div>
 
-    <div v-if="activeView === 'work_orders'" class="sidebar-create-action">
+    <div v-if="activeView === 'work_orders' && canCreate" class="sidebar-create-action">
       <button
         type="button"
         class="btn-create-work-order"

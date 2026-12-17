@@ -2506,3 +2506,49 @@ Yeni Rework İş Emri,Neuer Nacharbeitsauftrag
 Örn: 190-01,z. B. 190-01
 İlave Kullanılacak Hammaddeler,Zusätzlich Zu Verbrauchende Rohstoffe
 Şimdi Yenile,Jetzt Aktualisieren
+İptal Et,Stornieren
+İptal Et ve Sil,Stornieren Und Löschen
+Teyitlere Git,Zu Den Rückmeldungen
+Kalıcı Olarak Sil,Dauerhaft Löschen
+İptal Ediliyor ve Siliniyor…,Wird Storniert Und Gelöscht…
+Siliniyor…,Wird Gelöscht…
+İş Emrini İptal Et,Fertigungsauftrag Stornieren
+İş Emrini İptal Et ve Sil,Fertigungsauftrag Stornieren Und Löschen
+İş Emrini Kalıcı Olarak Sil,Fertigungsauftrag Dauerhaft Löschen
+Bu iş emri tamamlanmıştır.,Dieser Fertigungsauftrag wurde abgeschlossen.
+Bu iş emrine bağlı {0} aktif üretim teyidi bulunmaktadır.,Mit diesem Fertigungsauftrag sind {0} aktive Produktionsrückmeldungen verknüpft.
+Bu iş emri denetim izi nedeniyle kalıcı olarak silinemez:,Dieser Fertigungsauftrag kann aufgrund des Prüfpfads nicht dauerhaft gelöscht werden:
+Bu iş emri iptal edilebilir ancak kalıcı olarak silinemez:,"Dieser Fertigungsauftrag kann storniert, aber nicht dauerhaft gelöscht werden:"
+Bu iş emri aşağıdaki engeller nedeniyle iptal edilemez:,Dieser Fertigungsauftrag kann aufgrund der folgenden Hindernisse nicht storniert werden:
+Bu iş emri aşağıdaki engeller nedeniyle silinemez:,Dieser Fertigungsauftrag kann aufgrund der folgenden Hindernisse nicht gelöscht werden:
+Bu iş emri üzerinde işlem yapmak için yetkiniz bulunmamaktadır.,"Sie haben keine Berechtigung, Aktionen für diesen Fertigungsauftrag auszuführen."
+İş emri iptal edilecek ve durumu İptal Edildi olacaktır.,Der Fertigungsauftrag wird storniert und sein Status wird auf Storniert gesetzt.
+İş emri kalıcı olarak silinecektir.,Der Fertigungsauftrag wird dauerhaft gelöscht.
+İş emri tek adımda önce iptal edilip ardından kalıcı olarak silinecektir.,Der Fertigungsauftrag wird in einem Schritt zuerst storniert und anschließend dauerhaft gelöscht.
+Bağlı {0} adet işlem görmemiş taslak iş kartı da temizlenecektir.,{0} verknüpfte unbearbeitete Arbeitskarten-Entwürfe werden ebenfalls bereinigt.
+Bağlı {0} adet kullanılmamış parti kaydı da temizlenecektir.,{0} verknüpfte ungenutzte Chargeneinträge werden ebenfalls bereinigt.
+Bağlı {0} adet kullanılmamış seri numarası kaydı da temizlenecektir.,{0} verknüpfte ungenutzte Seriennummerneinträge werden ebenfalls bereinigt.
+İş emri iptal edildi: {0},Fertigungsauftrag storniert: {0}
+İş emri silindi: {0},Fertigungsauftrag gelöscht: {0}
+İş emri iptal edildi ve silindi: {0},Fertigungsauftrag storniert und gelöscht: {0}
+İş emri işlemi sırasında bir hata oluştu.,Bei der Aktion für den Fertigungsauftrag ist ein Fehler aufgetreten.
+Yalnızca onaylanmış (açık) durumdaki İş Emirleri iptal edilebilir: {0},Nur freigegebene (offene) Fertigungsaufträge können storniert werden: {0}
+Açık durumdaki İş Emri doğrudan silinemez; önce iptal edilmelidir: {0},Ein offener Fertigungsauftrag kann nicht direkt gelöscht werden; er muss zuerst storniert werden: {0}
+Yalnızca onaylanmış (açık) durumdaki İş Emirleri iptal edilip silinebilir: {0},Nur freigegebene (offene) Fertigungsaufträge können storniert und gelöscht werden: {0}
+Durdurulmuş İş Emri iptal edilemez; önce durdurmayı kaldırın.,Ein gestoppter Fertigungsauftrag kann nicht storniert werden; heben Sie zuerst den Stopp auf.
+Kapatılmış İş Emri iptal edilemez.,Ein geschlossener Fertigungsauftrag kann nicht storniert werden.
+Tamamlanmış İş Emri iptal edilemez.,Ein abgeschlossener Fertigungsauftrag kann nicht storniert werden.
+Onaylı {0} adet üretim teyidi bulunduğu için İş Emri iptal edilemez; önce teyitleri iptal edin.,"Der Fertigungsauftrag kann nicht storniert werden, da {0} gebuchte Produktionsrückmeldung(en) vorhanden sind; stornieren Sie zuerst die Rückmeldungen."
+Onaylı {0} adet stok fişi bulunduğu için İş Emri iptal edilemez; önce stok fişlerini iptal edin.,"Der Fertigungsauftrag kann nicht storniert werden, da {0} gebuchte Lagerbuchung(en) vorhanden sind; stornieren Sie zuerst die Lagerbuchungen."
+Bağlı {0} adet aktif Çalışma Kartı bulunduğu için İş Emri iptal edilemez.,"Der Fertigungsauftrag kann nicht storniert werden, da {0} aktive Arbeitskarte(n) damit verknüpft sind."
+Bağlı {0} adet onaylı Rework İş Emri bulunduğu için İş Emri iptal edilemez; önce bağlı Rework İş Emirlerini iptal edin.,"Der Fertigungsauftrag kann nicht storniert werden, da {0} freigegebene Nacharbeitsaufträge damit verknüpft sind; stornieren Sie zuerst die verknüpften Nacharbeitsaufträge."
+Bağlı {0} adet onaylı yevmiye fişi bulunduğu için İş Emri iptal edilemez.,"Der Fertigungsauftrag kann nicht storniert werden, da {0} gebuchte Journalbuchung(en) damit verknüpft sind."
+Onaylanmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri iptal edilemez.,"Der Fertigungsauftrag kann nicht storniert werden, da {0} freigegebene Job-Karte(n) vorhanden sind."
+Geçmiş {0} adet üretim teyidi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} historische Produktionsrückmeldung(en) vorhanden sind."
+Geçmiş {0} adet stok fişi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} historische Lagerbuchung(en) vorhanden sind."
+Bağlı {0} adet Çalışma Kartı kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} verknüpfte Arbeitskarte(n) vorhanden sind."
+Bağlı {0} adet Rework İş Emri kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} verknüpfte Nacharbeitsaufträge vorhanden sind."
+Bağlı {0} adet yevmiye fişi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} verknüpfte Journalbuchung(en) vorhanden sind."
+Üzerinde işlem yapılmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} bearbeitete Job-Karte(n) vorhanden sind."
+Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} Charge(n) in Lagerbewegungen oder Etiketten verwendet wurden."
+Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} verwendete Seriennummer(n) vorhanden sind."

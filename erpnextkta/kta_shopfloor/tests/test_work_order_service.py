@@ -8,10 +8,16 @@ from frappe.utils import add_days, cint, flt, getdate
 
 from erpnextkta.kta_shopfloor.services.backflush_service import BackflushService
 from erpnextkta.kta_shopfloor.services.work_order_service import (
+    cancel_and_delete_work_order_service,
+    cancel_work_order_service,
     check_work_order_material_availability,
     create_draft_work_order,
+    delete_work_order_service,
     get_item_alternatives,
+    get_work_order_doc_permissions,
+    get_work_order_doctype_permissions,
     get_work_order_item_alternatives,
+    get_work_order_lifecycle_state,
     get_work_order_print_options,
     release_work_order_service,
     resolve_manufacturing_lead_days,
@@ -1299,3 +1305,481 @@ class TestWorkOrderService(KTABaseTestCase):
 
         with self.assertRaises(frappe.ValidationError):
             get_work_order_print_options("NON-EXISTENT-WO-PRINT-99999")
+
+    def _create_bom_with_operation(self, item_code: str) -> str:
+        ws_name = "_Test WS Lifecycle"
+        if not frappe.db.exists("Workstation", ws_name):
+            frappe.get_doc(
+                {"doctype": "Workstation", "workstation_name": ws_name}
+            ).insert(ignore_permissions=True)
+
+        op_name = "_Test Op Lifecycle"
+        if not frappe.db.exists("Operation", op_name):
+            frappe.get_doc(
+                {"doctype": "Operation", "name": op_name, "workstation": ws_name}
+            ).insert(ignore_permissions=True)
+
+        existing = frappe.db.get_value(
+            "BOM", {"item": item_code, "is_active": 1, "docstatus": 1}, "name"
+        )
+        if existing:
+            return existing
+
+        bom = frappe.get_doc(
+            {
+                "doctype": "BOM",
+                "item": item_code,
+                "company": self.company,
+                "quantity": 1,
+                "is_active": 1,
+                "is_default": 1,
+                "with_operations": 1,
+                "currency": "TRY",
+                "conversion_rate": 1.0,
+                "operations": [
+                    {
+                        "operation": op_name,
+                        "workstation": ws_name,
+                        "time_in_mins": 10.0,
+                        "sequence_id": 1,
+                    }
+                ],
+                "items": [
+                    {
+                        "item_code": self.rm_item_1,
+                        "qty": 1,
+                        "uom": "Nos",
+                        "rate": 10.0,
+                        "source_warehouse": self.src_warehouse,
+                    }
+                ],
+            }
+        )
+        bom.insert(ignore_permissions=True)
+        bom.submit()
+        return bom.name
+
+    def test_permissions_and_create_draft_permission_guard(self):
+        """Permission helpers expose Work Order RBAC and mutations enforce check_permission."""
+        res = create_draft_work_order(
+            item_code=self.fg_item,
+            qty=2,
+            bom_no=self.bom_no,
+            source_warehouse=self.src_warehouse,
+            wip_warehouse=self.wip_warehouse,
+            fg_warehouse=self.fg_warehouse,
+            company=self.company,
+        )
+        wo = frappe.get_doc("Work Order", res["name"])
+
+        dt_perms = get_work_order_doctype_permissions()
+        self.assertEqual(
+            dt_perms,
+            {
+                "create": True,
+                "read": True,
+                "write": True,
+                "submit": True,
+                "cancel": True,
+                "delete": True,
+            },
+        )
+        doc_perms = get_work_order_doc_permissions(wo)
+        self.assertEqual(
+            doc_perms,
+            {
+                "read": True,
+                "write": True,
+                "submit": True,
+                "cancel": True,
+                "delete": True,
+            },
+        )
+
+        def fake_has_perm(doctype, ptype="read", *args, **kwargs):
+            if doctype == "Work Order":
+                return ptype in ("read", "write")
+            return True
+
+        with patch(
+            "erpnextkta.kta_shopfloor.services.work_order_service.frappe.has_permission",
+            side_effect=fake_has_perm,
+        ):
+            limited = get_work_order_doctype_permissions()
+            self.assertEqual(
+                limited,
+                {
+                    "create": False,
+                    "read": True,
+                    "write": True,
+                    "submit": False,
+                    "cancel": False,
+                    "delete": False,
+                },
+            )
+
+        with (
+            patch(
+                "erpnextkta.kta_shopfloor.services.work_order_service.frappe.has_permission",
+                side_effect=frappe.PermissionError,
+            ),
+            self.assertRaises(frappe.PermissionError),
+        ):
+            create_draft_work_order(
+                item_code=self.fg_item,
+                qty=2,
+                bom_no=self.bom_no,
+                company=self.company,
+            )
+
+        with patch(
+            "erpnextkta.kta_shopfloor.services.work_order_service.frappe.model.document.Document.check_permission",
+            side_effect=frappe.PermissionError,
+        ):
+            with self.assertRaises(frappe.PermissionError):
+                cancel_work_order_service(wo.name)
+            with self.assertRaises(frappe.PermissionError):
+                delete_work_order_service(wo.name)
+            with self.assertRaises(frappe.PermissionError):
+                cancel_and_delete_work_order_service(wo.name)
+
+    def test_draft_and_released_standard_work_order_cancel_and_delete(self):
+        """Draft delete, Released cancel + delete, and atomic cancel_and_delete clean untouched Job Cards."""
+        # 1. Draft delete
+        draft_res = create_draft_work_order(
+            item_code=self.fg_item,
+            qty=2,
+            bom_no=self.bom_no,
+            source_warehouse=self.src_warehouse,
+            wip_warehouse=self.wip_warehouse,
+            fg_warehouse=self.fg_warehouse,
+            company=self.company,
+        )
+        draft_lifecycle = get_work_order_lifecycle_state(draft_res["name"])
+        self.assertFalse(draft_lifecycle["can_cancel_now"])
+        self.assertTrue(draft_lifecycle["can_delete_now"])
+
+        del_draft = delete_work_order_service(draft_res["name"])
+        self.assertTrue(del_draft["success"])
+        self.assertFalse(frappe.db.exists("Work Order", draft_res["name"]))
+
+        # 2. Released WO with untouched Job Card -> cancel -> delete
+        fg_op_item = self._ensure_item("_Test FG Lifecycle Ops")
+        op_bom = self._create_bom_with_operation(fg_op_item)
+        wo1_res = create_draft_work_order(
+            item_code=fg_op_item,
+            qty=3,
+            bom_no=op_bom,
+            source_warehouse=self.src_warehouse,
+            wip_warehouse=self.wip_warehouse,
+            fg_warehouse=self.fg_warehouse,
+            company=self.company,
+        )
+        release_work_order_service(wo1_res["name"], allow_shortage=1)
+        jc_names_1 = frappe.get_all(
+            "Job Card", filters={"work_order": wo1_res["name"]}, pluck="name"
+        )
+        self.assertGreaterEqual(len(jc_names_1), 1)
+
+        state_open = get_work_order_lifecycle_state(wo1_res["name"])
+        self.assertTrue(state_open["can_cancel_now"])
+        self.assertFalse(state_open["can_delete_now"])
+        self.assertEqual(state_open["untouched_job_cards_count"], len(jc_names_1))
+        self.assertEqual(state_open["delete_blockers"], [])
+
+        with self.assertRaises(frappe.ValidationError):
+            delete_work_order_service(wo1_res["name"])
+
+        cancel_res = cancel_work_order_service(wo1_res["name"])
+        self.assertTrue(cancel_res["success"])
+        self.assertEqual(cancel_res["docstatus"], 2)
+        self.assertEqual(cancel_res["status"], "Cancelled")
+
+        state_cancelled = get_work_order_lifecycle_state(wo1_res["name"])
+        self.assertFalse(state_cancelled["can_cancel_now"])
+        self.assertTrue(state_cancelled["can_delete_now"])
+
+        del_res = delete_work_order_service(wo1_res["name"])
+        self.assertTrue(del_res["success"])
+        self.assertEqual(set(del_res["deleted_job_cards"]), set(jc_names_1))
+        self.assertFalse(frappe.db.exists("Work Order", wo1_res["name"]))
+        for jc_name in jc_names_1:
+            self.assertFalse(frappe.db.exists("Job Card", jc_name))
+
+        # 3. Atomic cancel_and_delete
+        wo2_res = create_draft_work_order(
+            item_code=fg_op_item,
+            qty=4,
+            bom_no=op_bom,
+            source_warehouse=self.src_warehouse,
+            wip_warehouse=self.wip_warehouse,
+            fg_warehouse=self.fg_warehouse,
+            company=self.company,
+        )
+        release_work_order_service(wo2_res["name"], allow_shortage=1)
+        jc_names_2 = frappe.get_all(
+            "Job Card", filters={"work_order": wo2_res["name"]}, pluck="name"
+        )
+        cdel_res = cancel_and_delete_work_order_service(wo2_res["name"])
+        self.assertTrue(cdel_res["success"])
+        self.assertEqual(set(cdel_res["deleted_job_cards"]), set(jc_names_2))
+        self.assertFalse(frappe.db.exists("Work Order", wo2_res["name"]))
+
+    def test_calisma_karti_blocks_cancel_and_delete_depending_on_status(self):
+        """Draft Hazir/Bitmis Calisma Karti blocks cancel+delete; Cancelled Calisma Karti allows cancel but blocks delete."""
+        if not frappe.db.table_exists("Calisma Karti"):
+            self.skipTest("Calisma Karti DocType is not installed")
+
+        fg_op_item = self._ensure_item("_Test FG Lifecycle CK")
+        op_bom = self._create_bom_with_operation(fg_op_item)
+        wo_res = create_draft_work_order(
+            item_code=fg_op_item,
+            qty=2,
+            bom_no=op_bom,
+            source_warehouse=self.src_warehouse,
+            wip_warehouse=self.wip_warehouse,
+            fg_warehouse=self.fg_warehouse,
+            company=self.company,
+        )
+        release_work_order_service(wo_res["name"], allow_shortage=1)
+        jc_name = frappe.db.get_value(
+            "Job Card", {"work_order": wo_res["name"]}, "name"
+        )
+
+        kta_op = "_Test KTA CK Op Lifecycle"
+        if not frappe.db.exists("KTA Calisma Karti Operasyonlari", kta_op):
+            frappe.get_doc(
+                {
+                    "doctype": "KTA Calisma Karti Operasyonlari",
+                    "__newname": kta_op,
+                    "calisma_karti_op": kta_op,
+                }
+            ).insert(ignore_permissions=True)
+
+        ck = frappe.get_doc(
+            {
+                "doctype": "Calisma Karti",
+                "custom_work_order": wo_res["name"],
+                "is_karti": jc_name,
+                "is_istasyonu": "_Test WS Lifecycle",
+                "operasyon": kta_op,
+                "durum": "Hazır",
+            }
+        )
+        ck.insert(ignore_permissions=True, ignore_links=True)
+
+        # Draft Hazır blocks cancel and delete
+        state_hazir = get_work_order_lifecycle_state(wo_res["name"])
+        self.assertFalse(state_hazir["can_cancel_now"])
+        self.assertEqual(state_hazir["active_calisma_karti_count"], 1)
+        self.assertEqual(state_hazir["total_calisma_karti_count"], 1)
+        self.assertIn(
+            "linked_calisma_karti", [b["code"] for b in state_hazir["cancel_blockers"]]
+        )
+        self.assertIn(
+            "calisma_karti_history", [b["code"] for b in state_hazir["delete_blockers"]]
+        )
+
+        with self.assertRaises(frappe.ValidationError):
+            cancel_work_order_service(wo_res["name"])
+        with self.assertRaises(frappe.ValidationError):
+            cancel_and_delete_work_order_service(wo_res["name"])
+
+        # Bitmiş also blocks cancel
+        frappe.db.set_value("Calisma Karti", ck.name, "durum", "Bitmiş")
+        state_bitmis = get_work_order_lifecycle_state(wo_res["name"])
+        self.assertFalse(state_bitmis["can_cancel_now"])
+        self.assertEqual(state_bitmis["active_calisma_karti_count"], 1)
+
+        # İptal Edildi allows cancel, still blocks delete
+        frappe.db.set_value(
+            "Calisma Karti", ck.name, {"durum": "İptal Edildi", "docstatus": 2}
+        )
+        state_iptal = get_work_order_lifecycle_state(wo_res["name"])
+        self.assertTrue(state_iptal["can_cancel_now"])
+        self.assertEqual(state_iptal["active_calisma_karti_count"], 0)
+        self.assertEqual(state_iptal["total_calisma_karti_count"], 1)
+
+        cancel_res = cancel_work_order_service(wo_res["name"])
+        self.assertEqual(cancel_res["docstatus"], 2)
+
+        with self.assertRaises(frappe.ValidationError):
+            delete_work_order_service(wo_res["name"])
+
+    def test_batch_and_split_batch_cleanup_and_rollback(self):
+        """Unused base+split batches are deleted; used split batch blocks delete and savepoint rolls back."""
+        batch_item = "_Test Batch FG Lifecycle"
+        if not frappe.db.exists("Item", batch_item):
+            frappe.get_doc(
+                {
+                    "doctype": "Item",
+                    "item_code": batch_item,
+                    "item_name": batch_item,
+                    "item_group": self.item_group,
+                    "is_stock_item": 1,
+                    "stock_uom": "Nos",
+                    "has_batch_no": 1,
+                    "create_new_batch": 1,
+                }
+            ).insert(ignore_permissions=True)
+
+        batch_bom = self._create_bom_with_operation(batch_item)
+
+        # 1. Unused base + split child cleaned up on cancel_and_delete
+        wo1_res = create_draft_work_order(
+            item_code=batch_item,
+            qty=2,
+            bom_no=batch_bom,
+            source_warehouse=self.src_warehouse,
+            wip_warehouse=self.wip_warehouse,
+            fg_warehouse=self.fg_warehouse,
+            company=self.company,
+        )
+        release_work_order_service(wo1_res["name"], allow_shortage=1)
+
+        base_batch_1 = f"TEST-LC-B-{frappe.generate_hash(length=5).upper()}"
+        split_batch_1 = f"{base_batch_1}0001"
+        frappe.get_doc(
+            {
+                "doctype": "Batch",
+                "batch_id": base_batch_1,
+                "item": batch_item,
+                "reference_doctype": "Work Order",
+                "reference_name": wo1_res["name"],
+                "batch_qty": 0,
+            }
+        ).insert(ignore_permissions=True)
+        frappe.get_doc(
+            {
+                "doctype": "Batch",
+                "batch_id": split_batch_1,
+                "item": batch_item,
+                "batch_qty": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+        state1 = get_work_order_lifecycle_state(wo1_res["name"])
+        self.assertEqual(state1["unused_batches_count"], 2)
+        self.assertEqual(state1["delete_blockers"], [])
+
+        cdel1 = cancel_and_delete_work_order_service(wo1_res["name"])
+        self.assertEqual(cdel1["deleted_batches"], [split_batch_1, base_batch_1])
+        self.assertFalse(frappe.db.exists("Batch", split_batch_1))
+        self.assertFalse(frappe.db.exists("Batch", base_batch_1))
+        self.assertFalse(frappe.db.exists("Work Order", wo1_res["name"]))
+
+        # 2. Used split child (referenced in KTA Stock Label) blocks delete & cancel_and_delete
+        wo2_res = create_draft_work_order(
+            item_code=batch_item,
+            qty=2,
+            bom_no=batch_bom,
+            source_warehouse=self.src_warehouse,
+            wip_warehouse=self.wip_warehouse,
+            fg_warehouse=self.fg_warehouse,
+            company=self.company,
+        )
+        release_work_order_service(wo2_res["name"], allow_shortage=1)
+
+        base_batch_2 = f"TEST-LC-B-{frappe.generate_hash(length=5).upper()}"
+        split_batch_2 = f"{base_batch_2}0001"
+        frappe.get_doc(
+            {
+                "doctype": "Batch",
+                "batch_id": base_batch_2,
+                "item": batch_item,
+                "reference_doctype": "Work Order",
+                "reference_name": wo2_res["name"],
+                "batch_qty": 0,
+            }
+        ).insert(ignore_permissions=True)
+        frappe.get_doc(
+            {
+                "doctype": "Batch",
+                "batch_id": split_batch_2,
+                "item": batch_item,
+                "batch_qty": 0,
+            }
+        ).insert(ignore_permissions=True)
+        if frappe.db.table_exists("KTA Stock Label"):
+            frappe.get_doc(
+                {
+                    "doctype": "KTA Stock Label",
+                    "item_code": batch_item,
+                    "batch": split_batch_2,
+                    "sut_barcode": split_batch_2,
+                    "qty": 5,
+                }
+            ).insert(ignore_permissions=True)
+        else:
+            frappe.db.set_value("Batch", split_batch_2, "batch_qty", 5)
+
+        state2 = get_work_order_lifecycle_state(wo2_res["name"])
+        self.assertTrue(state2["can_cancel_now"])
+        self.assertIn("used_batches", [b["code"] for b in state2["delete_blockers"]])
+
+        with self.assertRaises(frappe.ValidationError):
+            cancel_and_delete_work_order_service(wo2_res["name"])
+        self.assertEqual(
+            cint(frappe.db.get_value("Work Order", wo2_res["name"], "docstatus")), 1
+        )
+
+        # 3. Mid-savepoint exception rolls back wo.cancel() cleanly
+        wo3_res = create_draft_work_order(
+            item_code=batch_item,
+            qty=2,
+            bom_no=batch_bom,
+            source_warehouse=self.src_warehouse,
+            wip_warehouse=self.wip_warehouse,
+            fg_warehouse=self.fg_warehouse,
+            company=self.company,
+        )
+        release_work_order_service(wo3_res["name"], allow_shortage=1)
+        with (
+            patch(
+                "erpnextkta.kta_shopfloor.services.work_order_service.frappe.delete_doc",
+                side_effect=RuntimeError("simulated delete failure"),
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            cancel_and_delete_work_order_service(wo3_res["name"])
+
+        wo3_after = frappe.db.get_value(
+            "Work Order", wo3_res["name"], ["docstatus", "status"], as_dict=True
+        )
+        self.assertEqual(cint(wo3_after.docstatus), 1)
+        self.assertNotEqual(wo3_after.status, "Cancelled")
+
+    def test_touched_job_card_blocks_delete_and_submitted_jc_blocks_cancel(self):
+        """A Job Card with time logs or completion blocks delete; submitted Job Card blocks cancel."""
+        fg_op_item = self._ensure_item("_Test FG Lifecycle Touched JC")
+        op_bom = self._create_bom_with_operation(fg_op_item)
+        wo_res = create_draft_work_order(
+            item_code=fg_op_item,
+            qty=2,
+            bom_no=op_bom,
+            source_warehouse=self.src_warehouse,
+            wip_warehouse=self.wip_warehouse,
+            fg_warehouse=self.fg_warehouse,
+            company=self.company,
+        )
+        release_work_order_service(wo_res["name"], allow_shortage=1)
+        jc_name = frappe.db.get_value(
+            "Job Card", {"work_order": wo_res["name"]}, "name"
+        )
+
+        # Mark Job Card as touched (total_completed_qty > 0 while still docstatus=0)
+        frappe.db.set_value("Job Card", jc_name, "total_completed_qty", 1.0)
+        state_touched = get_work_order_lifecycle_state(wo_res["name"])
+        self.assertTrue(state_touched["can_cancel_now"])
+        self.assertEqual(state_touched["untouched_job_cards_count"], 0)
+        self.assertIn(
+            "touched_job_cards", [b["code"] for b in state_touched["delete_blockers"]]
+        )
+
+        # Mark Job Card as submitted (docstatus=1) -> blocks cancel too
+        frappe.db.set_value("Job Card", jc_name, "docstatus", 1)
+        state_sub = get_work_order_lifecycle_state(wo_res["name"])
+        self.assertFalse(state_sub["can_cancel_now"])
+        self.assertIn(
+            "submitted_job_cards", [b["code"] for b in state_sub["cancel_blockers"]]
+        )

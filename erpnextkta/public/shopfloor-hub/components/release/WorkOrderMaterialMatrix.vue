@@ -8,15 +8,19 @@ import { formatQtyDisplay, stripHtmlTags } from "../../utils/reworkHelpers";
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
-defineProps<{
-  items: MaterialAvailabilityItem[];
-  availability: MaterialAvailabilityResponse | null;
-  loading: boolean;
-  error: string | null;
-  isReleased: boolean;
-  isDraft: boolean;
-  isWipRework?: boolean;
-}>();
+withDefaults(
+  defineProps<{
+    items: MaterialAvailabilityItem[];
+    availability: MaterialAvailabilityResponse | null;
+    loading: boolean;
+    error: string | null;
+    isReleased: boolean;
+    isDraft: boolean;
+    isWipRework?: boolean;
+    canWrite?: boolean;
+  }>(),
+  { isWipRework: false, canWrite: true }
+);
 
 const emit = defineEmits<{
   (e: "retry"): void;
@@ -202,12 +206,12 @@ function formatOtherWarehousesTooltip(item: MaterialAvailabilityItem): string {
             <td v-if="!isReleased" class="text-center">
               <div
                 v-if="
-                  ((item.has_alternatives || item.is_alternative) && isDraft) ||
+                  ((item.has_alternatives || item.is_alternative) && isDraft && canWrite) ||
                   (getItemStatus(item) !== 'available' && item.has_sibling_line_stock)
                 "
                 class="alt-actions-cell"
               >
-                <template v-if="(item.has_alternatives || item.is_alternative) && isDraft">
+                <template v-if="(item.has_alternatives || item.is_alternative) && isDraft && canWrite">
                   <div v-if="item.is_alternative" class="alt-actions-group">
                     <button
                       type="button"

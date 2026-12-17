@@ -50,10 +50,16 @@ from erpnextkta.kta_shopfloor.services.wip_valuation_service import (
     get_wip_valuation_report_data,
 )
 from erpnextkta.kta_shopfloor.services.work_order_service import (
+    cancel_and_delete_work_order_service,
+    cancel_work_order_service,
     check_work_order_material_availability,
     create_draft_work_order,
+    delete_work_order_service,
     get_item_alternatives,
+    get_work_order_doc_permissions,
+    get_work_order_doctype_permissions,
     get_work_order_item_alternatives,
+    get_work_order_lifecycle_state,
     release_work_order_service,
     resolve_manufacturing_lead_days,
     restore_work_order_item_original,
@@ -237,6 +243,8 @@ def get_shopfloor_hub_context(barcode: str | None = None) -> dict:
         "can_cancel_confirmations": ReversalService.can_cancel_confirmations(
             frappe.session.user
         ),
+        "permissions": get_work_order_doc_permissions(wo),
+        "lifecycle": get_work_order_lifecycle_state(wo),
     }
 
 
@@ -351,15 +359,15 @@ def get_active_work_orders(
     Filters:
     - company: Specified company, or user's default company / active companies.
     - status_filter / status: Optional status filter ('Draft', 'Released', 'Not Started',
-      'In Process', 'Completed').
+      'In Process', 'Completed', 'Cancelled').
     - include_drafts: When 1 and no status filter is given, includes active Work Orders (Draft,
       Not Started, In Process). When 0 (default, Operations view) and no status filter is given,
       restricts to docstatus=1 and status in ('Not Started', 'In Process').
     - search: If provided, filters by name, production_item, or item_name (LIKE %search%).
     - fiscal_year: Optional Fiscal Year to restrict creation date range. Defaults to current
-      fiscal year when status is 'Completed'.
-    - order_by: Custom order by clause. Defaults to 'name desc' when status is 'Completed',
-      otherwise defaults to 'name asc'.
+      fiscal year when status is 'Completed' or 'Cancelled'.
+    - order_by: Custom order by clause. Defaults to 'modified desc' when status is 'Cancelled',
+      'name desc' when 'Completed', otherwise defaults to 'name asc'.
     - limit: Limit record count if > 0. If None, 0, or omitted, returns all matching records.
     - rework_filter: Case-insensitive filter ('all', 'standard', 'rework').
     """
@@ -395,6 +403,9 @@ def get_active_work_orders(
     elif effective_status == "Released":
         filters["docstatus"] = 1
         filters["status"] = ["in", ["Not Started", "In Process"]]
+    elif effective_status == "Cancelled":
+        filters["docstatus"] = 2
+        filters["status"] = "Cancelled"
     elif effective_status:
         filters["docstatus"] = 1
         filters["status"] = effective_status
@@ -412,7 +423,7 @@ def get_active_work_orders(
         elif normalized_rework_filter == "rework":
             filters["custom_is_rework"] = 1
 
-    if effective_status == "Completed" or fiscal_year:
+    if effective_status in ("Completed", "Cancelled") or fiscal_year:
         start_date = None
         end_date = None
         if fiscal_year:
@@ -431,7 +442,7 @@ def get_active_work_orders(
             ):
                 start_date = f"{str(fiscal_year).strip()}-01-01"
                 end_date = f"{str(fiscal_year).strip()}-12-31"
-        elif effective_status == "Completed":
+        elif effective_status in ("Completed", "Cancelled"):
             try:
                 import erpnext.accounts.utils
 
@@ -492,6 +503,8 @@ def get_active_work_orders(
 
     if order_by and str(order_by).strip():
         resolved_order_by = str(order_by).strip()
+    elif effective_status == "Cancelled":
+        resolved_order_by = "modified desc"
     elif effective_status == "Completed":
         resolved_order_by = "name desc"
     else:
@@ -699,6 +712,30 @@ def check_material_availability(work_order: str) -> dict:
 def release_work_order(work_order: str, allow_shortage: int = 0) -> dict:
     """Release (submit) a Draft Work Order after validating material availability."""
     return release_work_order_service(work_order, allow_shortage=cint(allow_shortage))
+
+
+@frappe.whitelist()
+def get_work_order_permissions() -> dict:
+    """Return Work Order DocType-level permissions for the current user."""
+    return get_work_order_doctype_permissions()
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_work_order(work_order: str) -> dict:
+    """Cancel a submitted Work Order if no lifecycle blockers exist."""
+    return cancel_work_order_service(work_order)
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_work_order(work_order: str) -> dict:
+    """Delete a Draft or Cancelled Work Order if no audit-trail blockers exist."""
+    return delete_work_order_service(work_order)
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_and_delete_work_order(work_order: str) -> dict:
+    """Atomically cancel and permanently delete a submitted Work Order."""
+    return cancel_and_delete_work_order_service(work_order)
 
 
 def _format_stock_entry_ref(name: str, purpose: str | None) -> dict:

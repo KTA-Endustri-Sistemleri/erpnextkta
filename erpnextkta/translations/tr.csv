@@ -1705,3 +1705,50 @@ Yeni Rework İş Emri,Yeni Rework İş Emri
 İlave Kullanılacak Hammaddeler,İlave Kullanılacak Hammaddeler
 Bekleyen güncellemeler var...,Bekleyen güncellemeler var...
 Şimdi Yenile,Şimdi Yenile
+Sil,Sil
+İptal Et,İptal Et
+İptal Et ve Sil,İptal Et ve Sil
+Teyitlere Git,Teyitlere Git
+Kalıcı Olarak Sil,Kalıcı Olarak Sil
+İptal Ediliyor ve Siliniyor…,İptal Ediliyor ve Siliniyor…
+Siliniyor…,Siliniyor…
+İş Emrini İptal Et,İş Emrini İptal Et
+İş Emrini İptal Et ve Sil,İş Emrini İptal Et ve Sil
+İş Emrini Kalıcı Olarak Sil,İş Emrini Kalıcı Olarak Sil
+Bu iş emri tamamlanmıştır.,Bu iş emri tamamlanmıştır.
+Bu iş emrine bağlı {0} aktif üretim teyidi bulunmaktadır.,Bu iş emrine bağlı {0} aktif üretim teyidi bulunmaktadır.
+Bu iş emri denetim izi nedeniyle kalıcı olarak silinemez:,Bu iş emri denetim izi nedeniyle kalıcı olarak silinemez:
+Bu iş emri iptal edilebilir ancak kalıcı olarak silinemez:,Bu iş emri iptal edilebilir ancak kalıcı olarak silinemez:
+Bu iş emri aşağıdaki engeller nedeniyle iptal edilemez:,Bu iş emri aşağıdaki engeller nedeniyle iptal edilemez:
+Bu iş emri aşağıdaki engeller nedeniyle silinemez:,Bu iş emri aşağıdaki engeller nedeniyle silinemez:
+Bu iş emri üzerinde işlem yapmak için yetkiniz bulunmamaktadır.,Bu iş emri üzerinde işlem yapmak için yetkiniz bulunmamaktadır.
+İş emri iptal edilecek ve durumu İptal Edildi olacaktır.,İş emri iptal edilecek ve durumu İptal Edildi olacaktır.
+İş emri kalıcı olarak silinecektir.,İş emri kalıcı olarak silinecektir.
+İş emri tek adımda önce iptal edilip ardından kalıcı olarak silinecektir.,İş emri tek adımda önce iptal edilip ardından kalıcı olarak silinecektir.
+Bağlı {0} adet işlem görmemiş taslak iş kartı da temizlenecektir.,Bağlı {0} adet işlem görmemiş taslak iş kartı da temizlenecektir.
+Bağlı {0} adet kullanılmamış parti kaydı da temizlenecektir.,Bağlı {0} adet kullanılmamış parti kaydı da temizlenecektir.
+Bağlı {0} adet kullanılmamış seri numarası kaydı da temizlenecektir.,Bağlı {0} adet kullanılmamış seri numarası kaydı da temizlenecektir.
+İş emri iptal edildi: {0},İş emri iptal edildi: {0}
+İş emri silindi: {0},İş emri silindi: {0}
+İş emri iptal edildi ve silindi: {0},İş emri iptal edildi ve silindi: {0}
+İş emri işlemi sırasında bir hata oluştu.,İş emri işlemi sırasında bir hata oluştu.
+Yalnızca onaylanmış (açık) durumdaki İş Emirleri iptal edilebilir: {0},Yalnızca onaylanmış (açık) durumdaki İş Emirleri iptal edilebilir: {0}
+Açık durumdaki İş Emri doğrudan silinemez; önce iptal edilmelidir: {0},Açık durumdaki İş Emri doğrudan silinemez; önce iptal edilmelidir: {0}
+Yalnızca onaylanmış (açık) durumdaki İş Emirleri iptal edilip silinebilir: {0},Yalnızca onaylanmış (açık) durumdaki İş Emirleri iptal edilip silinebilir: {0}
+Durdurulmuş İş Emri iptal edilemez; önce durdurmayı kaldırın.,Durdurulmuş İş Emri iptal edilemez; önce durdurmayı kaldırın.
+Kapatılmış İş Emri iptal edilemez.,Kapatılmış İş Emri iptal edilemez.
+Tamamlanmış İş Emri iptal edilemez.,Tamamlanmış İş Emri iptal edilemez.
+Onaylı {0} adet üretim teyidi bulunduğu için İş Emri iptal edilemez; önce teyitleri iptal edin.,Onaylı {0} adet üretim teyidi bulunduğu için İş Emri iptal edilemez; önce teyitleri iptal edin.
+Onaylı {0} adet stok fişi bulunduğu için İş Emri iptal edilemez; önce stok fişlerini iptal edin.,Onaylı {0} adet stok fişi bulunduğu için İş Emri iptal edilemez; önce stok fişlerini iptal edin.
+Bağlı {0} adet aktif Çalışma Kartı bulunduğu için İş Emri iptal edilemez.,Bağlı {0} adet aktif Çalışma Kartı bulunduğu için İş Emri iptal edilemez.
+Bağlı {0} adet onaylı Rework İş Emri bulunduğu için İş Emri iptal edilemez; önce bağlı Rework İş Emirlerini iptal edin.,Bağlı {0} adet onaylı Rework İş Emri bulunduğu için İş Emri iptal edilemez; önce bağlı Rework İş Emirlerini iptal edin.
+Bağlı {0} adet onaylı yevmiye fişi bulunduğu için İş Emri iptal edilemez.,Bağlı {0} adet onaylı yevmiye fişi bulunduğu için İş Emri iptal edilemez.
+Onaylanmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri iptal edilemez.,Onaylanmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri iptal edilemez.
+Geçmiş {0} adet üretim teyidi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,Geçmiş {0} adet üretim teyidi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.
+Geçmiş {0} adet stok fişi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,Geçmiş {0} adet stok fişi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.
+Bağlı {0} adet Çalışma Kartı kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,Bağlı {0} adet Çalışma Kartı kaydı bulunduğu için İş Emri kalıcı olarak silinemez.
+Bağlı {0} adet Rework İş Emri kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,Bağlı {0} adet Rework İş Emri kaydı bulunduğu için İş Emri kalıcı olarak silinemez.
+Bağlı {0} adet yevmiye fişi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.,Bağlı {0} adet yevmiye fişi kaydı bulunduğu için İş Emri kalıcı olarak silinemez.
+Üzerinde işlem yapılmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri kalıcı olarak silinemez.,Üzerinde işlem yapılmış {0} adet İş Kartı (Job Card) bulunduğu için İş Emri kalıcı olarak silinemez.
+Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez.,Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez.
+Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez.,Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez.

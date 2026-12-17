@@ -9,11 +9,14 @@ from frappe.utils import add_days, flt, getdate, now_datetime
 
 from erpnextkta.kta_shopfloor.api import (
     bulk_cancel_production_confirmations,
+    cancel_and_delete_work_order,
     cancel_co11n_confirmation,
     cancel_production_confirmation,
+    cancel_work_order,
     check_confirmation_materials,
     check_material_availability,
     create_work_order,
+    delete_work_order,
     get_active_work_orders,
     get_co11n_confirmations,
     get_co11n_context,
@@ -23,6 +26,7 @@ from erpnextkta.kta_shopfloor.api import (
     get_operation_completion_report,
     get_production_confirmations,
     get_shopfloor_hub_context,
+    get_work_order_permissions,
     get_work_order_print_options,
     release_work_order,
     stage_confirmation_materials,
@@ -2046,3 +2050,191 @@ class TestCO11NAPI(KTATestCase):
         self.assertIn(self.op1, err_msg)
         self.assertIn("10", err_msg)
         self.assertIn("15", err_msg)
+
+    def test_api_work_order_permissions_and_hub_context_lifecycle(self):
+        """get_work_order_permissions, hub context permissions/lifecycle, and lifecycle endpoints enforce RBAC."""
+        fg_item, _, bom_name, src_wh, fg_wh = self._setup_api_bom_and_warehouses()
+        wo_res = create_work_order(
+            item_code=fg_item,
+            qty=2,
+            bom_no=bom_name,
+            source_warehouse=src_wh,
+            fg_warehouse=fg_wh,
+            company=self.company,
+        )
+        release_work_order(wo_res["name"], allow_shortage=1)
+        wo_name = wo_res["name"]
+
+        perms = get_work_order_permissions()
+        self.assertEqual(
+            perms,
+            {
+                "create": True,
+                "read": True,
+                "write": True,
+                "submit": True,
+                "cancel": True,
+                "delete": True,
+            },
+        )
+
+        ctx = get_shopfloor_hub_context(wo_name)
+        self.assertEqual(
+            ctx["permissions"],
+            {
+                "read": True,
+                "write": True,
+                "submit": True,
+                "cancel": True,
+                "delete": True,
+            },
+        )
+        self.assertIn("lifecycle", ctx)
+        self.assertTrue(ctx["lifecycle"]["can_cancel_now"])
+        self.assertFalse(ctx["lifecycle"]["can_delete_now"])
+
+        with patch(
+            "erpnextkta.kta_shopfloor.services.work_order_service.frappe.has_permission",
+            side_effect=lambda dt, ptype="read", *a, **kw: ptype == "read",
+        ):
+            restricted = get_work_order_permissions()
+            self.assertEqual(
+                restricted,
+                {
+                    "create": False,
+                    "read": True,
+                    "write": False,
+                    "submit": False,
+                    "cancel": False,
+                    "delete": False,
+                },
+            )
+
+        with patch(
+            "erpnextkta.kta_shopfloor.services.work_order_service.frappe.model.document.Document.check_permission",
+            side_effect=frappe.PermissionError,
+        ):
+            with self.assertRaises(frappe.PermissionError):
+                cancel_work_order(wo_name)
+            with self.assertRaises(frappe.PermissionError):
+                delete_work_order(wo_name)
+            with self.assertRaises(frappe.PermissionError):
+                cancel_and_delete_work_order(wo_name)
+
+    def test_api_confirmation_blocks_cancel_and_reversal_unlocks_cancel_not_delete(
+        self,
+    ):
+        """Active confirmation blocks WO cancel; after ReversalService reversal, cancel succeeds while delete stays blocked."""
+        fg_item, _, bom_name, src_wh, fg_wh = self._setup_api_bom_and_warehouses()
+        wo_res = create_work_order(
+            item_code=fg_item,
+            qty=10,
+            bom_no=bom_name,
+            source_warehouse=src_wh,
+            fg_warehouse=fg_wh,
+            company=self.company,
+        )
+        wo_name = wo_res["name"]
+        wo_doc = frappe.get_doc("Work Order", wo_name)
+        wo_doc.append(
+            "operations",
+            {
+                "operation": self.op1,
+                "workstation": self.ws_name,
+                "sequence_id": 1,
+                "time_in_mins": 60.0,
+            },
+        )
+        wo_doc.append(
+            "operations",
+            {
+                "operation": self.op2,
+                "workstation": self.ws_name,
+                "sequence_id": 2,
+                "time_in_mins": 60.0,
+            },
+        )
+        wo_doc.save(ignore_permissions=True)
+        release_work_order(wo_name, allow_shortage=1)
+        op_name = self.op1
+        jc_name = frappe.db.get_value(
+            "Job Card", {"work_order": wo_name, "operation": op_name}, "name"
+        )
+
+        with (
+            patch(
+                "erpnextkta.kta_shopfloor.services.confirmation_service.BackflushService.create_consumption_entry",
+                return_value=None,
+            ),
+            patch(
+                "erpnextkta.kta_shopfloor.services.confirmation_service.BackflushService.create_finished_goods_entry",
+                return_value=None,
+            ),
+        ):
+            res_conf = submit_production_confirmation(
+                {
+                    "work_order": wo_name,
+                    "operation": op_name,
+                    "job_card": jc_name,
+                    "yield_qty": 4.0,
+                    "is_final_confirmation": 0,
+                }
+            )
+        conf_name = res_conf["confirmation"]
+
+        ctx_active = get_shopfloor_hub_context(wo_name)
+        self.assertFalse(ctx_active["lifecycle"]["can_cancel_now"])
+        self.assertEqual(ctx_active["lifecycle"]["active_confirmations_count"], 1)
+        self.assertIn(
+            "active_confirmations",
+            [b["code"] for b in ctx_active["lifecycle"]["cancel_blockers"]],
+        )
+        with self.assertRaises(frappe.ValidationError):
+            cancel_work_order(wo_name)
+
+        cancel_production_confirmation(conf_name)
+
+        ctx_reversed = get_shopfloor_hub_context(wo_name)
+        self.assertTrue(ctx_reversed["lifecycle"]["can_cancel_now"])
+        self.assertEqual(ctx_reversed["lifecycle"]["active_confirmations_count"], 0)
+        self.assertEqual(ctx_reversed["lifecycle"]["total_confirmations_count"], 1)
+        self.assertIn(
+            "confirmations_history",
+            [b["code"] for b in ctx_reversed["lifecycle"]["delete_blockers"]],
+        )
+
+        cancel_res = cancel_work_order(wo_name)
+        self.assertEqual(cancel_res["docstatus"], 2)
+        self.assertEqual(cancel_res["status"], "Cancelled")
+
+        with self.assertRaises(frappe.ValidationError):
+            delete_work_order(wo_name)
+
+    def test_api_get_active_work_orders_cancelled_tab(self):
+        """get_active_work_orders(status='Cancelled') returns cancelled WOs while All/Draft/Released exclude them."""
+        fg_item, _, bom_name, src_wh, fg_wh = self._setup_api_bom_and_warehouses()
+        wo_res = create_work_order(
+            item_code=fg_item,
+            qty=2,
+            bom_no=bom_name,
+            source_warehouse=src_wh,
+            fg_warehouse=fg_wh,
+            company=self.company,
+        )
+        release_work_order(wo_res["name"], allow_shortage=1)
+        cancel_work_order(wo_res["name"])
+
+        cancelled_rows = get_active_work_orders(
+            status="Cancelled", company=self.company
+        )
+        cancelled_names = [r["name"] for r in cancelled_rows]
+        self.assertIn(wo_res["name"], cancelled_names)
+
+        for tab_status in ("All", "Draft", "Released"):
+            tab_names = [
+                r["name"]
+                for r in get_active_work_orders(
+                    status=tab_status, include_drafts=1, company=self.company
+                )
+            ]
+            self.assertNotIn(wo_res["name"], tab_names)

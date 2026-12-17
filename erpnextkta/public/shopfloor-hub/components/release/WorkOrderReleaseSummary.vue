@@ -13,21 +13,25 @@ import ReworkBadge from "../rework/ReworkBadge.vue";
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
-const props = defineProps<{
-  workOrder: string;
-  matchingContext: WorkOrderContext | null;
-  loadingContext: boolean;
-  availability: MaterialAvailabilityResponse | null;
-  loading: boolean;
-  isReleased: boolean;
-  readinessPercent: number;
-  isFullyReady: boolean;
-  hasShortage: boolean;
-  shortageCount: number;
-  hasCriticalShortage: boolean;
-  criticalShortageCount: number;
-  canFulfillViaTransfer: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    workOrder: string;
+    matchingContext: WorkOrderContext | null;
+    loadingContext: boolean;
+    availability: MaterialAvailabilityResponse | null;
+    loading: boolean;
+    isReleased: boolean;
+    readinessPercent: number;
+    isFullyReady: boolean;
+    hasShortage: boolean;
+    shortageCount: number;
+    hasCriticalShortage: boolean;
+    criticalShortageCount: number;
+    canFulfillViaTransfer: boolean;
+    canWrite?: boolean;
+  }>(),
+  { canWrite: true }
+);
 
 const emit = defineEmits<{
   (e: "refresh-availability"): void;
@@ -277,7 +281,7 @@ async function saveQty() {
             <strong>{{ formatQtyDisplay(targetQty) }}</strong>
             <span class="uom-chip">{{ targetUom }}</span>
             <button
-              v-if="!isReleased && matchingContext.docstatus === 0"
+              v-if="!isReleased && matchingContext.docstatus === 0 && canWrite"
               type="button"
               class="btn-edit-qty"
               :title="__('Hedef Miktarı Düzenle')"
