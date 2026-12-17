@@ -4,187 +4,148 @@ const __ = (...args) => window.__(...args);
 import CkSkeleton from "./CkSkeleton.vue";
 import CkCard from "./CkCard.vue";
 import CkFilters from "./CkFilters.vue";
+import { devLog } from "./devLog.js";
+import { useListRealtime } from "./useListRealtime.js";
 
 const loading = ref(false);
+const silentRefreshing = ref(false);
 const rows = ref([]);
 const errorMsg = ref("");
 const sortKey = ref("creation_desc");
 const statusFilter = ref("all"); // all | ready | running | paused | finished | rejected
-const qcFilter = ref("all");     // all | waiting | approved | rejected // all | ready | running | paused | finished
+const qcFilter = ref("all");     // all | waiting | approved | rejected
 const tagFilter = ref("all");    // all | <tag>
 
 const q = ref(""); // search query
-const settings = ref({
-  liste_yenileme_araligi_sn: 30,
-  detay_yenileme_araligi_sn: 10
-});
+const canViewAll = Boolean(window?.frappe?.boot?.kta_can_view_all_cards);
+const rawListeInterval = Number(window?.frappe?.boot?.kta_calisma_karti_refresh?.liste_yenileme_araligi_sn);
+const listeIntervalSec = Number.isFinite(rawListeInterval) && rawListeInterval > 0 ? rawListeInterval : 30;
 const pendingUpdate = ref(false);
 const lastRefreshTime = ref(0);
 
-async function loadSettings() {
-  try {
-    const r = await frappe.db.get_doc("KTA Calisma Karti Settings");
-    if (r) {
-      settings.value = {
-        liste_yenileme_araligi_sn: r.liste_yenileme_araligi_sn || 30,
-        detay_yenileme_araligi_sn: r.detay_yenileme_araligi_sn || 10
-      };
-    }
-  } catch (e) {
-    console.error("Settings load failed", e);
-  }
-}
-
-// ✅ NEW: customer group filter
 const customerGroupFilter = ref("all"); // all | <customer group name>
 const pageLength = ref(200);
 const start = ref(0);
 const hasMore = ref(true);
-async function load(opts = {}) {
-  const append = !!opts.append;
 
-  // ✅ NEW: default load() = first page
-  if (!append) {
+const STATUS_MAP = {
+  ready: "Hazır", running: "Çalışıyor", paused: "Duruşta",
+  finished: "Bitmiş", rejected: "Reddedildi", cancelled: "İptal Edildi",
+};
+const QC_MAP = {
+  waiting: "Onay Bekliyor", approved: "Onaylandı",
+  partial: "Kısmi Kabul Edildi", rejected: "Reddedildi",
+};
+
+let loadSeq = 0;
+let loadingTimer = null;
+let isUnmounted = false;
+
+async function load(opts = {}) {
+  const append = !!opts?.append;
+  const silent = !!opts?.silent;
+  const seq = ++loadSeq;
+
+  if (loadingTimer !== null) {
+    clearTimeout(loadingTimer);
+    loadingTimer = null;
+  }
+
+  const reqStart = append ? start.value : 0;
+  const reqPageLength = silent ? Math.max((rows.value || []).length, pageLength.value) : pageLength.value;
+
+  if (!append && !silent) {
     start.value = 0;
     hasMore.value = true;
   }
 
-  loading.value = true;
+  if (silent) {
+    silentRefreshing.value = true;
+  } else {
+    loading.value = true;
+    errorMsg.value = "";
+  }
+
   const startTime = Date.now();
-  errorMsg.value = "";
   try {
-    const statusMap = {
-      "ready": "Hazır",
-      "running": "Çalışıyor",
-      "paused": "Duruşta",
-      "finished": "Bitmiş",
-      "rejected": "Reddedildi",
-      "cancelled": "İptal Edildi"
-    };
-
-    const qcMap = {
-      "waiting": "Onay Bekliyor",
-      "approved": "Onaylandı",
-      "partial": "Kısmi Kabul Edildi",
-      "rejected": "Reddedildi"
-    };
-
     const r = await frappe.call("erpnextkta.kta_calisma_karti.api.get_my_calisma_kartlari", {
       order_by: sortKey.value,
-      start: start.value,
-      page_length: pageLength.value,
-      durum: statusFilter.value !== "all" ? statusMap[statusFilter.value] : null,
+      start: reqStart,
+      page_length: reqPageLength,
+      durum: statusFilter.value !== "all" ? STATUS_MAP[statusFilter.value] : null,
       search_term: q.value,
       customer_group: customerGroupFilter.value !== "all" ? customerGroupFilter.value : null,
-      qc_filter: qcFilter.value !== "all" ? qcMap[qcFilter.value] : null,
-      tag_filter: tagFilter.value !== "all" ? tagFilter.value : null
+      qc_filter: qcFilter.value !== "all" ? QC_MAP[qcFilter.value] : null,
+      tag_filter: tagFilter.value !== "all" ? tagFilter.value : null,
     });
 
+    if (seq !== loadSeq || isUnmounted) return;
+
     const data = r.message || [];
+    errorMsg.value = "";
+    rows.value = append ? [...(rows.value || []), ...data] : data;
+    hasMore.value = data.length >= reqPageLength;
+    start.value = reqStart + data.length;
 
-    // ✅ NEW: append or replace
-    if (append) {
-      rows.value = [...(rows.value || []), ...data];
-    } else {
-      rows.value = data;
-    }
+    devLog(rows.value);
 
-    // ✅ NEW: paging bookkeeping
-    if (data.length < pageLength.value) {
-      hasMore.value = false;
-    } else {
-      start.value += data.length; // usually +pageLength
-    }
-
-    console.log(rows.value);
-
-    // ✅ keep your existing "group disappeared => reset" logic if you already added it
-    if (
-      customerGroupFilter.value !== "all" &&
-      !availableCustomerGroups.value.includes(customerGroupFilter.value)
-    ) {
+    if (customerGroupFilter.value !== "all" && !availableCustomerGroups.value.includes(customerGroupFilter.value)) {
       customerGroupFilter.value = "all";
     }
-
-    if (
-      tagFilter.value !== "all" &&
-      !availableTags.value.includes(tagFilter.value)
-    ) {
+    if (tagFilter.value !== "all" && !availableTags.value.includes(tagFilter.value)) {
       tagFilter.value = "all";
     }
   } catch (e) {
-    errorMsg.value = e?.message || __("Liste alınamadı.");
+    if (seq !== loadSeq || isUnmounted) return;
+    if (!silent) errorMsg.value = e?.message || __("Liste alınamadı.");
+    else console.error("Silent list refresh failed", e);
   } finally {
-    lastRefreshTime.value = Date.now();
-    pendingUpdate.value = false;
-    // Ensure skeleton is visible for at least 800ms for a smoother UX
-    const elapsed = Date.now() - startTime;
-    const minDelay = 1000;
-    const remaining = Math.max(0, minDelay - elapsed);
-    
-    setTimeout(() => {
-      loading.value = false;
-    }, remaining);
+    if (seq === loadSeq && !isUnmounted) {
+      lastRefreshTime.value = Date.now();
+      pendingUpdate.value = false;
+      silentRefreshing.value = false;
+
+      const finishLoading = () => {
+        loadingTimer = null;
+        if (seq !== loadSeq || isUnmounted) return;
+        loading.value = false;
+        realtime.flushQueuedIfNeeded();
+      };
+
+      if (silent) {
+        finishLoading();
+      } else {
+        const remaining = Math.max(0, 1000 - (Date.now() - startTime));
+        if (remaining > 0) loadingTimer = setTimeout(finishLoading, remaining);
+        else finishLoading();
+      }
+    }
   }
 }
 
 // Trigger load on filter changes (debounced)
 let searchTimer = null;
 watch([q, statusFilter, qcFilter, customerGroupFilter, tagFilter, sortKey], () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-        load();
-    }, 400); 
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => load(), 400);
 }, { deep: true });
 
-// ✅ NEW: load more
 function loadMore() {
-  if (loading.value || !hasMore.value) return;
+  if (loading.value || silentRefreshing.value || !hasMore.value) return;
   load({ append: true });
 }
 
-// --------------------
-// Realtime (Socket.IO) - live list refresh
-// --------------------
-let listHandler = null;
-let listTimer = null;
+// Realtime (Socket.IO) - route-aware room-scoped live list refresh
+const realtime = useListRealtime({
+  canViewAll,
+  listeIntervalSec,
+  isBusy: () => loading.value || silentRefreshing.value,
+  lastRefreshTime,
+  pendingUpdate,
+  triggerSilentRefresh: () => load({ silent: true }),
+});
 
-function bindListRealtime() {
-  const rt = window?.frappe?.realtime;
-  if (!rt) return;
-
-  // Throttled refresh to avoid spamming API calls
-  listHandler = (_payload) => {
-    if (loading.value) return;
-
-    const now = Date.now();
-    const intervalMs = settings.value.liste_yenileme_araligi_sn * 1000;
-    const timeSinceLast = now - lastRefreshTime.value;
-
-    if (timeSinceLast >= intervalMs) {
-      load();
-    } else {
-      pendingUpdate.value = true;
-      clearTimeout(listTimer);
-      listTimer = setTimeout(() => {
-        if (!loading.value) load();
-      }, intervalMs - timeSinceLast);
-    }
-  };
-
-  rt.on("kta_calisma_karti:list_changed", listHandler);
-}
-
-function unbindListRealtime() {
-  const rt = window?.frappe?.realtime;
-  if (!rt) return;
-
-  if (listHandler) rt.off("kta_calisma_karti:list_changed", listHandler);
-  listHandler = null;
-
-  clearTimeout(listTimer);
-  listTimer = null;
-}
+const { refreshNow } = realtime;
 
 // ** HELPERS ** //
 function normalizeTR(s) {
@@ -347,18 +308,26 @@ function setCustomerGroupFilter(v) {
   scrollToTop();
 }
 
-onMounted(async () => {
+onMounted(() => {
   window.addEventListener("resize", handleResize);
   handleResize();
-  
-  await loadSettings();
+
   load();
-  bindListRealtime();
+  if (realtime.isActiveRoute()) {
+    realtime.activate();
+  }
 });
 
 onUnmounted(() => {
+  isUnmounted = true;
+  clearTimeout(searchTimer);
+  searchTimer = null;
+  if (loadingTimer !== null) {
+    clearTimeout(loadingTimer);
+    loadingTimer = null;
+  }
   window.removeEventListener("resize", handleResize);
-  unbindListRealtime();
+  realtime.dispose();
 });
 </script>
 
@@ -382,8 +351,8 @@ onUnmounted(() => {
         </div>
 
         <Transition name="ck-slide-down">
-          <div v-if="pendingUpdate && !loading" class="ck-pending-badge">
-            <span class="ck-dot"></span>{{ __("Bekleyen güncellemeler var...") }}</div>
+          <button type="button" v-if="pendingUpdate && !loading" class="ck-pending-badge" :title="__('Şimdi Yenile')" @click="refreshNow">
+            <span class="ck-dot"></span>{{ __("Bekleyen güncellemeler var...") }}</button>
         </Transition>
       </div>
 
@@ -413,7 +382,7 @@ onUnmounted(() => {
         <div v-else-if="errorMsg" class="ck-error" key="error">
           <div class="ck-error-title">{{ __("Hata") }}</div>
           <div class="ck-error-msg">{{ errorMsg }}</div>
-          <button class="ck-btn" @click="load">{{ __("Tekrar Dene") }}</button>
+          <button class="ck-btn" @click="() => load()">{{ __("Tekrar Dene") }}</button>
         </div>
 
         <div v-else-if="rows.length === 0" class="ck-empty" key="empty">
@@ -497,6 +466,7 @@ onUnmounted(() => {
   font-weight:900;
   font-size:16px;
   letter-spacing:.2px;
+  min-width:0;
 }
 
 /* States & Utilities */
@@ -628,24 +598,18 @@ onUnmounted(() => {
 
 /* Pending Update Badge */
 .ck-pending-badge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--ck-info-bg);
-  color: var(--ck-info);
-  padding: 4px 10px;
-  border-radius: 20px;
-  font-size: 11px;
-  font-weight: 700;
-  border: 1px solid rgba(59, 130, 246, 0.2);
-  backdrop-filter: blur(8px);
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0;
+  background: var(--ck-info-bg); color: var(--ck-info); padding: 4px 10px; border-radius: 20px;
+  font-size: 11px; font-weight: 700; line-height: 1.3; border: 1px solid var(--ck-info-border);
+  backdrop-filter: blur(8px); cursor: pointer; appearance: none; text-align: left;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
 }
+.ck-pending-badge:hover { background: var(--ck-info-hover-bg); box-shadow: 0 2px 8px var(--ck-glass-shadow); }
+.ck-pending-badge:focus-visible { outline: 2px solid var(--ck-info); outline-offset: 2px; }
+.ck-pending-badge:active { transform: scale(0.98); }
 
 .ck-dot {
-  width: 6px;
-  height: 6px;
-  background: var(--ck-info);
-  border-radius: 50%;
+  width: 6px; height: 6px; flex-shrink: 0; background: var(--ck-info); border-radius: 50%;
   animation: ck-pulse 1.5s infinite;
 }
 
@@ -696,6 +660,10 @@ onUnmounted(() => {
   --ck-success-bg: rgba(34, 197, 94, 0.55);
   --ck-danger-bg: rgba(239, 68, 68, 0.55);
   --ck-partial-bg: rgba(124, 58, 237, 0.55);
+  --ck-info: var(--info, #3b82f6);
+  --ck-info-bg: var(--alert-info-bg, rgba(59, 130, 246, 0.14));
+  --ck-info-hover-bg: rgba(59, 130, 246, 0.22);
+  --ck-info-border: rgba(59, 130, 246, 0.28);
 }
 
 [data-theme="dark"] {
@@ -709,5 +677,9 @@ onUnmounted(() => {
   --ck-success-bg: rgba(34, 197, 94, 0.55);
   --ck-danger-bg: rgba(239, 68, 68, 0.55);
   --ck-partial-bg: rgba(124, 58, 237, 0.55);
+  --ck-info: var(--info, #60a5fa);
+  --ck-info-bg: rgba(59, 130, 246, 0.18);
+  --ck-info-hover-bg: rgba(59, 130, 246, 0.28);
+  --ck-info-border: rgba(96, 165, 250, 0.35);
 }
 </style>
