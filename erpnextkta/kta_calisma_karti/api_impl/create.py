@@ -131,11 +131,16 @@ def create_calisma_karti(**kwargs):
         doc_dict["operator"] = operator
 
     doc = frappe.get_doc(doc_dict)
+    doc.flags.kta_defer_realtime = True
     doc.insert()
 
     # ✅ Publish realtime events (create does not automatically notify list UIs)
     try:
-        publish_calisma_karti_changed(doc.name, reason="create:calisma_karti")
+        publish_calisma_karti_changed(
+            doc.name,
+            reason="create:calisma_karti",
+            operator=getattr(doc, "operator", None),
+        )
     except Exception:
         # Don't block creation if realtime publish fails
         pass

@@ -591,6 +591,7 @@ def _handle_bitis(doc, now, aciklama, qty):
         doc.duruslar[-1].aciklama = aciklama
 
     doc.update_durum()
+    doc.flags.kta_defer_realtime = True
     doc.save(ignore_permissions=True)
 
     # 4. Submit linked Quality Inspection (if draft)
@@ -606,6 +607,7 @@ def _handle_bitis(doc, now, aciklama, qty):
     # that updates the document in the database (quality_inspection link and kalite_kontrol status).
     doc.reload()
     if doc.docstatus == 0:
+        doc.flags.kta_defer_realtime = True
         doc.submit()
 
 
@@ -677,6 +679,7 @@ def _auto_pause_other_active_cards(hedef_doc, now_dt):
                 "durus_baslangic": now_dt,
             })
             eski_doc.update_durum()
+            eski_doc.flags.kta_defer_realtime = True
             if eski_doc.docstatus == 1:
                 eski_doc.flags.ignore_validate_update_after_submit = True
                 eski_doc.save(ignore_permissions=True)
@@ -691,7 +694,11 @@ def _auto_pause_other_active_cards(hedef_doc, now_dt):
             else:
                 eski_doc.save(ignore_permissions=True)
             from erpnextkta.kta_calisma_karti.realtime import publish_calisma_karti_changed
-            publish_calisma_karti_changed(eski_doc.name, reason="auto_pause")
+            publish_calisma_karti_changed(
+                eski_doc.name,
+                reason="auto_pause",
+                operator=getattr(eski_doc, "operator", None),
+            )
 
 @frappe.whitelist()
 def islem_yap(docname, islem_tipi, durus_nedeni=None, aciklama=None, tamamlanan_miktar=None):
@@ -706,6 +713,7 @@ def islem_yap(docname, islem_tipi, durus_nedeni=None, aciklama=None, tamamlanan_
     frappe.flags.ignore_permissions = True
 
     doc.reload()
+    doc.flags.kta_defer_realtime = True
 
     if doc.docstatus not in (0, 1):
         frappe.throw(_("İptal edilmiş kartta işlem yapılamaz."))
@@ -742,6 +750,7 @@ def islem_yap(docname, islem_tipi, durus_nedeni=None, aciklama=None, tamamlanan_
         frappe.throw(_("Geçersiz işlem tipi."))
 
     doc.update_durum()
+    doc.flags.kta_defer_realtime = True
 
     if doc.docstatus == 1:
         doc.flags.ignore_validate_update_after_submit = True
@@ -761,10 +770,14 @@ def islem_yap(docname, islem_tipi, durus_nedeni=None, aciklama=None, tamamlanan_
     else:
         doc.save(ignore_permissions=True)
     
-    frappe.db.commit()
-
     from erpnextkta.kta_calisma_karti.realtime import publish_calisma_karti_changed
-    publish_calisma_karti_changed(docname, reason=f"islem_yap:{islem_tipi}")
+    publish_calisma_karti_changed(
+        docname,
+        reason=f"islem_yap:{islem_tipi}",
+        operator=getattr(doc, "operator", None),
+    )
+
+    frappe.db.commit()
 
     return {
         "status": "success",
