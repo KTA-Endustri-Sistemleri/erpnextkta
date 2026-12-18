@@ -43,7 +43,7 @@
   - `@frappe.whitelist(methods=["POST"]) def pda_reprint_box_labels(boxes: list[dict] | str) -> dict`
 
 - [ ] **Step 1:** Update existing 5-item menu registry assertions in `test_pda_service.py` to expect 6 items including `"reprint"`, and add failing unit/integration tests for `pda_list_printable_boxes` and `pda_reprint_box_labels` (including all 5 Review Focus cases).
-- [ ] **Step 2:** Implement `PDA_MODULE_REGISTRY` `"reprint"` entry, `_MAX_REPRINT_BATCH_SIZE = 100`, helper functions (`_get_user_printer_summary`, `_get_warehouse_batch_balances`, `_find_box_label_for_batch`, `_enrich_printable_boxes`, `_get_warehouse_non_batch_items`, `_parse_reprint_boxes`), `pda_list_printable_boxes`, and `pda_reprint_box_labels` in `pda_service.py`.
+- [ ] **Step 2:** Implement `PDA_MODULE_REGISTRY` `"reprint"` entry, helper functions (`_get_user_printer_summary`, `_get_warehouse_batch_balances`, `_find_box_label_for_batch`, `_enrich_printable_boxes`, `_get_warehouse_non_batch_items`, `_parse_reprint_boxes`), `pda_list_printable_boxes`, and `pda_reprint_box_labels` in `pda_service.py`.
 - [ ] **Step 3:** Verify with `/opt/pipx/bin/ruff check`, `/opt/pipx/bin/ruff format --check`, and `python3 -m py_compile`.
 
 ---

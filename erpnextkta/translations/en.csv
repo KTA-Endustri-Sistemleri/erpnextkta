@@ -2568,7 +2568,6 @@ Koli Etiketi Basımı,Box Label Reprint
 "Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas","Reprint lost box labels individually or in bulk by selecting location, item, or batch"
 Geçersiz koli listesi biçimi.,Invalid box list format.
 Yazdırılacak en az 1 koli seçilmelidir.,At least 1 box must be selected for printing.
-Tek seferde en fazla {0} etiket yazdırılabilir.,A maximum of {0} labels can be printed at once.
 Geçersiz koli girdisi.,Invalid box entry.
 "Her koli için ürün, parti ve depo bilgisi zorunludur.","Item, batch, and warehouse details are required for each box."
 Aynı parti tek toplu basımda birden fazla kez seçilemez: {0},The same batch cannot be selected more than once in a single batch print: {0}

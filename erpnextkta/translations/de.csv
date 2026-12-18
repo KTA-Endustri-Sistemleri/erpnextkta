@@ -2557,7 +2557,6 @@ Koli Etiketi Basımı,Gebindeetiketten-Nachdruck
 "Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas","Verlorene Gebindeetiketten einzeln oder gesammelt nach Standort, Artikel oder Charge nachdrucken"
 Geçersiz koli listesi biçimi.,Ungültiges Format der Gebindeliste.
 Yazdırılacak en az 1 koli seçilmelidir.,Zum Drucken muss mindestens 1 Gebinde ausgewählt werden.
-Tek seferde en fazla {0} etiket yazdırılabilir.,Es können maximal {0} Etiketten gleichzeitig gedruckt werden.
 Geçersiz koli girdisi.,Ungültiger Gebindeeintrag.
 "Her koli için ürün, parti ve depo bilgisi zorunludur.","Für jedes Gebinde sind Artikel-, Chargen- und Lagerdaten erforderlich."
 Aynı parti tek toplu basımda birden fazla kez seçilemez: {0},Dieselbe Charge kann nicht mehrfach in einem Sammeldruck ausgewählt werden: {0}

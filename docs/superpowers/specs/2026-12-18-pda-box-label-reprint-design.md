@@ -64,7 +64,7 @@ Bu özellik; stok hareketi (`Stock Entry`) veya yeni parti üretmeden, yalnızca
   - `printer_configured`, `printer_name`, `boxes` (`item_code`, `item_name`, `stock_uom`, `batch_no`, `base_lot`, `is_standard_batch`, `warehouse`, `qty`, `expiry_date`, `label_name`, `label_type`, `quality_ref`, `print_count`, `last_printed_at`, `has_label_record`) ve `non_batch_items` döner.
 - **`pda_reprint_box_labels(boxes: list[dict] | str)` (`POST`):**
   - `_require_pda_screen_access("reprint")` ile korunur.
-  - En az 1, en fazla `_MAX_REPRINT_BATCH_SIZE = 100` kutu kabul eder; yinelenen `batch_no` ve `(batch_no, warehouse)` çiftlerini reddeder.
+  - En az 1 kutu kabul eder; yinelenen `batch_no` ve `(batch_no, warehouse)` çiftlerini reddeder (Zebra gönderimi `kta_system_utils` `ZebraPrinter.send_batch` içindeki `BATCH_CHUNK_SIZE = 10` ile parçalı yürütülür).
   - Herhangi bir DB güncellemesi yapmadan önce `ZebraPrinterManager.get_printer_for_user(user=user)` varlığını zorunlu kılar.
   - Tüm satırlar için aktif yaprak depo, `Batch.item` eşleşmesi ve canlı `get_batch_ledger_balances` pozitif stok kontrolü yapar.
   - Mevcut etiketleri günceller veya eksikse `upsert_box_label` ile oluşturur, ardından tüm `label_names` listesini tek seferde `enqueue_print_labels_by_names(label_names, user=user)` ile kuyruğa ekler.
