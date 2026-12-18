@@ -16,9 +16,16 @@ class TestLabelManager(KTAUnitTestCase):
         self.mock_db = MagicMock()
         self._orig_db = getattr(frappe.local, "db", None)
         frappe.local.db = self.mock_db
+        self._orig_system_settings = getattr(frappe.local, "system_settings", None)
+        frappe.local.system_settings = frappe._dict({"time_zone": "Europe/Istanbul"})
 
     def tearDown(self):
         frappe.local.db = self._orig_db
+        if self._orig_system_settings is None:
+            if hasattr(frappe.local, "system_settings"):
+                delattr(frappe.local, "system_settings")
+        else:
+            frappe.local.system_settings = self._orig_system_settings
         super().tearDown()
 
     def test_get_details_of_wo_for_label_fallback_when_packaging_qty_missing(self):
@@ -329,7 +336,7 @@ class TestLabelManager(KTAUnitTestCase):
             ),
             patch(
                 "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
-                side_effect=lambda qty: str(qty),
+                side_effect=str,
             ),
             patch(
                 "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
@@ -377,6 +384,275 @@ class TestLabelManager(KTAUnitTestCase):
                 self.mock_db.sql.call_args[0][1]["names"],
                 ("LBL-1", "LBL-2", "LBL-3"),
             )
+
+    def test_reprint_depo_label_enqueues_with_central_queue_and_timeout(self):
+        """reprint_depo_label delegates to enqueue_print_label_chunks with central queue and 240s timeout."""
+        from erpnextkta.kta_stock.label_manager import (
+            ENQUEUE_PRINT_JOB_TIMEOUT,
+            ENQUEUE_PRINT_QUEUE,
+            reprint_depo_label,
+        )
+
+        with patch("erpnextkta.kta_stock.label_manager.frappe.enqueue") as mock_enqueue:
+            res = reprint_depo_label("LBL-DEPO-001")
+
+        self.assertEqual(res, {"queued": 1, "label_names": ["LBL-DEPO-001"]})
+        mock_enqueue.assert_called_once()
+        args, kwargs = mock_enqueue.call_args
+        self.assertEqual(
+            args[0],
+            "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
+        )
+        self.assertEqual(kwargs["label_names"], ["LBL-DEPO-001"])
+        self.assertEqual(kwargs["queue"], ENQUEUE_PRINT_QUEUE)
+        self.assertEqual(kwargs["timeout"], ENQUEUE_PRINT_JOB_TIMEOUT)
+        self.assertEqual(kwargs["timeout"], 240)
+
+    def test_enqueue_stock_entry_label_print_uses_central_queue_and_timeout(self):
+        """enqueue_stock_entry_label_print enqueues print_labels_on_submit with central queue and timeout."""
+        from erpnextkta.kta_stock.label_manager import (
+            ENQUEUE_PRINT_JOB_TIMEOUT,
+            ENQUEUE_PRINT_QUEUE,
+            enqueue_stock_entry_label_print,
+        )
+
+        with patch("erpnextkta.kta_stock.label_manager.frappe.enqueue") as mock_enqueue:
+            enqueue_stock_entry_label_print(
+                "MAT-STE-001",
+                user="operator@example.com",
+                now=False,
+                enqueue_after_commit=True,
+            )
+
+        mock_enqueue.assert_called_once()
+        args, kwargs = mock_enqueue.call_args
+        self.assertEqual(
+            args[0],
+            "erpnextkta.overrides.KTAStockEntry.print_labels_on_submit",
+        )
+        self.assertEqual(kwargs["stock_entry"], "MAT-STE-001")
+        self.assertEqual(kwargs["user"], "operator@example.com")
+        self.assertEqual(kwargs["queue"], ENQUEUE_PRINT_QUEUE)
+        self.assertEqual(kwargs["timeout"], ENQUEUE_PRINT_JOB_TIMEOUT)
+        self.assertIs(kwargs["now"], False)
+        self.assertIs(kwargs["enqueue_after_commit"], True)
+
+    def test_print_pr_labels_delegates_to_print_pr_labels_by_names(self):
+        """LabelPrinter.print_pr_labels queries matching names and delegates to _print_pr_labels_by_names."""
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                return_value=["LBL-PR-1", "LBL-PR-2"],
+            ) as mock_get_all,
+            patch(
+                "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names"
+            ) as mock_print_by_names,
+        ):
+            LabelPrinter.print_pr_labels(gr_number="MAT-PRE-001")
+
+        mock_get_all.assert_called_once_with(
+            "KTA Stock Label",
+            filters={
+                "do_not_split": 0,
+                "label_type": "Depo Giriş Etiketi",
+                "reference_name": "MAT-PRE-001",
+            },
+            pluck="name",
+            order_by="creation asc",
+        )
+        mock_print_by_names.assert_called_once_with(
+            ["LBL-PR-1", "LBL-PR-2"], user=frappe.session.user
+        )
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                return_value=[],
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names"
+            ) as mock_print_empty,
+        ):
+            LabelPrinter.print_pr_labels(gr_number="MAT-PRE-EMPTY")
+
+        mock_print_empty.assert_not_called()
+
+    def test_print_split_pr_labels_batches_splits_and_skips_metrics_on_failure(self):
+        """LabelPrinter.print_split_pr_labels batches all splits into send_batch and skips print_count on error."""
+        splits = [
+            frappe._dict({"idx": 1, "qty": 10}),
+            frappe._dict({"idx": 2, "qty": 15}),
+        ]
+        label_doc = frappe._dict(
+            {
+                "name": "LBL-SPLIT-001",
+                "item_code": "ITEM-1",
+                "item_name": "Test Item",
+                "item_group": "Raw Material",
+                "qty": 25,
+                "uom": "Nos",
+                "supplier_delivery_note": "DN-001",
+                "batch": "12345670001",
+                "sut_barcode": "12345670001",
+                "gr_posting_date": "2026-01-01",
+                "quality_ref": "ATLA 5/1",
+                "reference_name": "MAT-PRE-001",
+                "label_type": "Depo Giriş Etiketi",
+                "source_warehouse": None,
+                "target_warehouse": "Stores - TC",
+                "work_order": None,
+            }
+        )
+        self.mock_db.get_value.return_value = label_doc
+        mock_printer = MagicMock()
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                return_value=splits,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=mock_printer,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
+                side_effect=str,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                side_effect=lambda tmpl, data: f"ZPL:{data.sut_barcode}:{data.qty}",
+            ),
+        ):
+            mock_printer.send_batch.return_value = []
+            self.mock_db.sql.reset_mock()
+            LabelPrinter.print_split_pr_labels(label="LBL-SPLIT-001")
+
+            mock_printer.send.assert_not_called()
+            mock_printer.send_batch.assert_called_once_with(
+                data_list=["ZPL:12345670001:10", "ZPL:12345670002:15"],
+                label_doctype="KTA Stock Label",
+                label_names=["LBL-SPLIT-001", "LBL-SPLIT-001"],
+            )
+            self.mock_db.sql.assert_called_once()
+            self.assertEqual(
+                self.mock_db.sql.call_args[0][1]["names"], ("LBL-SPLIT-001",)
+            )
+
+            mock_printer.send_batch.reset_mock()
+            mock_printer.send_batch.return_value = [
+                {"label": "LBL-SPLIT-001", "error": "Media Out"}
+            ]
+            self.mock_db.sql.reset_mock()
+            LabelPrinter.print_split_pr_labels(label="LBL-SPLIT-001")
+
+            mock_printer.send.assert_not_called()
+            mock_printer.send_batch.assert_called_once()
+            self.mock_db.sql.assert_not_called()
+
+    def test_print_wo_label_batches_all_entries_into_single_send_batch(self):
+        """LabelPrinter.print_wo_label collects all WO batch entries into one send_batch call."""
+        work_order_details = {
+            "work_order": "MFG-WO-001",
+            "production_item": "ITEM-WO-1",
+            "description": "Finished Product",
+            "stock_uom": "Nos",
+            "material_index": "01",
+            "musteri_paketleme_miktari": 10.0,
+        }
+        mock_sed = frappe._dict(
+            {
+                "name": "SED-001",
+                "t_warehouse": "FG - TC",
+                "serial_and_batch_bundle": "SABB-001",
+                "qty": 20.0,
+            }
+        )
+        mock_se = frappe._dict(
+            {
+                "name": "MAT-STE-WO-001",
+                "to_warehouse": "FG - TC",
+                "posting_date": "2026-01-01",
+            }
+        )
+        batch_entries = [
+            frappe._dict({"batch_no": "B0010001", "qty": 10.0}),
+            frappe._dict({"batch_no": "B0010002", "qty": 10.0}),
+        ]
+        created_payloads = []
+        mock_printer = MagicMock()
+        mock_printer.send_batch.return_value = []
+
+        def _fake_get_all(*args, **kwargs):
+            doctype = args[0] if args else kwargs.get("doctype")
+            if doctype == "Stock Entry Detail":
+                return [["SED-001"]]
+            if doctype == "Serial and Batch Entry":
+                return batch_entries
+            return []
+
+        def _fake_get_doc(arg1, arg2=None):
+            if isinstance(arg1, dict):
+                created_payloads.append(dict(arg1))
+                doc = MagicMock()
+                doc.name = f"LBL-WO-{len(created_payloads)}"
+                doc.item_code = arg1["item_code"]
+                doc.item_name = arg1["item_name"]
+                doc.target_warehouse = arg1["target_warehouse"]
+                doc.uom = arg1["uom"]
+                doc.batch = arg1["batch"]
+                doc.qty = arg1["qty"]
+                doc.sut_barcode = arg1["sut_barcode"]
+                doc.label_type = arg1["label_type"]
+                return doc
+            if arg1 == "Stock Entry Detail":
+                return mock_sed
+            if arg1 == "Stock Entry":
+                return mock_se
+            return MagicMock()
+
+        self.mock_db.get_value.side_effect = ["B0010001", None, None]
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                side_effect=_fake_get_all,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_doc",
+                side_effect=_fake_get_doc,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.BatchSplitManager.get_base_batch_from_work_order",
+                return_value="B001",
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=mock_printer,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
+                side_effect=str,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                side_effect=lambda tmpl, data: f"ZPL:{data.sut_barcode}",
+            ),
+        ):
+            self.mock_db.sql.reset_mock()
+            LabelPrinter.print_wo_label(work_order_details, "MAT-STE-WO-001")
+
+        self.assertEqual([p["print_count"] for p in created_payloads], [0, 0])
+        mock_printer.send.assert_not_called()
+        mock_printer.send_batch.assert_called_once_with(
+            data_list=["ZPL:B0010001", "ZPL:B0010002"],
+            label_doctype="KTA Stock Label",
+            label_names=["LBL-WO-1", "LBL-WO-2"],
+        )
+        self.mock_db.sql.assert_called_once()
+        self.assertEqual(
+            self.mock_db.sql.call_args[0][1]["names"], ("LBL-WO-1", "LBL-WO-2")
+        )
 
 
 class TestLabelManagerIntegration(KTABaseTestCase):

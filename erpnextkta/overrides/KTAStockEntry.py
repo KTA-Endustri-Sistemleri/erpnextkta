@@ -864,15 +864,9 @@ class KTAStockEntry(StockEntry):
         if not is_printable:
             return
 
-        frappe.enqueue(
-            "erpnextkta.overrides.KTAStockEntry.print_labels_on_submit",
-            stock_entry=self.name,
-            user=frappe.session.user,
-            queue="short",
-            timeout=120,
-            now=bool(frappe.flags.in_test),
-            enqueue_after_commit=not bool(frappe.flags.in_test),
-        )
+        from erpnextkta.kta_stock.label_manager import enqueue_stock_entry_label_print
+
+        enqueue_stock_entry_label_print(self.name, user=frappe.session.user)
 
     def on_cancel(self):
         batches_to_disable = []

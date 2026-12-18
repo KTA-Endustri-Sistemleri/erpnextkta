@@ -10,6 +10,7 @@ from erpnextkta.kta_stock.services.relabeling_service import (
     upsert_box_label,
 )
 
+ENQUEUE_PRINT_QUEUE = "short"
 ENQUEUE_PRINT_CHUNK_SIZE = 50
 ENQUEUE_PRINT_JOB_TIMEOUT = 240
 
@@ -33,77 +34,16 @@ class LabelPrinter:
         elif q_ref:
             query_filter["quality_ref"] = q_ref
 
-        zebra_printer = ZebraPrinterManager.get_printer_for_user()
-        if not zebra_printer:
-            labels_to_log = frappe.get_all(
-                "KTA Stock Label", filters=query_filter, fields=["name"]
-            )
-            for lbl in labels_to_log:
-                ZebraPrinterManager.create_print_log(
-                    label_doctype="KTA Stock Label",
-                    label_name=lbl.name,
-                    printer=None,
-                    status="Failed",
-                    zpl=None,
-                    error=_("Kullanıcı için varsayılan yazıcı bulunamadı"),
-                )
+        label_names = frappe.get_all(
+            "KTA Stock Label",
+            filters=query_filter,
+            pluck="name",
+            order_by="creation asc",
+        )
+        if not label_names:
             return
 
-        for data in frappe.get_all(
-            doctype="KTA Stock Label",
-            filters=query_filter,
-            fields=[
-                "name",
-                "item_code",
-                "item_name",
-                "item_group",
-                "qty",
-                "uom",
-                "supplier_delivery_note",
-                "sut_barcode",
-                "gr_posting_date",
-                "quality_ref",
-                "batch",
-                "reference_name",
-                "label_type",
-                "source_warehouse",
-                "target_warehouse",
-                "work_order",
-            ],
-        ):
-            # Compatibility map for old ZPL templates
-            data.gr_number = data.reference_name
-            data.gr_source_warehouse = data.source_warehouse
-            data.to_warehouse = data.target_warehouse
-            data.material_number = data.item_code
-            data.material_description = data.item_name
-            data.stock_uom = data.uom
-            data.batch_no = data.batch
-            data.sut_no = data.sut_barcode
-            data.print_date = frappe.utils.nowdate()
-            data.qty = ZebraPrinterManager.format_qty(data.qty)
-            formatted_data = ZebraPrinterManager.format_data(
-                data.label_type or "Depo Giriş Etiketi", data
-            )
-            zebra_printer.send(
-                formatted_data, label_doctype="KTA Stock Label", label_name=data.name
-            )
-
-            curr_count = (
-                frappe.db.get_value("KTA Stock Label", data.name, "print_count") or 0
-            )
-            frappe.db.set_value(
-                "KTA Stock Label",
-                data.name,
-                {
-                    "print_count": curr_count + 1,
-                    "last_printed_at": frappe.utils.now(),
-                    "last_printed_by": frappe.session.user or "Administrator",
-                },
-                update_modified=False,
-            )
-        if not frappe.flags.in_test:
-            frappe.db.commit()
+        _print_pr_labels_by_names(label_names, user=frappe.session.user)
 
     @staticmethod
     def print_split_pr_labels(label=None):
@@ -171,6 +111,7 @@ class LabelPrinter:
             if label_data.batch and len(label_data.batch) > 7
             else label_data.batch
         )
+        zpl_batch = []
         for split in splits:
             label_data.qty = ZebraPrinterManager.format_qty(split.qty)
             label_data.batch = base_batch
@@ -178,25 +119,19 @@ class LabelPrinter:
             formatted_data = ZebraPrinterManager.format_data(
                 label_data.label_type or "Depo Giriş Etiketi", label_data
             )
-            zebra_printer.send(
-                formatted_data,
-                label_doctype="KTA Stock Label",
-                label_name=label_data.name,
-            )
+            zpl_batch.append(formatted_data)
 
-        curr_count = frappe.db.get_value("KTA Stock Label", label, "print_count") or 0
-        frappe.db.set_value(
-            "KTA Stock Label",
-            label,
-            {
-                "print_count": curr_count + 1,
-                "last_printed_at": frappe.utils.now(),
-                "last_printed_by": frappe.session.user or "Administrator",
-            },
-            update_modified=False,
+        if not zpl_batch:
+            return
+
+        lbl_names = [label_data.name] * len(splits)
+        _send_zpl_batch_and_record_metrics(
+            zebra_printer,
+            zpl_batch,
+            lbl_names,
+            metric_label_names=[label],
+            user=frappe.session.user,
         )
-        if not frappe.flags.in_test:
-            frappe.db.commit()
 
     @staticmethod
     def get_details_of_wo_for_label(work_order):
@@ -242,6 +177,8 @@ class LabelPrinter:
         sut_code,
         zebra_printer,
         label_template,
+        *,
+        zpl_collector: list[tuple[str, str]] | None = None,
     ):
         data_name = frappe.db.get_value(
             "KTA Stock Label",
@@ -273,9 +210,7 @@ class LabelPrinter:
                     "qty": pack_qty,
                     "sut_barcode": sut_code,
                     "work_order": work_order_details.get("work_order"),
-                    "print_count": 1,
-                    "last_printed_at": frappe.utils.now(),
-                    "last_printed_by": frappe.session.user or "Administrator",
+                    "print_count": 0,
                 }
             )
             data.insert(ignore_permissions=True)
@@ -295,9 +230,12 @@ class LabelPrinter:
         formatted_data = ZebraPrinterManager.format_data(
             data.label_type or label_template, data
         )
-        zebra_printer.send(
-            formatted_data, label_doctype="KTA Stock Label", label_name=data.name
-        )
+        if zpl_collector is not None:
+            zpl_collector.append((data.name, formatted_data))
+        else:
+            _send_zpl_batch_and_record_metrics(
+                zebra_printer, [formatted_data], [data.name]
+            )
 
     @staticmethod
     def _print_batch_entries(
@@ -309,7 +247,12 @@ class LabelPrinter:
         base_batch_no,
         zebra_printer,
         label_template,
+        *,
+        zpl_collector: list[tuple[str, str]] | None = None,
     ):
+        extra_kwargs = (
+            {"zpl_collector": zpl_collector} if zpl_collector is not None else {}
+        )
         for entry in batch_entries:
             LabelPrinter._create_and_send_wo_label(
                 work_order_details,
@@ -321,6 +264,7 @@ class LabelPrinter:
                 entry.get("batch_no"),
                 zebra_printer,
                 label_template,
+                **extra_kwargs,
             )
 
     @staticmethod
@@ -333,6 +277,8 @@ class LabelPrinter:
         base_batch_no,
         zebra_printer,
         label_template,
+        *,
+        zpl_collector: list[tuple[str, str]] | None = None,
     ):
         entry_qty = flt(stock_entry_detail_doc.qty)
         musteri_paketleme_miktari = flt(
@@ -344,6 +290,9 @@ class LabelPrinter:
 
         num_packs = frappe.cint(entry_qty // musteri_paketleme_miktari)
         remainder_qty = entry_qty % musteri_paketleme_miktari
+        extra_kwargs = (
+            {"zpl_collector": zpl_collector} if zpl_collector is not None else {}
+        )
 
         if num_packs >= 1:
             for pack in range(1, num_packs + 1):
@@ -357,6 +306,7 @@ class LabelPrinter:
                     f"{base_batch_no}{pack:04d}",
                     zebra_printer,
                     label_template,
+                    **extra_kwargs,
                 )
 
         if remainder_qty > 0:
@@ -370,6 +320,7 @@ class LabelPrinter:
                 f"{base_batch_no}{num_packs + 1:04d}",
                 zebra_printer,
                 label_template,
+                **extra_kwargs,
             )
 
     @staticmethod
@@ -461,6 +412,7 @@ class LabelPrinter:
                 order_by="idx asc",
             )
 
+        zpl_collector: list[tuple[str, str]] = []
         if batch_entries:
             LabelPrinter._print_batch_entries(
                 batch_entries,
@@ -471,6 +423,7 @@ class LabelPrinter:
                 base_batch_no,
                 zebra_printer,
                 label_template,
+                zpl_collector=zpl_collector,
             )
         else:
             LabelPrinter._print_calculated_packs(
@@ -482,6 +435,14 @@ class LabelPrinter:
                 base_batch_no,
                 zebra_printer,
                 label_template,
+                zpl_collector=zpl_collector,
+            )
+
+        if zpl_collector:
+            _send_zpl_batch_and_record_metrics(
+                zebra_printer,
+                [zpl for _, zpl in zpl_collector],
+                [name for name, _ in zpl_collector],
             )
 
     @staticmethod
@@ -710,14 +671,7 @@ def resplit_and_print_kta_wo_labels(stock_entry):
 
 @frappe.whitelist()
 def reprint_depo_label(label_name):
-    frappe.enqueue(
-        "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
-        label_names=[label_name],
-        user=frappe.session.user,
-        queue="short",
-        timeout=60,
-        now=frappe.flags.in_test,
-    )
+    return enqueue_print_label_chunks([label_name], user=frappe.session.user)
 
 
 @frappe.whitelist()
@@ -759,6 +713,37 @@ def _increment_printed_label_metrics(
             "names": tuple(label_names),
         },
     )
+
+
+def _send_zpl_batch_and_record_metrics(
+    zebra_printer,
+    zpl_batch: list[str],
+    label_names: list[str],
+    metric_label_names: list[str] | None = None,
+    user: str | None = None,
+) -> list[str]:
+    """Send a ZPL batch to ZebraPrinter and increment print metrics for succeeded labels."""
+    if not zpl_batch:
+        return []
+
+    send_errors = zebra_printer.send_batch(
+        data_list=zpl_batch, label_doctype="KTA Stock Label", label_names=label_names
+    )
+    failed_names = _extract_failed_label_names(send_errors, label_names)
+
+    raw_targets = metric_label_names if metric_label_names is not None else label_names
+    deduplicated = list(dict.fromkeys(name for name in raw_targets if name))
+    if metric_label_names is not None and len(deduplicated) == 1 and failed_names:
+        succeeded_names = []
+    else:
+        succeeded_names = [
+            name for name in deduplicated if str(name) not in failed_names
+        ]
+
+    _increment_printed_label_metrics(succeeded_names, user=user)
+    if not frappe.flags.in_test:
+        frappe.db.commit()
+    return succeeded_names
 
 
 def _print_pr_labels_by_names(label_names, user=None, **kwargs):
@@ -834,14 +819,9 @@ def _print_pr_labels_by_names(label_names, user=None, **kwargs):
         lbl_names.append(data.name)
 
     if zpl_batch:
-        send_errors = zebra_printer.send_batch(
-            data_list=zpl_batch, label_doctype="KTA Stock Label", label_names=lbl_names
+        _send_zpl_batch_and_record_metrics(
+            zebra_printer, zpl_batch, lbl_names, user=user
         )
-        failed_names = _extract_failed_label_names(send_errors, lbl_names)
-        succeeded_names = [name for name in lbl_names if str(name) not in failed_names]
-        _increment_printed_label_metrics(succeeded_names, user=user)
-        if not frappe.flags.in_test:
-            frappe.db.commit()
 
 
 def custom_split_kta_batches(
@@ -934,13 +914,37 @@ def enqueue_print_label_chunks(
             "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
             label_names=chunk,
             user=target_user,
-            queue="short",
+            queue=ENQUEUE_PRINT_QUEUE,
             timeout=ENQUEUE_PRINT_JOB_TIMEOUT,
             now=run_now,
             enqueue_after_commit=after_commit,
         )
 
     return {"queued": len(cleaned_names), "label_names": cleaned_names}
+
+
+def enqueue_stock_entry_label_print(
+    stock_entry: str,
+    user: str | None = None,
+    *,
+    now: bool | None = None,
+    enqueue_after_commit: bool | None = None,
+) -> None:
+    """Enqueue background Stock Entry label printing on the short queue."""
+    is_test = bool(frappe.flags.in_test)
+    run_now = is_test if now is None else bool(now)
+    after_commit = (
+        not run_now if enqueue_after_commit is None else bool(enqueue_after_commit)
+    )
+    frappe.enqueue(
+        "erpnextkta.overrides.KTAStockEntry.print_labels_on_submit",
+        stock_entry=stock_entry,
+        user=user or frappe.session.user,
+        queue=ENQUEUE_PRINT_QUEUE,
+        timeout=ENQUEUE_PRINT_JOB_TIMEOUT,
+        now=run_now,
+        enqueue_after_commit=after_commit,
+    )
 
 
 @frappe.whitelist()
