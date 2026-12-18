@@ -220,6 +220,164 @@ class TestLabelManager(KTAUnitTestCase):
             self.assertEqual(kwargs["label_names"], ["LBL-001", "LBL-002"])
             self.assertEqual(kwargs["user"], "test@example.com")
 
+    def test_enqueue_print_labels_by_names_chunks_large_batches_into_50_label_jobs(
+        self,
+    ):
+        """enqueue_print_labels_by_names splits large batches into 50-label short-queue jobs."""
+        from erpnextkta.kta_stock.label_manager import (
+            ENQUEUE_PRINT_JOB_TIMEOUT,
+            enqueue_print_labels_by_names,
+        )
+
+        label_names = [f"LBL-{i:03d}" for i in range(1, 126)]
+
+        with patch("erpnextkta.kta_stock.label_manager.frappe.enqueue") as mock_enqueue:
+            res = enqueue_print_labels_by_names(label_names, user="test@example.com")
+
+        self.assertEqual(res, {"queued": 125, "label_names": label_names})
+        self.assertEqual(mock_enqueue.call_count, 3)
+
+        chunks = []
+        for call in mock_enqueue.call_args_list:
+            args, kwargs = call
+            self.assertEqual(
+                args[0],
+                "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
+            )
+            self.assertEqual(kwargs["user"], "test@example.com")
+            self.assertEqual(kwargs["queue"], "short")
+            self.assertEqual(kwargs["timeout"], ENQUEUE_PRINT_JOB_TIMEOUT)
+            chunks.append(kwargs["label_names"])
+
+        self.assertEqual([len(chunk) for chunk in chunks], [50, 50, 25])
+        self.assertEqual(chunks[0], label_names[:50])
+        self.assertEqual(chunks[1], label_names[50:100])
+        self.assertEqual(chunks[2], label_names[100:])
+
+    def test_enqueue_print_label_chunks_respects_explicit_async_flags_in_test(
+        self,
+    ):
+        """enqueue_print_label_chunks honors explicit now/enqueue_after_commit flags when in_test=True."""
+        from erpnextkta.kta_stock.label_manager import (
+            ENQUEUE_PRINT_JOB_TIMEOUT,
+            enqueue_print_label_chunks,
+        )
+
+        label_names = [f"LBL-{i:03d}" for i in range(120)]
+        prev_in_test = getattr(frappe.flags, "in_test", None)
+        frappe.flags.in_test = True
+        try:
+            with patch(
+                "erpnextkta.kta_stock.label_manager.frappe.enqueue"
+            ) as mock_enqueue:
+                res = enqueue_print_label_chunks(
+                    label_names,
+                    user="pr@example.com",
+                    now=False,
+                    enqueue_after_commit=True,
+                )
+        finally:
+            frappe.flags.in_test = prev_in_test
+
+        self.assertEqual(res, {"queued": 120, "label_names": label_names})
+        self.assertEqual(mock_enqueue.call_count, 3)
+
+        chunks = []
+        for call in mock_enqueue.call_args_list:
+            args, kwargs = call
+            self.assertEqual(
+                args[0],
+                "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
+            )
+            self.assertEqual(kwargs["user"], "pr@example.com")
+            self.assertEqual(kwargs["queue"], "short")
+            self.assertEqual(kwargs["timeout"], ENQUEUE_PRINT_JOB_TIMEOUT)
+            self.assertIs(kwargs["now"], False)
+            self.assertIs(kwargs["enqueue_after_commit"], True)
+            chunks.append(kwargs["label_names"])
+
+        self.assertEqual([len(chunk) for chunk in chunks], [50, 50, 20])
+        self.assertEqual(chunks[0], label_names[:50])
+        self.assertEqual(chunks[1], label_names[50:100])
+        self.assertEqual(chunks[2], label_names[100:])
+
+    def test_print_pr_labels_by_names_increments_only_succeeded_labels_in_bulk(self):
+        """_print_pr_labels_by_names runs bulk UPDATE only for labels that did not fail in send_batch."""
+        from erpnextkta.kta_stock.label_manager import _print_pr_labels_by_names
+
+        label_names = ["LBL-1", "LBL-2", "LBL-3"]
+
+        def _fake_rows(*args, **kwargs):
+            return [
+                frappe._dict(
+                    {
+                        "name": name,
+                        "item_code": "ITEM-001",
+                        "qty": 10.0,
+                        "label_type": "Depo Giriş Etiketi",
+                    }
+                )
+                for name in label_names
+            ]
+
+        mock_printer = MagicMock()
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=mock_printer,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
+                side_effect=lambda qty: str(qty),
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                side_effect=lambda tmpl, data: f"ZPL:{data.name}",
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                side_effect=_fake_rows,
+            ),
+        ):
+            # 1) Partial failure -> only succeeded labels ("LBL-1", "LBL-3") updated
+            mock_printer.send_batch.return_value = [
+                {"label": "LBL-2", "error": "Media Out"}
+            ]
+            self.mock_db.sql.reset_mock()
+            _print_pr_labels_by_names(label_names, user="test@example.com")
+            self.mock_db.sql.assert_called_once()
+            sql_query, sql_params = self.mock_db.sql.call_args[0]
+            self.assertIn("UPDATE `tabKTA Stock Label`", sql_query)
+            self.assertEqual(sql_params["names"], ("LBL-1", "LBL-3"))
+            self.assertEqual(sql_params["printed_by"], "test@example.com")
+
+            # 2) Legacy error without label key -> conservative skip, no UPDATE
+            mock_printer.send_batch.return_value = [{"error": "Legacy connect error"}]
+            self.mock_db.sql.reset_mock()
+            _print_pr_labels_by_names(label_names, user="test@example.com")
+            self.mock_db.sql.assert_not_called()
+
+            # 3) MagicMock return (unit/integration mocks) -> all 3 updated
+            mock_printer.send_batch.return_value = MagicMock()
+            self.mock_db.sql.reset_mock()
+            _print_pr_labels_by_names(label_names, user="test@example.com")
+            self.mock_db.sql.assert_called_once()
+            self.assertEqual(
+                self.mock_db.sql.call_args[0][1]["names"],
+                ("LBL-1", "LBL-2", "LBL-3"),
+            )
+
+            # 4) Empty error list -> all 3 updated
+            mock_printer.send_batch.return_value = []
+            self.mock_db.sql.reset_mock()
+            _print_pr_labels_by_names(label_names, user="test@example.com")
+            self.mock_db.sql.assert_called_once()
+            self.assertEqual(
+                self.mock_db.sql.call_args[0][1]["names"],
+                ("LBL-1", "LBL-2", "LBL-3"),
+            )
+
 
 class TestLabelManagerIntegration(KTABaseTestCase):
     def setUp(self):
