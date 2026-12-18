@@ -1,19 +1,18 @@
 {
-  "name": "kta-pda-hub",
+  "name": "kta-frontend-tests",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "test": "npm run test:pda-hub && npm run test:create-calisma-karti",
+    "test:pda-hub": "vitest run --config vitest.pda-hub.config.js",
+    "test:create-calisma-karti": "vitest run --config vitest.create-calisma-karti.config.js"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.1.1",
     "@vitest/coverage-v8": "^4.1.12",
     "@vue/test-utils": "^2.6.0",
     "jsdom": "^27.4.0",
-    "vitest": "^4.1.12"
-  },
-  "dependencies": {
+    "vitest": "^4.1.12",
     "vue": "^3.5.47"
   },
   "overrides": {
