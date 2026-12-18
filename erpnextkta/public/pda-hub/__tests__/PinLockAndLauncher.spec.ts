@@ -47,6 +47,13 @@ const stockCategory: PdaMenuCategory = {
       icon: "🔍",
       accent: "accent-indigo",
     },
+    {
+      key: "reprint",
+      title: "Koli Etiketi Basımı",
+      subtitle: "Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas",
+      icon: "🖨️",
+      accent: "accent-teal",
+    },
   ],
 };
 
@@ -174,7 +181,7 @@ describe("PinLockScreen.vue", () => {
 });
 
 describe("LauncherHome.vue", () => {
-  it("renders all 5 module cards with open picking count badge and emits select", async () => {
+  it("renders all 6 module cards with open picking count badge and emits select", async () => {
     const wrapper = mount(LauncherHome, {
       props: {
         menuCategories: [stockCategory],
@@ -188,12 +195,15 @@ describe("LauncherHome.vue", () => {
     const mergeCard = wrapper.find("[data-testid='module-card-merge']");
     const transferCard = wrapper.find("[data-testid='module-card-transfer']");
     const lookupCard = wrapper.find("[data-testid='module-card-lookup']");
+    const reprintCard = wrapper.find("[data-testid='module-card-reprint']");
 
     expect(pickingCard.exists()).toBe(true);
     expect(splitCard.exists()).toBe(true);
     expect(mergeCard.exists()).toBe(true);
     expect(transferCard.exists()).toBe(true);
     expect(lookupCard.exists()).toBe(true);
+    expect(reprintCard.exists()).toBe(true);
+    expect(reprintCard.classes()).toContain("accent-teal");
     expect(pickingCard.text()).toContain("7");
 
     await splitCard.trigger("click");

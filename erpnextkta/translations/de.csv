@@ -2553,3 +2553,40 @@ Bağlı {0} adet yevmiye fişi kaydı bulunduğu için İş Emri kalıcı olarak
 Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} Charge(n) in Lagerbewegungen oder Etiketten verwendet wurden."
 Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez.,"Der Fertigungsauftrag kann nicht dauerhaft gelöscht werden, da {0} verwendete Seriennummer(n) vorhanden sind."
 Paketleme Miktarı,Verpackungsmenge
+Koli Etiketi Basımı,Gebindeetiketten-Nachdruck
+"Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas","Verlorene Gebindeetiketten einzeln oder gesammelt nach Standort, Artikel oder Charge nachdrucken"
+Geçersiz koli listesi biçimi.,Ungültiges Format der Gebindeliste.
+Yazdırılacak en az 1 koli seçilmelidir.,Zum Drucken muss mindestens 1 Gebinde ausgewählt werden.
+Tek seferde en fazla {0} etiket yazdırılabilir.,Es können maximal {0} Etiketten gleichzeitig gedruckt werden.
+Geçersiz koli girdisi.,Ungültiger Gebindeeintrag.
+"Her koli için ürün, parti ve depo bilgisi zorunludur.","Für jedes Gebinde sind Artikel-, Chargen- und Lagerdaten erforderlich."
+Aynı parti tek toplu basımda birden fazla kez seçilemez: {0},Dieselbe Charge kann nicht mehrfach in einem Sammeldruck ausgewählt werden: {0}
+Bu depoda parti için aktif stok bakiyesi bulunmamaktadır: {0} ({1}),Für diese Charge ist in diesem Lager kein aktiver Bestand vorhanden: {0} ({1})
+Kullanıcı için aktif Zebra yazıcı bulunamadı. Lütfen Ayarlar bölümünden yazıcı seçin.,Kein aktiver Zebra-Drucker für den Benutzer gefunden. Bitte wählen Sie einen Drucker in den Einstellungen aus.
+Yazdırılabilir koliler listelendi.,Druckbare Gebinde aufgelistet.
+Sorgu sonuçları yüklendi.,Abfrageergebnisse geladen.
+Koli listesi alınamadı.,Gebindeliste konnte nicht abgerufen werden.
+Etiketler Yazıcı Kuyruğuna Gönderiliyor...,Etiketten Werden an die Druckerwarteschlange Gesendet...
+{0} etiket Zebra yazıcı kuyruğuna gönderildi.,{0} Etikett(en) an die Zebra-Druckerwarteschlange gesendet.
+Etiket yazdırma işlemi başarısız oldu.,Etikettendruck fehlgeschlagen.
+Aktif Zebra yazıcı tanımlı değil. Etiket basmak için Ayarlar bölümünden yazıcı seçin.,Kein aktiver Zebra-Drucker konfiguriert. Wählen Sie zum Drucken von Etiketten einen Drucker in den Einstellungen aus.
+Ayarları Aç,Einstellungen Öffnen
+Ürün veya parti kodu ile filtrele...,Nach Artikel- oder Chargencode Filtern...
+Tümünü Seç ({0}),Alle Auswählen ({0})
+Seçili: {0} Koli,Ausgewählt: {0} Gebinde
+Basılabilir partili koli bulunamadı.,Keine druckbaren chargengeführten Gebinde gefunden.
+Filtre ile eşleşen koli bulunamadı.,Keine Gebinde entsprechen dem Filter.
+Seçili {0} Koliyi Yazdır,{0} Ausgewählte Gebinde Drucken
+Partisiz Ürünler,Chargenfreie Artikel
+Parti takibi olmayan ürünler için koli etiketi basılamaz.,Für Artikel ohne Chargenführung können keine Gebindeetiketten gedruckt werden.
+"Raf, Ürün veya Parti Okutun","Regal, Artikel oder Charge Scannen"
+"Raf, ürün, ana lot veya koli barkodu okutarak yeniden basılacak etiketleri seçin.","Scannen Sie einen Regal-, Artikel-, Stammchargen- oder Gebindebarcode, um Etiketten zum Nachdrucken auszuwählen."
+Yeni Kayıt,Neuer Eintrag
+SKT,MHD
+{0} kez basıldı,{0}-mal gedruckt
+Bas,Drucken
+Koli Etiketi Basım Onayı,Bestätigung für Gebindeetikettendruck
+Aşağıdaki {0} koli için Zebra yazıcıdan güncel etiket basılacaktır. Stok hareketi oluşturulmaz.,Für die folgenden {0} Gebinde werden aktuelle Etiketten auf dem Zebra-Drucker gedruckt. Es wird keine Lagerbewegung erstellt.
+Yazıcı,Drucker
+Etiketleri Bas ({0}),Etiketten Drucken ({0})
+Etiketi Bas,Etikett Drucken

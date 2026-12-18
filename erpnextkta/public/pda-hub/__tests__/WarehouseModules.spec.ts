@@ -4,6 +4,7 @@ import PackageSplitView from "../views/PackageSplitView.vue";
 import PackageMergeView from "../views/PackageMergeView.vue";
 import MaterialTransferView from "../views/MaterialTransferView.vue";
 import StockLookupView from "../views/StockLookupView.vue";
+import LabelReprintView from "../views/LabelReprintView.vue";
 import PdaHubApp from "../PdaHubApp.vue";
 
 vi.mock("../../line-replenishment-pda/utils/audio", () => ({
@@ -862,7 +863,7 @@ describe("Task 6 Warehouse Modules", () => {
   });
 
   describe("PdaHubApp Module Routing", () => {
-    it("routes launcher cards to PackageSplitView, PackageMergeView, MaterialTransferView, and StockLookupView", async () => {
+    it("routes launcher cards to PackageSplitView, PackageMergeView, MaterialTransferView, StockLookupView, and LabelReprintView", async () => {
       window.__KTA_PDA_BOOT__ = {
         is_locked: false,
         current_user: "pda@example.com",
@@ -919,6 +920,13 @@ describe("Task 6 Warehouse Modules", () => {
                 icon: "🔍",
                 accent: "accent-indigo",
               },
+              {
+                key: "reprint",
+                title: "Koli Etiketi Basımı",
+                subtitle: "Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas",
+                icon: "🖨️",
+                accent: "accent-teal",
+              },
             ],
           },
         ],
@@ -940,6 +948,13 @@ describe("Task 6 Warehouse Modules", () => {
       await wrapper.find('[data-testid="topbar-back-btn"]').trigger("click");
       await wrapper.find('[data-testid="module-card-lookup"]').trigger("click");
       expect(wrapper.findComponent(StockLookupView).exists()).toBe(true);
+
+      await wrapper.find('[data-testid="topbar-back-btn"]').trigger("click");
+      await wrapper.find('[data-testid="module-card-reprint"]').trigger("click");
+      expect(wrapper.findComponent(LabelReprintView).exists()).toBe(true);
+      expect(wrapper.find('[data-testid="topbar-breadcrumb"]').text()).toBe(
+        "Stock › Koli Etiketi Basımı",
+      );
 
       wrapper.unmount();
     });

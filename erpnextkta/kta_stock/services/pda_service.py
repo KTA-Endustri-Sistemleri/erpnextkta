@@ -28,7 +28,9 @@ from erpnextkta.kta_stock.services.relabeling_service import (
     extract_base_lot,
     get_batch_ledger_balances,
     is_standard_kta_box_batch,
+    resolve_item_default_label_type,
     sync_batch_label_to_ledger_balance,
+    upsert_box_label,
 )
 from erpnextkta.kta_stock.setup import PDA_ROLE_STOCK_USER
 
@@ -94,6 +96,14 @@ PDA_MODULE_REGISTRY = [
                 "accent": "accent-indigo",
                 "allowed_roles": PDA_STOCK_ROLES,
             },
+            {
+                "key": "reprint",
+                "title": "Koli Etiketi Basımı",
+                "subtitle": "Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas",
+                "icon": "🖨️",
+                "accent": "accent-teal",
+                "allowed_roles": PDA_STOCK_ROLES,
+            },
         ],
     }
 ]
@@ -115,6 +125,19 @@ PDA_DEVICE_TTL_SECONDS = 180 * 24 * 3600
 PDA_INACTIVITY_TIMEOUT_SEC = 300
 _EPSILON = 1e-6
 _LABEL_TYPES = ("Depo Giriş Etiketi", "İş Emri Etiketi")
+_MAX_REPRINT_BATCH_SIZE = 100
+_REPRINT_LABEL_FIELDS = [
+    "name",
+    "item_code",
+    "batch",
+    "sut_barcode",
+    "label_type",
+    "qty",
+    "target_warehouse",
+    "quality_ref",
+    "print_count",
+    "last_printed_at",
+]
 
 _PDA_PIN_MAX_FAILURES = 5
 _PDA_PIN_LOCKOUT_SECONDS = 300
@@ -2115,6 +2138,850 @@ def pda_stock_lookup(barcode: str) -> dict:
     frappe.throw(
         _("Barkod sistemde bulunamadı: {0}").format(code), frappe.ValidationError
     )
+
+
+def _get_user_printer_summary(user: str) -> tuple[bool, str | None]:
+    """Return (printer_configured, active_printer_name) for the given user."""
+    if not user or not frappe.db.exists("DocType", "KTA User Zebra Printers"):
+        return False, None
+    prefs = frappe.db.get_value(
+        "KTA User Zebra Printers",
+        user,
+        ["printer", "fallback_printer", "disabled"],
+        as_dict=True,
+    )
+    if not prefs or cint(prefs.disabled) == 1:
+        return False, None
+    printer = (
+        (prefs.printer or "").strip() or (prefs.fallback_printer or "").strip() or None
+    )
+    if not printer:
+        return False, None
+    return True, printer
+
+
+def _get_warehouse_batch_balances(warehouse: str) -> list[dict]:
+    """Return positive net batch balances in warehouse across SLE and v15 SBE/SABB."""
+    if not warehouse:
+        return []
+
+    rows = frappe.db.sql(
+        """
+        SELECT item_code, batch_no, SUM(qty) AS qty
+        FROM (
+            SELECT
+                sle.item_code AS item_code,
+                sle.batch_no AS batch_no,
+                SUM(sle.actual_qty) AS qty
+            FROM `tabStock Ledger Entry` sle
+            WHERE sle.is_cancelled = 0
+              AND (sle.serial_and_batch_bundle IS NULL OR sle.serial_and_batch_bundle = '')
+              AND sle.warehouse = %(warehouse)s
+              AND IFNULL(sle.batch_no, '') != ''
+            GROUP BY sle.item_code, sle.batch_no
+
+            UNION ALL
+
+            SELECT
+                sabb.item_code AS item_code,
+                sabe.batch_no AS batch_no,
+                SUM(sabe.qty) AS qty
+            FROM `tabSerial and Batch Entry` sabe
+            INNER JOIN `tabSerial and Batch Bundle` sabb ON sabb.name = sabe.parent
+            WHERE sabb.docstatus = 1
+              AND sabb.is_cancelled = 0
+              AND COALESCE(NULLIF(sabe.warehouse, ''), sabb.warehouse) = %(warehouse)s
+              AND IFNULL(sabe.batch_no, '') != ''
+            GROUP BY sabb.item_code, sabe.batch_no
+        ) ledger_entries
+        GROUP BY item_code, batch_no
+        HAVING SUM(qty) > %(epsilon)s
+        """,
+        {"warehouse": warehouse, "epsilon": _EPSILON},
+        as_dict=True,
+    )
+    return [
+        {
+            "item_code": row.item_code,
+            "batch_no": row.batch_no,
+            "warehouse": warehouse,
+            "qty": flt(row.qty),
+        }
+        for row in rows
+        if row.item_code and row.batch_no and flt(row.qty) > _EPSILON
+    ]
+
+
+def _find_box_label_for_batch(item_code: str, batch_no: str) -> dict | None:
+    """Find best matching Depo Giriş / İş Emri Etiketi for (item_code, batch_no)."""
+    if not item_code or not batch_no:
+        return None
+
+    exact = frappe.db.get_value(
+        "KTA Stock Label",
+        {
+            "item_code": item_code,
+            "sut_barcode": batch_no,
+            "label_type": ["in", list(_LABEL_TYPES)],
+        },
+        _REPRINT_LABEL_FIELDS,
+        as_dict=True,
+        order_by="modified desc",
+    )
+    if exact:
+        return exact
+
+    candidates = frappe.get_all(
+        "KTA Stock Label",
+        filters={
+            "item_code": item_code,
+            "batch": batch_no,
+            "label_type": ["in", list(_LABEL_TYPES)],
+        },
+        fields=_REPRINT_LABEL_FIELDS,
+        order_by="modified desc",
+        limit_page_length=10,
+    )
+    for candidate in candidates:
+        sut_code = (candidate.get("sut_barcode") or "").strip()
+        if sut_code and sut_code != batch_no and frappe.db.exists("Batch", sut_code):
+            continue
+        return candidate
+
+    return None
+
+
+def _load_printable_label_maps(
+    item_codes: list[str], batch_nos: list[str]
+) -> tuple[dict[tuple[str, str], dict], dict[tuple[str, str], dict]]:
+    """Bulk-load KTA Stock Labels and index exact sut_barcode vs safe batch fallbacks."""
+    if not item_codes or not batch_nos:
+        return {}, {}
+
+    labels = frappe.get_all(
+        "KTA Stock Label",
+        filters={
+            "item_code": ["in", item_codes],
+            "label_type": ["in", list(_LABEL_TYPES)],
+        },
+        or_filters=[
+            ["sut_barcode", "in", batch_nos],
+            ["batch", "in", batch_nos],
+        ],
+        fields=_REPRINT_LABEL_FIELDS,
+        order_by="modified desc",
+    )
+    if not labels:
+        return {}, {}
+
+    candidate_suts = list(
+        {
+            (lbl.get("sut_barcode") or "").strip()
+            for lbl in labels
+            if (lbl.get("sut_barcode") or "").strip()
+            and (lbl.get("sut_barcode") or "").strip()
+            != (lbl.get("batch") or "").strip()
+        }
+    )
+    existing_sut_batches = (
+        set(
+            frappe.get_all(
+                "Batch",
+                filters={"name": ["in", candidate_suts]},
+                pluck="name",
+                limit_page_length=len(candidate_suts),
+            )
+        )
+        if candidate_suts
+        else set()
+    )
+
+    batch_set = set(batch_nos)
+    exact_map: dict[tuple[str, str], dict] = {}
+    fallback_map: dict[tuple[str, str], dict] = {}
+
+    for lbl in labels:
+        ic = lbl.get("item_code")
+        if not ic:
+            continue
+        sut_code = (lbl.get("sut_barcode") or "").strip()
+        batch_val = (lbl.get("batch") or "").strip()
+
+        if sut_code and sut_code in batch_set:
+            key = (ic, sut_code)
+            if key not in exact_map:
+                exact_map[key] = lbl
+
+        if batch_val and batch_val in batch_set:
+            if sut_code and sut_code != batch_val and sut_code in existing_sut_batches:
+                continue
+            key = (ic, batch_val)
+            if key not in fallback_map:
+                fallback_map[key] = lbl
+
+    return exact_map, fallback_map
+
+
+def _enrich_printable_boxes(raw_rows: list[dict]) -> list[dict]:
+    """Enrich active ledger box rows with Item, Batch, and KTA Stock Label metadata in bulk."""
+    if not raw_rows:
+        return []
+
+    item_codes = list(
+        dict.fromkeys(r["item_code"] for r in raw_rows if r.get("item_code"))
+    )
+    batch_nos = list(
+        dict.fromkeys(r["batch_no"] for r in raw_rows if r.get("batch_no"))
+    )
+
+    item_map = (
+        {
+            row.name: row
+            for row in frappe.get_all(
+                "Item",
+                filters={"name": ["in", item_codes]},
+                fields=["name", "item_name", "stock_uom"],
+                limit_page_length=len(item_codes),
+            )
+        }
+        if item_codes
+        else {}
+    )
+    batch_map = (
+        {
+            row.name: row
+            for row in frappe.get_all(
+                "Batch",
+                filters={"name": ["in", batch_nos]},
+                fields=["name", "expiry_date", "stock_uom"],
+                limit_page_length=len(batch_nos),
+            )
+        }
+        if batch_nos
+        else {}
+    )
+    exact_labels, fallback_labels = _load_printable_label_maps(item_codes, batch_nos)
+    default_label_types: dict[str, str] = {}
+
+    enriched: list[dict] = []
+    for row in raw_rows:
+        item_code = row["item_code"]
+        batch_no = row["batch_no"]
+        warehouse = row["warehouse"]
+        item_meta = item_map.get(item_code) or {}
+        batch_meta = batch_map.get(batch_no) or {}
+        expiry_raw = batch_meta.get("expiry_date")
+
+        lbl = exact_labels.get((item_code, batch_no)) or fallback_labels.get(
+            (item_code, batch_no)
+        )
+        lbl_type = lbl.get("label_type") if lbl else None
+        if not lbl_type:
+            if item_code not in default_label_types:
+                default_label_types[item_code] = resolve_item_default_label_type(
+                    item_code
+                )
+            lbl_type = default_label_types[item_code]
+
+        is_std = is_standard_kta_box_batch(batch_no)
+        lbl_name = lbl.get("name") if lbl else None
+        enriched.append(
+            {
+                "item_code": item_code,
+                "item_name": item_meta.get("item_name"),
+                "stock_uom": item_meta.get("stock_uom") or batch_meta.get("stock_uom"),
+                "batch_no": batch_no,
+                "base_lot": extract_base_lot(batch_no) if is_std else batch_no,
+                "is_standard_batch": is_std,
+                "warehouse": warehouse,
+                "qty": flt(row.get("qty")),
+                "expiry_date": str(expiry_raw) if expiry_raw else None,
+                "label_name": str(lbl_name) if lbl_name is not None else None,
+                "label_type": lbl_type,
+                "quality_ref": lbl.get("quality_ref") if lbl else None,
+                "print_count": cint(lbl.get("print_count")) if lbl else 0,
+                "last_printed_at": (
+                    str(lbl.get("last_printed_at"))
+                    if (lbl and lbl.get("last_printed_at"))
+                    else None
+                ),
+                "has_label_record": bool(lbl),
+            }
+        )
+    return enriched
+
+
+def _get_warehouse_non_batch_items(warehouse: str) -> list[dict]:
+    """Return positive non-batch Bin rows for a warehouse sorted naturally by item_code."""
+    if not warehouse:
+        return []
+
+    bins = frappe.get_all(
+        "Bin",
+        filters={"warehouse": warehouse, "actual_qty": [">", 0]},
+        fields=["item_code", "actual_qty", "stock_uom"],
+    )
+    if not bins:
+        return []
+
+    item_codes = list(dict.fromkeys(b.item_code for b in bins if b.item_code))
+    item_map = (
+        {
+            row.name: row
+            for row in frappe.get_all(
+                "Item",
+                filters={"name": ["in", item_codes]},
+                fields=["name", "item_name", "stock_uom", "has_batch_no"],
+                limit_page_length=len(item_codes),
+            )
+        }
+        if item_codes
+        else {}
+    )
+
+    items: list[dict] = []
+    for b in bins:
+        meta = item_map.get(b.item_code) or {}
+        if cint(meta.get("has_batch_no")) != 0:
+            continue
+        qty = flt(b.actual_qty)
+        if qty <= _EPSILON:
+            continue
+        items.append(
+            {
+                "item_code": b.item_code,
+                "item_name": meta.get("item_name"),
+                "stock_uom": meta.get("stock_uom") or b.stock_uom,
+                "warehouse": warehouse,
+                "qty": qty,
+            }
+        )
+    items.sort(key=lambda item: _natural_sort_key(item["item_code"]))
+    return items
+
+
+def _parse_reprint_boxes(boxes: list[dict] | str) -> list[dict]:
+    """Parse and validate 1.._MAX_REPRINT_BATCH_SIZE reprint box entries without duplicates."""
+    raw = boxes
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            frappe.throw(
+                _("Geçersiz koli listesi biçimi."),
+                frappe.ValidationError,
+            )
+
+    if raw is None:
+        frappe.throw(
+            _("Yazdırılacak en az 1 koli seçilmelidir."),
+            frappe.ValidationError,
+        )
+    if not isinstance(raw, (list, tuple)):
+        frappe.throw(
+            _("Geçersiz koli listesi biçimi."),
+            frappe.ValidationError,
+        )
+    if not raw:
+        frappe.throw(
+            _("Yazdırılacak en az 1 koli seçilmelidir."),
+            frappe.ValidationError,
+        )
+    if len(raw) > _MAX_REPRINT_BATCH_SIZE:
+        frappe.throw(
+            _("Tek seferde en fazla {0} etiket yazdırılabilir.").format(
+                _MAX_REPRINT_BATCH_SIZE
+            ),
+            frappe.ValidationError,
+        )
+
+    parsed: list[dict] = []
+    seen_batches: set[str] = set()
+    seen_pairs: set[tuple[str, str]] = set()
+    for entry in raw:
+        if not isinstance(entry, dict):
+            frappe.throw(_("Geçersiz koli girdisi."), frappe.ValidationError)
+        item_code = str(entry.get("item_code") or "").strip()
+        batch_no = str(entry.get("batch_no") or "").strip()
+        warehouse = str(entry.get("warehouse") or "").strip()
+        if not (item_code and batch_no and warehouse):
+            frappe.throw(
+                _("Her koli için ürün, parti ve depo bilgisi zorunludur."),
+                frappe.ValidationError,
+            )
+        pair = (batch_no, warehouse)
+        if pair in seen_pairs or batch_no in seen_batches:
+            frappe.throw(
+                _(
+                    "Aynı parti tek toplu basımda birden fazla kez seçilemez: {0}"
+                ).format(batch_no),
+                frappe.ValidationError,
+            )
+        seen_pairs.add(pair)
+        seen_batches.add(batch_no)
+        parsed.append(
+            {
+                "item_code": item_code,
+                "batch_no": batch_no,
+                "warehouse": warehouse,
+            }
+        )
+    return parsed
+
+
+def _build_printable_boxes_response(
+    scope: str,
+    title: str,
+    subtitle: str | None,
+    printer_configured: bool,
+    printer_name: str | None,
+    boxes: list[dict],
+    non_batch_items: list[dict] | None = None,
+    warehouse: str | None = None,
+    warehouse_name: str | None = None,
+    company: str | None = None,
+    item_code: str | None = None,
+    item_name: str | None = None,
+    batch_no: str | None = None,
+) -> dict:
+    """Build normalized pda_list_printable_boxes response payload."""
+    return {
+        "scope": scope,
+        "title": title,
+        "subtitle": subtitle,
+        "warehouse": warehouse,
+        "warehouse_name": warehouse_name,
+        "company": company,
+        "item_code": item_code,
+        "item_name": item_name,
+        "batch_no": batch_no,
+        "printer_configured": printer_configured,
+        "printer_name": printer_name,
+        "boxes": boxes,
+        "non_batch_items": non_batch_items if non_batch_items is not None else [],
+    }
+
+
+def _build_base_lot_printable_response(
+    lot_payload: dict,
+    item_code: str,
+    printer_configured: bool,
+    printer_name: str | None,
+) -> dict:
+    """Build scope='base_lot' reprint response from _lookup_base_lot_stock output."""
+    raw_rows = [
+        {
+            "item_code": item_code,
+            "batch_no": child["batch_no"],
+            "warehouse": child["warehouse"],
+            "qty": flt(child["qty"]),
+        }
+        for child in (lot_payload.get("child_boxes") or [])
+        if flt(child.get("qty")) > _EPSILON and child.get("warehouse")
+    ]
+    boxes = _enrich_printable_boxes(raw_rows)
+    item_name = lot_payload.get("item_name") or frappe.db.get_value(
+        "Item", item_code, "item_name"
+    )
+    subtitle = f"{item_code} · {item_name}" if item_name else item_code
+    return _build_printable_boxes_response(
+        scope="base_lot",
+        title=lot_payload["base_lot"],
+        subtitle=subtitle,
+        printer_configured=printer_configured,
+        printer_name=printer_name,
+        boxes=boxes,
+        item_code=item_code,
+        item_name=item_name,
+        batch_no=lot_payload["base_lot"],
+    )
+
+
+def _resolve_printable_batch_or_lot_response(
+    batch_no: str,
+    item_code: str,
+    printer_configured: bool,
+    printer_name: str | None,
+) -> dict:
+    """Build scope='base_lot' or scope='batch' reprint listing for a resolved Batch."""
+    balances = get_batch_ledger_balances(item_code, batch_no)
+    if not is_standard_kta_box_batch(batch_no):
+        lot_payload = _lookup_base_lot_stock(
+            batch_no, item_code, direct_balances=balances
+        )
+        if lot_payload:
+            return _build_base_lot_printable_response(
+                lot_payload, item_code, printer_configured, printer_name
+            )
+
+    active_balances = [
+        b for b in balances if flt(b.get("qty")) > _EPSILON and b.get("warehouse")
+    ]
+    total_qty = flt(sum(flt(b.get("qty")) for b in active_balances))
+    if not active_balances or total_qty <= _EPSILON:
+        frappe.throw(
+            _("Bu parti için aktif stok bakiyesi bulunmamaktadır: {0}").format(
+                batch_no
+            ),
+            frappe.ValidationError,
+        )
+
+    wh_sort_keys = _build_warehouse_sort_key_map(
+        [b["warehouse"] for b in active_balances]
+    )
+    sorted_balances = sorted(
+        active_balances,
+        key=lambda b: wh_sort_keys.get(
+            b["warehouse"], _fallback_warehouse_sort_key(b["warehouse"])
+        ),
+    )
+    boxes = _enrich_printable_boxes(
+        [
+            {
+                "item_code": item_code,
+                "batch_no": batch_no,
+                "warehouse": b["warehouse"],
+                "qty": flt(b["qty"]),
+            }
+            for b in sorted_balances
+        ]
+    )
+    item_name = (
+        boxes[0]["item_name"]
+        if boxes
+        else frappe.db.get_value("Item", item_code, "item_name")
+    )
+    subtitle = f"{item_code} · {item_name}" if item_name else item_code
+    return _build_printable_boxes_response(
+        scope="batch",
+        title=batch_no,
+        subtitle=subtitle,
+        printer_configured=printer_configured,
+        printer_name=printer_name,
+        boxes=boxes,
+        item_code=item_code,
+        item_name=item_name,
+        batch_no=batch_no,
+    )
+
+
+def _resolve_printable_warehouse_response(
+    wh: dict,
+    printer_configured: bool,
+    printer_name: str | None,
+) -> dict:
+    """Validate active non-group warehouse and build scope='warehouse' reprint listing."""
+    if cint(wh.disabled):
+        frappe.throw(
+            _("Depo pasif durumda: {0}").format(wh.name), frappe.ValidationError
+        )
+    if cint(wh.is_group):
+        frappe.throw(
+            _("Grup depo sorgulanamaz: {0}").format(wh.name), frappe.ValidationError
+        )
+
+    raw_rows = _get_warehouse_batch_balances(wh.name)
+    raw_rows.sort(
+        key=lambda row: (
+            _natural_sort_key(row["item_code"]),
+            _natural_sort_key(row["batch_no"]),
+        )
+    )
+    boxes = _enrich_printable_boxes(raw_rows)
+    non_batch_items = _get_warehouse_non_batch_items(wh.name)
+    subtitle = f"{wh.name} · {wh.company}" if wh.company else wh.name
+    return _build_printable_boxes_response(
+        scope="warehouse",
+        title=wh.warehouse_name or wh.name,
+        subtitle=subtitle,
+        printer_configured=printer_configured,
+        printer_name=printer_name,
+        boxes=boxes,
+        non_batch_items=non_batch_items,
+        warehouse=wh.name,
+        warehouse_name=wh.warehouse_name,
+        company=wh.company,
+    )
+
+
+def _resolve_printable_item_response(
+    item_code: str,
+    printer_configured: bool,
+    printer_name: str | None,
+) -> dict:
+    """Build scope='item' reprint listing for a batch-tracked or non-batch Item."""
+    item_meta = (
+        frappe.db.get_value(
+            "Item",
+            item_code,
+            ["item_name", "stock_uom", "has_batch_no"],
+            as_dict=True,
+        )
+        or {}
+    )
+    item_name = item_meta.get("item_name")
+    subtitle = item_name or item_code
+
+    if cint(item_meta.get("has_batch_no")) == 0:
+        bins = frappe.get_all(
+            "Bin",
+            filters={"item_code": item_code, "actual_qty": [">", 0]},
+            fields=["warehouse", "actual_qty", "stock_uom"],
+        )
+        wh_sort_keys = _build_warehouse_sort_key_map(
+            [b.warehouse for b in bins if b.warehouse]
+        )
+        non_batch_items = [
+            {
+                "item_code": item_code,
+                "item_name": item_name,
+                "stock_uom": item_meta.get("stock_uom") or b.stock_uom,
+                "warehouse": b.warehouse,
+                "qty": flt(b.actual_qty),
+            }
+            for b in bins
+            if b.warehouse and flt(b.actual_qty) > _EPSILON
+        ]
+        non_batch_items.sort(
+            key=lambda row: wh_sort_keys.get(
+                row["warehouse"], _fallback_warehouse_sort_key(row["warehouse"])
+            )
+        )
+        return _build_printable_boxes_response(
+            scope="item",
+            title=item_code,
+            subtitle=subtitle,
+            printer_configured=printer_configured,
+            printer_name=printer_name,
+            boxes=[],
+            non_batch_items=non_batch_items,
+            item_code=item_code,
+            item_name=item_name,
+        )
+
+    batches = _get_item_batch_balances(item_code)
+    wh_sort_keys = _build_warehouse_sort_key_map(
+        [b["warehouse"] for b in batches if b.get("warehouse")]
+    )
+    batches.sort(
+        key=lambda b: (
+            wh_sort_keys.get(
+                b["warehouse"], _fallback_warehouse_sort_key(b["warehouse"])
+            ),
+            _natural_sort_key(b["batch_no"]),
+        )
+    )
+    boxes = _enrich_printable_boxes(
+        [
+            {
+                "item_code": item_code,
+                "batch_no": b["batch_no"],
+                "warehouse": b["warehouse"],
+                "qty": flt(b["qty"]),
+            }
+            for b in batches
+        ]
+    )
+    return _build_printable_boxes_response(
+        scope="item",
+        title=item_code,
+        subtitle=subtitle,
+        printer_configured=printer_configured,
+        printer_name=printer_name,
+        boxes=boxes,
+        item_code=item_code,
+        item_name=item_name,
+    )
+
+
+@frappe.whitelist()
+def pda_list_printable_boxes(barcode: str) -> dict:
+    """Resolve scanned warehouse, item, base lot, or box barcode into printable box rows."""
+    user = _require_pda_screen_access("reprint")
+    code = (barcode or "").strip()
+    if not code:
+        frappe.throw(_("Barkod boş olamaz."), frappe.ValidationError)
+
+    printer_configured, printer_name = _get_user_printer_summary(user)
+
+    _label, batch_no, item_code = _resolve_box_label_and_batch(
+        code, fallback_label_name=False
+    )
+    if batch_no and item_code:
+        return _resolve_printable_batch_or_lot_response(
+            batch_no, item_code, printer_configured, printer_name
+        )
+
+    wh = _lookup_warehouse_record(code)
+    if wh:
+        return _resolve_printable_warehouse_response(
+            wh, printer_configured, printer_name
+        )
+
+    barcode_item = frappe.db.get_value("Item Barcode", {"barcode": code}, "parent")
+    resolved_item = barcode_item or (code if frappe.db.exists("Item", code) else None)
+    if resolved_item:
+        return _resolve_printable_item_response(
+            resolved_item, printer_configured, printer_name
+        )
+
+    _label, batch_no, item_code = _resolve_box_label_and_batch(
+        code, fallback_label_name=True
+    )
+    if batch_no and item_code:
+        return _resolve_printable_batch_or_lot_response(
+            batch_no, item_code, printer_configured, printer_name
+        )
+
+    if _BASE_LOT_PREFIX_RE.fullmatch(code):
+        child_item = _find_base_lot_item_from_children(code)
+        if child_item:
+            lot_payload = _lookup_base_lot_stock(code, child_item)
+            if lot_payload:
+                return _build_base_lot_printable_response(
+                    lot_payload, child_item, printer_configured, printer_name
+                )
+            frappe.throw(
+                _("Bu parti için aktif stok bakiyesi bulunmamaktadır: {0}").format(
+                    code
+                ),
+                frappe.ValidationError,
+            )
+
+    frappe.throw(
+        _("Barkod sistemde bulunamadı: {0}").format(code), frappe.ValidationError
+    )
+
+
+def _validate_reprint_entries(parsed_boxes: list[dict]) -> list[dict]:
+    """Atomically validate active leaf warehouses, batch ownership, and live stock before mutation."""
+    wh_cache: dict[str, dict] = {}
+    validated: list[dict] = []
+
+    for entry in parsed_boxes:
+        item_code = entry["item_code"]
+        batch_no = entry["batch_no"]
+        warehouse = entry["warehouse"]
+
+        _get_valid_source_warehouse_meta(warehouse, wh_cache)
+
+        batch_item = frappe.db.get_value("Batch", batch_no, "item")
+        if not batch_item:
+            frappe.throw(
+                _("Parti bulunamadı: {0}").format(batch_no),
+                frappe.ValidationError,
+            )
+        if batch_item != item_code:
+            frappe.throw(
+                _("Parti {0} ürün {1} ile eşleşmiyor.").format(batch_no, item_code),
+                frappe.ValidationError,
+            )
+
+        balances = get_batch_ledger_balances(item_code, batch_no)
+        live_qty = flt(
+            next(
+                (b.get("qty") for b in balances if b.get("warehouse") == warehouse),
+                0.0,
+            )
+        )
+        if live_qty <= _EPSILON:
+            frappe.throw(
+                _(
+                    "Bu depoda parti için aktif stok bakiyesi bulunmamaktadır: {0} ({1})"
+                ).format(batch_no, warehouse),
+                frappe.ValidationError,
+            )
+
+        validated.append(
+            {
+                "item_code": item_code,
+                "batch_no": batch_no,
+                "warehouse": warehouse,
+                "qty": live_qty,
+            }
+        )
+    return validated
+
+
+def _sync_or_create_reprint_labels(validated_entries: list[dict]) -> list[dict]:
+    """Update existing box label qty/warehouse or create missing label without Stock Entry."""
+    resolved: list[dict] = []
+    for entry in validated_entries:
+        item_code = entry["item_code"]
+        batch_no = entry["batch_no"]
+        warehouse = entry["warehouse"]
+        live_qty = flt(entry["qty"])
+
+        existing = _find_box_label_for_batch(item_code, batch_no)
+        if existing:
+            frappe.db.set_value(
+                "KTA Stock Label",
+                existing.name,
+                {
+                    "qty": live_qty,
+                    "target_warehouse": warehouse,
+                },
+            )
+            label_name = str(existing.name)
+            label_type = existing.get("label_type")
+            created = False
+        else:
+            label_name = str(
+                upsert_box_label(
+                    item_code=item_code,
+                    batch_no=batch_no,
+                    qty=live_qty,
+                    target_warehouse=warehouse,
+                    fallback_ref="ATLA 5/1",
+                )
+            )
+            label_type = frappe.db.get_value(
+                "KTA Stock Label", label_name, "label_type"
+            ) or resolve_item_default_label_type(item_code)
+            created = True
+
+        resolved.append(
+            {
+                "item_code": item_code,
+                "batch_no": batch_no,
+                "warehouse": warehouse,
+                "qty": live_qty,
+                "label_name": label_name,
+                "label_type": label_type,
+                "created": created,
+            }
+        )
+    return resolved
+
+
+@frappe.whitelist(methods=["POST"])
+def pda_reprint_box_labels(boxes: list[dict] | str) -> dict:
+    """Sync live balance/warehouse on box labels and enqueue single batch Zebra reprint."""
+    user = _require_pda_screen_access("reprint")
+    parsed_boxes = _parse_reprint_boxes(boxes)
+
+    from kta_system_utils.kta_zebra_utils.printer_manager import ZebraPrinterManager
+
+    if not ZebraPrinterManager.get_printer_for_user(user=user):
+        frappe.throw(
+            _(
+                "Kullanıcı için aktif Zebra yazıcı bulunamadı. Lütfen Ayarlar bölümünden yazıcı seçin."
+            ),
+            frappe.ValidationError,
+        )
+
+    validated_entries = _validate_reprint_entries(parsed_boxes)
+    resolved = _sync_or_create_reprint_labels(validated_entries)
+    label_names = list(dict.fromkeys(r["label_name"] for r in resolved))
+    print_res = enqueue_print_labels_by_names(label_names, user=user)
+
+    return {
+        "ok": True,
+        "queued_count": cint(print_res.get("queued")),
+        "label_names": label_names,
+        "printed_boxes": resolved,
+        "printed_by": user,
+    }
 
 
 def _normalize_pda_lang(raw_lang: str | None) -> str:

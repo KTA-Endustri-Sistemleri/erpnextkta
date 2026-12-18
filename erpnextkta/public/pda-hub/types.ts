@@ -1,4 +1,4 @@
-export type PdaScreenKey = "picking" | "split" | "merge" | "transfer" | "lookup";
+export type PdaScreenKey = "picking" | "split" | "merge" | "transfer" | "lookup" | "reprint";
 
 export type PdaUtilityScreenKey = "settings";
 
@@ -239,4 +239,70 @@ export interface PdaLanguageUpdateResponse {
   ok: boolean;
   lang: string;
   messages: Record<string, string>;
+}
+
+export interface PrintableBoxRow {
+  item_code: string;
+  item_name: string | null;
+  stock_uom: string | null;
+  batch_no: string;
+  base_lot: string | null;
+  is_standard_batch: boolean;
+  warehouse: string;
+  qty: number;
+  expiry_date: string | null;
+  label_name: string | null;
+  label_type: string;
+  quality_ref: string | null;
+  print_count: number;
+  last_printed_at: string | null;
+  has_label_record: boolean;
+}
+
+export interface NonBatchLocationItem {
+  item_code: string;
+  item_name: string | null;
+  stock_uom: string | null;
+  warehouse: string;
+  qty: number;
+}
+
+export interface LabelReprintLookupResult {
+  scope: "warehouse" | "item" | "base_lot" | "batch";
+  title: string;
+  subtitle: string | null;
+  warehouse: string | null;
+  warehouse_name: string | null;
+  company: string | null;
+  item_code: string | null;
+  item_name: string | null;
+  batch_no: string | null;
+  printer_configured: boolean;
+  printer_name: string | null;
+  boxes: PrintableBoxRow[];
+  non_batch_items: NonBatchLocationItem[];
+}
+
+export interface LabelReprintBoxInput {
+  item_code: string;
+  batch_no: string;
+  warehouse: string;
+}
+
+export interface LabelReprintPrintedBox {
+  item_code: string;
+  batch_no: string;
+  warehouse: string;
+  qty: number;
+  label_name: string;
+  label_type: string;
+  created: boolean;
+}
+
+export interface LabelReprintResponse {
+  ok: boolean;
+  queued_count: number;
+  label_names: string[];
+  printed_boxes: LabelReprintPrintedBox[];
+  printed_by: string;
 }

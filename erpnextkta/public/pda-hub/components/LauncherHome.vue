@@ -164,6 +164,7 @@ function categoryHasPicking(category: PdaMenuCategory): boolean {
 .module-card.accent-purple { border-left: 5px solid #9333ea; }
 .module-card.accent-green { border-left: 5px solid #16a34a; }
 .module-card.accent-indigo { border-left: 5px solid #4f46e5; }
+.module-card.accent-teal { border-left: 5px solid #0d9488; }
 .card-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
 .card-icon { font-size: 1.85rem; line-height: 1; }
 .count-badge { padding: 0.25rem 0.65rem; border-radius: 9999px; font-size: 0.78rem; font-weight: 800; background: #dbeafe; color: #1d4ed8; white-space: nowrap; }
