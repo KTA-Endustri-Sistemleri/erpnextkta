@@ -3,6 +3,80 @@
 
 
 
+## 🚀 v4.18.0 (2026-12-18)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **stock**: chunk batch label print jobs and bulk update metrics
+      
+      
+    
+      
+      
+        
+- **pda**: add box label reprint module with bulk printing
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Refactoring
+
+    
+      
+      
+        
+- **pda**: remove 100-box cap on bulk label reprint
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Testing
+
+    
+      
+      
+        
+- **shopfloor**: default rework test stock receipts to previous day
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.17.0 (2026-12-17)
 
 
