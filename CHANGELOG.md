@@ -3,6 +3,61 @@
 
 
 
+## 🚀 v4.18.1 (2026-12-18)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **pda**: isolate vitest in frontend/ to prevent duplicate vue
+      
+      
+    
+      
+      
+        
+- **tests**: guard before_tests against mutating real-company sites
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Refactoring
+
+    
+      
+      
+        
+- **stock**: centralize label printing, batch dispatch, and timeouts
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.18.0 (2026-12-18)
 
 
