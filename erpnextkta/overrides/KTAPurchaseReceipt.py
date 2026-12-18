@@ -549,7 +549,10 @@ class KTAPurchaseReceipt(PurchaseReceipt):
                 make_quality_inspections(**qi_kwargs)
 
                 # Stok kaydı tamamlandıktan sonra batch split ve etiket basımını başlat
-                from erpnextkta.kta_stock.label_manager import custom_split_kta_batches
+                from erpnextkta.kta_stock.label_manager import (
+                    custom_split_kta_batches,
+                    enqueue_print_label_chunks,
+                )
 
                 all_created_labels = []
                 for row_name in rows_to_split_now:
@@ -572,12 +575,9 @@ class KTAPurchaseReceipt(PurchaseReceipt):
                         )
 
                 if all_created_labels:
-                    frappe.enqueue(
-                        "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
-                        label_names=all_created_labels,
+                    enqueue_print_label_chunks(
+                        all_created_labels,
                         user=submitting_user or frappe.session.user,
-                        queue="short",
-                        timeout=120,
                         now=False,
                         enqueue_after_commit=True,
                     )

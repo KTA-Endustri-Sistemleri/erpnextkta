@@ -10,6 +10,9 @@ from erpnextkta.kta_stock.services.relabeling_service import (
     upsert_box_label,
 )
 
+ENQUEUE_PRINT_CHUNK_SIZE = 50
+ENQUEUE_PRINT_JOB_TIMEOUT = 240
+
 
 class LabelPrinter:
     @staticmethod
@@ -722,6 +725,42 @@ def clear_warehouse_labels():
     return LabelPrinter.clear_empty_labels()
 
 
+def _extract_failed_label_names(send_result, fallback_names: list[str]) -> set[str]:
+    if not isinstance(send_result, (list, tuple)) or not send_result:
+        return set()
+
+    if any(isinstance(err, dict) and not err.get("label") for err in send_result):
+        return {str(name) for name in fallback_names}
+
+    return {
+        str(err["label"])
+        for err in send_result
+        if isinstance(err, dict) and err.get("label")
+    }
+
+
+def _increment_printed_label_metrics(
+    label_names: list[str], user: str | None = None
+) -> None:
+    if not label_names:
+        return
+
+    frappe.db.sql(
+        """
+        UPDATE `tabKTA Stock Label`
+        SET print_count = COALESCE(print_count, 0) + 1,
+            last_printed_at = %(printed_at)s,
+            last_printed_by = %(printed_by)s
+        WHERE name IN %(names)s
+        """,
+        {
+            "printed_at": frappe.utils.now(),
+            "printed_by": user or frappe.session.user or "Administrator",
+            "names": tuple(label_names),
+        },
+    )
+
+
 def _print_pr_labels_by_names(label_names, user=None, **kwargs):
     if not label_names:
         return
@@ -795,23 +834,12 @@ def _print_pr_labels_by_names(label_names, user=None, **kwargs):
         lbl_names.append(data.name)
 
     if zpl_batch:
-        zebra_printer.send_batch(
+        send_errors = zebra_printer.send_batch(
             data_list=zpl_batch, label_doctype="KTA Stock Label", label_names=lbl_names
         )
-        for name in lbl_names:
-            curr_count = (
-                frappe.db.get_value("KTA Stock Label", name, "print_count") or 0
-            )
-            frappe.db.set_value(
-                "KTA Stock Label",
-                name,
-                {
-                    "print_count": curr_count + 1,
-                    "last_printed_at": frappe.utils.now(),
-                    "last_printed_by": user or frappe.session.user or "Administrator",
-                },
-                update_modified=False,
-            )
+        failed_names = _extract_failed_label_names(send_errors, lbl_names)
+        succeeded_names = [name for name in lbl_names if str(name) not in failed_names]
+        _increment_printed_label_metrics(succeeded_names, user=user)
         if not frappe.flags.in_test:
             frappe.db.commit()
 
@@ -870,22 +898,20 @@ def custom_split_kta_batches(
         return []
 
     if enqueue_print:
-        frappe.enqueue(
-            "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
-            label_names=created_label_names,
+        enqueue_print_labels_by_names(
+            created_label_names,
             user=submitting_user or frappe.session.user,
-            queue="short",
-            timeout=120,
-            now=frappe.flags.in_test,
-            enqueue_after_commit=True,
         )
 
     return created_label_names
 
 
-@frappe.whitelist()
-def enqueue_print_labels_by_names(
-    label_names: list[str | int] | str, user: str | None = None
+def enqueue_print_label_chunks(
+    label_names: list[str | int] | str,
+    user: str | None = None,
+    *,
+    now: bool | None = None,
+    enqueue_after_commit: bool | None = None,
 ) -> dict:
     if isinstance(label_names, str):
         import json
@@ -896,16 +922,32 @@ def enqueue_print_labels_by_names(
     if not cleaned_names:
         return {"queued": 0, "label_names": []}
 
-    frappe.enqueue(
-        "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
-        label_names=cleaned_names,
-        user=user or frappe.session.user,
-        queue="short",
-        timeout=120,
-        now=frappe.flags.in_test,
-        enqueue_after_commit=not bool(frappe.flags.in_test),
+    target_user = user or frappe.session.user
+    is_test = bool(frappe.flags.in_test)
+    run_now = is_test if now is None else bool(now)
+    after_commit = (
+        not run_now if enqueue_after_commit is None else bool(enqueue_after_commit)
     )
+    for idx in range(0, len(cleaned_names), ENQUEUE_PRINT_CHUNK_SIZE):
+        chunk = cleaned_names[idx : idx + ENQUEUE_PRINT_CHUNK_SIZE]
+        frappe.enqueue(
+            "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
+            label_names=chunk,
+            user=target_user,
+            queue="short",
+            timeout=ENQUEUE_PRINT_JOB_TIMEOUT,
+            now=run_now,
+            enqueue_after_commit=after_commit,
+        )
+
     return {"queued": len(cleaned_names), "label_names": cleaned_names}
+
+
+@frappe.whitelist()
+def enqueue_print_labels_by_names(
+    label_names: list[str | int] | str, user: str | None = None
+) -> dict:
+    return enqueue_print_label_chunks(label_names, user=user)
 
 
 def _get_bundle_entries(
