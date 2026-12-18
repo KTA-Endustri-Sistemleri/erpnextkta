@@ -625,7 +625,7 @@ class TestReworkAccountingAndBackflush(KTABaseTestCase):
                 "stock_entry_type": "Material Receipt",
                 "purpose": "Material Receipt",
                 "company": ACCT_TEST_COMPANY,
-                "posting_date": posting_date or nowdate(),
+                "posting_date": posting_date or add_days(nowdate(), -1),
                 "posting_time": "10:00:00",
                 "set_posting_time": 1,
                 "to_warehouse": warehouse,
