@@ -2564,3 +2564,40 @@ Bağlı {0} adet yevmiye fişi kaydı bulunduğu için İş Emri kalıcı olarak
 Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} Batch record(s) used in stock movements or labels.
 Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez.,The Work Order cannot be permanently deleted because there are {0} used Serial No record(s).
 Paketleme Miktarı,Packaging Quantity
+Koli Etiketi Basımı,Box Label Reprint
+"Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas","Reprint lost box labels individually or in bulk by selecting location, item, or batch"
+Geçersiz koli listesi biçimi.,Invalid box list format.
+Yazdırılacak en az 1 koli seçilmelidir.,At least 1 box must be selected for printing.
+Tek seferde en fazla {0} etiket yazdırılabilir.,A maximum of {0} labels can be printed at once.
+Geçersiz koli girdisi.,Invalid box entry.
+"Her koli için ürün, parti ve depo bilgisi zorunludur.","Item, batch, and warehouse details are required for each box."
+Aynı parti tek toplu basımda birden fazla kez seçilemez: {0},The same batch cannot be selected more than once in a single batch print: {0}
+Bu depoda parti için aktif stok bakiyesi bulunmamaktadır: {0} ({1}),No active stock balance found for this batch in this warehouse: {0} ({1})
+Kullanıcı için aktif Zebra yazıcı bulunamadı. Lütfen Ayarlar bölümünden yazıcı seçin.,No active Zebra printer found for user. Please select a printer in Settings.
+Yazdırılabilir koliler listelendi.,Printable boxes listed.
+Sorgu sonuçları yüklendi.,Lookup results loaded.
+Koli listesi alınamadı.,Failed to fetch box list.
+Etiketler Yazıcı Kuyruğuna Gönderiliyor...,Sending Labels to Printer Queue...
+{0} etiket Zebra yazıcı kuyruğuna gönderildi.,{0} label(s) sent to Zebra printer queue.
+Etiket yazdırma işlemi başarısız oldu.,Label printing failed.
+Aktif Zebra yazıcı tanımlı değil. Etiket basmak için Ayarlar bölümünden yazıcı seçin.,No active Zebra printer configured. Select a printer in Settings to print labels.
+Ayarları Aç,Open Settings
+Ürün veya parti kodu ile filtrele...,Filter by Item or Batch Code...
+Tümünü Seç ({0}),Select All ({0})
+Seçili: {0} Koli,Selected: {0} Boxes
+Basılabilir partili koli bulunamadı.,No printable batch-tracked boxes found.
+Filtre ile eşleşen koli bulunamadı.,No boxes match the filter.
+Seçili {0} Koliyi Yazdır,Print Selected {0} Boxes
+Partisiz Ürünler,Non-Batch Items
+Parti takibi olmayan ürünler için koli etiketi basılamaz.,Box labels cannot be printed for non-batch-tracked items.
+"Raf, Ürün veya Parti Okutun","Scan Shelf, Item, or Batch"
+"Raf, ürün, ana lot veya koli barkodu okutarak yeniden basılacak etiketleri seçin.","Scan a shelf, item, base lot, or box barcode to select labels to reprint."
+Yeni Kayıt,New Record
+SKT,Expiry
+{0} kez basıldı,Printed {0} time(s)
+Bas,Print
+Koli Etiketi Basım Onayı,Box Label Print Confirmation
+Aşağıdaki {0} koli için Zebra yazıcıdan güncel etiket basılacaktır. Stok hareketi oluşturulmaz.,Updated labels will be printed on the Zebra printer for the {0} box(es) below. No stock movement will be created.
+Yazıcı,Printer
+Etiketleri Bas ({0}),Print Labels ({0})
+Etiketi Bas,Print Label

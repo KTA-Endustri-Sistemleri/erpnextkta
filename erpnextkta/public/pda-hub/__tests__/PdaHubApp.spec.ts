@@ -42,6 +42,13 @@ const STOCK_CATEGORY = {
       icon: "🔍",
       accent: "accent-indigo",
     },
+    {
+      key: "reprint",
+      title: "Koli Etiketi Basımı",
+      subtitle: "Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas",
+      icon: "🖨️",
+      accent: "accent-teal",
+    },
   ],
 };
 

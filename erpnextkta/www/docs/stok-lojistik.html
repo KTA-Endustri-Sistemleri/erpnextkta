@@ -313,7 +313,7 @@
   </div>
 </div>
 
-<p>El terminalleri (Zebra, Honeywell vb.) ve mobil tarayıcılar için Desk arayüzünün ağır yükünden tamamen arındırılmış, tam kurulabilir PWA destekli (<code>/pda-manifest.webmanifest</code>, <code>pda-hub/icons/</code> KTA ikon seti, <code>/pda-sw.js</code> Service Worker ve <code>pda-hub.bundle</code>) tam ekran operasyon merkezidir. Standart Desk navbar veya liste formlarını yüklemeden saniyeler içinde açılır; merkezi modül kayıt defteri (<code>PDA_MODULE_REGISTRY</code>) üzerinden rol bazlı olarak <strong>Stock</strong> ana menüsünü ve 5 saha depo ekranını tek kabukta birleştirir.</p>
+<p>El terminalleri (Zebra, Honeywell vb.) ve mobil tarayıcılar için Desk arayüzünün ağır yükünden tamamen arındırılmış, tam kurulabilir PWA destekli (<code>/pda-manifest.webmanifest</code>, <code>pda-hub/icons/</code> KTA ikon seti, <code>/pda-sw.js</code> Service Worker ve <code>pda-hub.bundle</code>) tam ekran operasyon merkezidir. Standart Desk navbar veya liste formlarını yüklemeden saniyeler içinde açılır; merkezi modül kayıt defteri (<code>PDA_MODULE_REGISTRY</code>) üzerinden rol bazlı olarak <strong>Stock</strong> ana menüsünü ve 6 saha depo ekranını tek kabukta birleştirir.</p>
 
 <div class="kta-doc-info success">
   <strong>Doğrudan Erişim &amp; Saf Saha İzolasyonu:</strong> Yetkili cihazlarda doğrudan <strong><code>/pda</code></strong> adresinden tam ekran el terminali olarak açılır ve cihaz ana ekranına PWA olarak eklenebilir. Yalnızca <code>KTA PDA Stock User</code> (<code>desk_access = 0</code>, <code>home_page = "/pda"</code>) rolünü taşıyan saf <code>Website User</code> operatörleri, doğrudan <code>/login</code> üzerinden giriş yaptığında dahi <code>/app</code> Desk arayüzüne geçemeden otomatik olarak <code>/pda</code> ekranına yönlendirilir.
@@ -336,12 +336,12 @@
 
 <h3>B. Çok-Modüllü Ana Menü (<code>Stock</code>), İki Satırlı Çekmece ve Ayarlar Girişi</h3>
 <ul>
-  <li><strong>Akıllı Açılış &amp; Yetki Filtresi:</strong> Oturum/PIN açılışı sonrasında sunucudan gelen yetkili <code>menu_categories</code> ağacına göre yalnızca kullanıcının yetkili olduğu kategoriler ve ekranlar gösterilir. Tek modül kategorisi (<strong>Stock</strong>) yetkisi varsa doğrudan 5 depo ekranı kartı açılır; birden fazla kategori yetkisinde önce ana modül kartları listelenir; hiç yetkili modül yoksa bilgilendirme ekranı (<em>Yetkili Modül Bulunamadı</em>) sunulur.</li>
+  <li><strong>Akıllı Açılış &amp; Yetki Filtresi:</strong> Oturum/PIN açılışı sonrasında sunucudan gelen yetkili <code>menu_categories</code> ağacına göre yalnızca kullanıcının yetkili olduğu kategoriler ve ekranlar gösterilir. Tek modül kategorisi (<strong>Stock</strong>) yetkisi varsa doğrudan 6 depo ekranı kartı açılır; birden fazla kategori yetkisinde önce ana modül kartları listelenir; hiç yetkili modül yoksa bilgilendirme ekranı (<em>Yetkili Modül Bulunamadı</em>) sunulur.</li>
   <li><strong>İki Satırlı Üst Bar &amp; Adanmış Alt Bar (<code>.pda-topbar</code> + <code>.pda-subbar</code>):</strong> Dar el terminali ekranlarında (<code>360px–420px</code>) taşmayı önlemek için üst bar (<strong>Satır 1</strong>) yalnızca <strong>[☰ Menü]</strong> çekmece butonu, statik <strong>KTA PDA</strong> markası ve sağdaki operatör/sayaç/<strong>[Devret ↩]</strong> kontrollerini taşır. Bir modül ekranına, çoklu kategori klasörüne veya <strong>Ayarlar</strong> sayfasına girildiğinde hemen altında açılan adanmış alt bar (<strong>Satır 2</strong>), solunda <strong>[← Geri]</strong> butonu ve yanında tam genişlikte esneyen bağlamsal konum başlığını (ör. <code>Stock › Koli Birleştirme</code>, <code>Ana Modüller › Stock</code> veya <code>Ayarlar</code>) gösterir; canlı açık ikmal emri sayısı çekmece ve kart rozetinde izlenir.</li>
-  <li><strong>Sabit Ayarlar Menüsü (<code>☰ Menü → AYARLAR</code>) &amp; Eksik PIN Uyarısı:</strong> Ana ekrandaki 5 iş modülü kartını kalabalıklaştırmadan tüm PDA rolleri için çekmece menüsünün altında sabit <strong>AYARLAR</strong> (<em>Kullanıcı &amp; Cihaz Ayarları</em>) girişi yer alır. Kişisel 4 haneli PIN kodu henüz tanımlı olmayan operatörlere ana ekranda tek satırlık uyarı bandı (<code>missing-pin-banner</code>) üzerinden <strong>[Şimdi Belirle]</strong> kısayolu gösterilir.</li>
+  <li><strong>Sabit Ayarlar Menüsü (<code>☰ Menü → AYARLAR</code>) &amp; Eksik PIN Uyarısı:</strong> Ana ekrandaki 6 iş modülü kartını kalabalıklaştırmadan tüm PDA rolleri için çekmece menüsünün altında sabit <strong>AYARLAR</strong> (<em>Kullanıcı &amp; Cihaz Ayarları</em>) girişi yer alır. Kişisel 4 haneli PIN kodu henüz tanımlı olmayan operatörlere ana ekranda tek satırlık uyarı bandı (<code>missing-pin-banner</code>) üzerinden <strong>[Şimdi Belirle]</strong> kısayolu gösterilir.</li>
 </ul>
 
-<h3>C. 5 Saha Depo Modülü (<code>Stock</code> Menüsü)</h3>
+<h3>C. 6 Saha Depo Modülü (<code>Stock</code> Menüsü)</h3>
 <div class="kta-doc-table-wrap">
   <table class="kta-doc-table">
     <thead>
@@ -376,6 +376,11 @@
         <td><strong>5. Stok ve Etiket Sorgula</strong><br/><span class="kta-doc-badge purple">Quick Lookup</span></td>
         <td>Kutu, 7 haneli ana lot, raf veya malzeme barkodu okut → Anlık kartı incele</td>
         <td>Salt-okunur sorgu ekranında koli/parti (<code>İş Emri Etiketi</code> okutmalarında <code>sut_barcode</code> üzerinden canlı 11 haneli koli <code>Batch</code> çözümlemesi dahil; sadeleştirilmiş tekil koli kartında <code>!is_base_lot</code> yalnızca ürün/parti özeti, varsa <code>Son Kullanma</code> ve bulunduğu depolar gösterilir; <code>Etiket No</code>, <code>SUT Barkodu</code> ve <code>Etiket Tipi</code> alanları gösterilmez), <strong>7 haneli Ana Lot</strong> (kendisi pasif veya 0 stoklu olsa bile aktif <code>&gt; 0</code> bakiyeli <code>7+4</code> alt kolileri toplayarak depo özeti/koli sayısı ve tıklanabilir <strong>Alt Koliler</strong> listesi sunar), raf (<code>resolve_warehouse_barcode</code> ile çözümlenen <code>Bin</code> kalem listesi) veya malzeme bazlı anlık depo ve parti dağılımını gösterir. Tüm sorgu modlarında standart depo sıralaması (<code>110 HAMMADDE</code> → <code>150 ÜRETİM</code> [<code>1501, 1502, ...</code>] → <code>170 BİTMİŞ ÜRÜN</code> → <code>175</code> → <code>190</code>), grup içi doğal alfanümerik artan sıra (<code>W1A-02-01 &lt; W1A-10-01</code>, <code>1501 &lt; 1502 &lt; 1510</code>) ve raftaki ürünlerde ürün koduna göre doğal artan sıralama uygulanır. Aktif bakiyesi olmayan (<code>0</code> stoklu) parti ve ana lot aramaları hata ile reddedilir.</td>
+      </tr>
+      <tr>
+        <td><strong>6. Koli Etiketi Basımı</strong><br/><span class="kta-doc-badge blue">Label Reprint</span></td>
+        <td>Raf, ürün, ana lot veya koli barkodu okut → (Gerekirse filtrele) → Tekli <strong>Bas</strong> veya checkbox ile <strong>Seçili N Koliyi Yazdır</strong></td>
+        <td>Stok hareketi (<code>Stock Entry</code>) veya yeni parti üretmeden yalnızca sistemde aktif bakiyesi bulunan kolilerin mevcut etiketini yeniden basar. Raf okutulduğunda aktif partili kolileri listeler (partisiz ürünler bilgi olarak gösterilir). Mevcut <code>KTA Stock Label</code> varsa miktar (<code>qty</code>) ve hedef depo (<code>target_warehouse</code>) canlı defter bakiyesiyle güncellenir (orijinal <code>reference_doctype</code>, <code>reference_name</code>, <code>quality_ref</code> korunur); etiket kaydı yoksa <code>upsert_box_label(..., fallback_ref="ATLA 5/1")</code> ile otomatik oluşturulur. İşlem öncesi aktif Zebra yazıcı kontrolü yapılır ve tek seferde en fazla 100 etiket toplu basılabilir.</td>
       </tr>
     </tbody>
   </table>
@@ -426,6 +431,15 @@
   </ul>
 </div>
 
+<div class="kta-doc-info">
+  <strong>Koli Etiketi Basımı (Tekli &amp; Toplu Yenileme):</strong>
+  <ul>
+    <li><strong>Kapsam &amp; Listeleme (<code>pda_list_printable_boxes</code>):</strong> Raf (SAP önekli raf barkodları dahil), ürün (<code>Item</code> / <code>Item Barcode</code>), 7 haneli ana lot veya tekil koli/etiket barkodu okutulduğunda yalnızca canlı SLE + SABB bakiyesi pozitif (<code>&gt; 0</code>) olan koliler, mevcut <code>KTA Stock Label</code> bilgileri (<code>label_type</code>, <code>print_count</code>, <code>has_label_record</code>) ve aktif yazıcı özetiyle listelenir; raftaki/üründeki partisiz kalemler ise yalnızca bilgilendirme bölümünde gösterilir (etiket basılamaz).</li>
+    <li><strong>Stok Hareketi Olmadan Etiket Senkronizasyonu (<code>pda_reprint_box_labels</code>):</strong> Tekli <strong>Bas</strong> veya checkbox seçimiyle toplu <strong>Seçili N Koliyi Yazdır</strong> (tek seferde en fazla <code>100</code> benzersiz parti) onaylandığında <code>Stock Entry</code> veya yeni <code>Batch</code> oluşturulmaz. Mevcut <code>KTA Stock Label</code> varsa orijinal <code>reference_doctype</code>, <code>reference_name</code> ve <code>quality_ref</code> korunarak yalnızca <code>qty</code> ve <code>target_warehouse</code> canlı defter bakiyesine eşitlenir; kayıt yoksa <code>upsert_box_label(..., fallback_ref="ATLA 5/1")</code> ile otomatik etiket kaydı oluşturularak Zebra yazıcı kuyruğuna gönderilir.</li>
+    <li><strong>Aktif Yazıcı Ön Kontrolü:</strong> Kullanıcının aktif Zebra yazıcı tercihi tanımlı değilse ekranda uyarı bandı ve <strong>Ayarları Aç</strong> kısayolu gösterilir; yazıcı seçilmeden basım talebi sunucuda reddedilir.</li>
+  </ul>
+</div>
+
 <h3>D. Kullanıcı &amp; Cihaz Ayarları (<code>☰ Menü → AYARLAR</code>)</h3>
 <p>Saf <code>Website User</code> (<code>desk_access = 0</code>) saha operatörlerinin Desk erişimine ihtiyaç duymadan kişisel PIN kodlarını, Zebra yazıcı tercihlerini, cihaz görünümünü ve arayüz dilini doğrudan el terminali üzerinden yönetmesini sağlar. Ayarlar ekranı ana sayfa modül kartlarını kalabalıklaştırmadan yalnızca <strong>☰ Menü → AYARLAR → Kullanıcı &amp; Cihaz Ayarları</strong> yolundan veya eksik PIN uyarısındaki <strong>[Şimdi Belirle]</strong> butonundan açılır ve <code>.pda-subbar</code> üzerinde <code>← Geri | Ayarlar</code> başlığıyla görüntülenir.</p>
 
@@ -468,7 +482,7 @@
       <tr>
         <td><strong>4. Terminal, Ses &amp; Dil</strong><br/><span class="kta-doc-badge purple">Görünüm</span></td>
         <td>Açık/Koyu tema, sesli uyarı anahtarı ve canlı <code>TR / EN / DE</code> arayüz dili</td>
-        <td>Açık/Koyu tema (<code>[data-theme="dark"]</code> tüm 5 depo modülü ve hat ikmal bileşenleriyle tam uyumludur) ile sesli uyarı tercihi (<code>kta_pda_theme</code>, <code>kta_pda_sound</code>) fiziksel terminale yerel olarak kaydedilir. Dil seçimi ise <code>User.language</code> alanına kalıcı işlenir ve sayfa yenilenmeden anında arayüze yansır; PIN girişi ve <strong>[Devret ↩]</strong> geçişlerinde yeni operatörün kendi dili otomatik yüklenir.</td>
+        <td>Açık/Koyu tema (<code>[data-theme="dark"]</code> tüm 6 depo modülü ve hat ikmal bileşenleriyle tam uyumludur) ile sesli uyarı tercihi (<code>kta_pda_theme</code>, <code>kta_pda_sound</code>) fiziksel terminale yerel olarak kaydedilir. Dil seçimi ise <code>User.language</code> alanına kalıcı işlenir ve sayfa yenilenmeden anında arayüze yansır; PIN girişi ve <strong>[Devret ↩]</strong> geçişlerinde yeni operatörün kendi dili otomatik yüklenir.</td>
       </tr>
       <tr>
         <td><strong>5. Paylaşımlı Terminal Kaydı</strong><br/><span class="kta-doc-badge red">System Manager</span></td>

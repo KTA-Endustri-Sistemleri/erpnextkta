@@ -14,6 +14,7 @@ import PackageSplitView from "./views/PackageSplitView.vue";
 import PackageMergeView from "./views/PackageMergeView.vue";
 import MaterialTransferView from "./views/MaterialTransferView.vue";
 import StockLookupView from "./views/StockLookupView.vue";
+import LabelReprintView from "./views/LabelReprintView.vue";
 import PdaSettingsView from "./views/PdaSettingsView.vue";
 
 const __ = (...args: any[]) => (window as any).__(...args);
@@ -127,6 +128,8 @@ const activeModuleTitle = computed(() => {
       return __("Malzeme Transfer");
     case "lookup":
       return __("Stok Sorgu");
+    case "reprint":
+      return __("Koli Etiketi Basımı");
     case "settings":
       return __("Ayarlar");
     default:
@@ -382,6 +385,10 @@ function onSelectAllModulesFromDrawer() {
         <PackageMergeView v-else-if="activeModule === 'merge'" />
         <MaterialTransferView v-else-if="activeModule === 'transfer'" />
         <StockLookupView v-else-if="activeModule === 'lookup'" />
+        <LabelReprintView
+          v-else-if="activeModule === 'reprint'"
+          @open-settings="activeModule = 'settings'"
+        />
         <PdaSettingsView
           v-else-if="activeModule === 'settings'"
           @pin-updated="handlePinUpdated"

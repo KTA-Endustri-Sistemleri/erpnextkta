@@ -253,6 +253,62 @@ class TestPdaService(KTABaseTestCase):
         lbl.insert(ignore_permissions=True)
         return lbl
 
+    def _ensure_pda_non_batch_item(
+        self,
+        item_code: str = "_TEST-PDA-NONBATCH-ITEM",
+        barcode: str | None = None,
+    ) -> str:
+        item_group = create_test_item_group()
+        if not frappe.db.exists("Item", item_code):
+            doc = frappe.get_doc(
+                {
+                    "doctype": "Item",
+                    "item_code": item_code,
+                    "item_name": f"Test {item_code}",
+                    "item_group": item_group,
+                    "is_stock_item": 1,
+                    "stock_uom": "Nos",
+                    "has_batch_no": 0,
+                    "create_new_batch": 0,
+                }
+            )
+            if barcode:
+                doc.append("barcodes", {"barcode": barcode})
+            doc.insert(ignore_permissions=True)
+        return item_code
+
+    def _receive_non_batch_stock(
+        self,
+        item_code: str,
+        warehouse: str,
+        qty: float,
+        rate: float = 10.0,
+        company: str | None = None,
+    ):
+        resolved_company = company or self._get_test_company()
+        se = frappe.get_doc(
+            {
+                "doctype": "Stock Entry",
+                "stock_entry_type": "Material Receipt",
+                "purpose": "Material Receipt",
+                "company": resolved_company,
+                "posting_date": nowdate(),
+                "posting_time": nowtime(),
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "t_warehouse": warehouse,
+                        "qty": flt(qty),
+                        "basic_rate": flt(rate),
+                        "allow_zero_valuation_rate": 1 if flt(rate) <= 0 else 0,
+                    }
+                ],
+            }
+        )
+        se.insert(ignore_permissions=True)
+        se.submit()
+        return se
+
     def tearDown(self):
         frappe.set_user("Administrator")
         frappe.cache().delete_keys("pda_pin_fail:")
@@ -584,9 +640,9 @@ class TestPdaService(KTABaseTestCase):
         self.assertEqual([c["key"] for c in res["menu_categories"]], ["stock"])
         self.assertEqual(
             [item["key"] for item in res["menu_categories"][0]["items"]],
-            ["picking", "split", "merge", "transfer", "lookup"],
+            ["picking", "split", "merge", "transfer", "lookup", "reprint"],
         )
-        self.assertEqual(len(res["menu_categories"][0]["items"]), 5)
+        self.assertEqual(len(res["menu_categories"][0]["items"]), 6)
         self.assertIn("open_picking_count", res)
 
         frappe.set_user(f"pda_op_sevk_{uid}@example.com")
@@ -681,13 +737,17 @@ class TestPdaService(KTABaseTestCase):
         guest_boot = get_pda_boot_data()
         self.assertEqual(guest_boot["menu_categories"], [])
 
-        # 2) Pure Website User runs all 5 screens end-to-end with own SE owner
+        # 2) Pure Website User runs all 6 screens end-to-end with own SE owner
         frappe.set_user(pure_user)
         user_boot = get_pda_boot_data()
         self.assertEqual([c["key"] for c in user_boot["menu_categories"]], ["stock"])
-        self.assertEqual(len(user_boot["menu_categories"][0]["items"]), 5)
+        self.assertEqual(len(user_boot["menu_categories"][0]["items"]), 6)
         self.assertIn(
             "merge", [item["key"] for item in user_boot["menu_categories"][0]["items"]]
+        )
+        self.assertIn(
+            "reprint",
+            [item["key"] for item in user_boot["menu_categories"][0]["items"]],
         )
         self.assertNotIn("allowed_roles", user_boot["menu_categories"][0])
 
@@ -2396,3 +2456,599 @@ class TestPdaService(KTABaseTestCase):
             [row["item_code"] for row in wh_res["items"]],
             [item_code, item_1, item_2, item_10],
         )
+
+    def test_pda_list_printable_boxes_resolves_warehouse_sap_shelf_item_batch_and_base_lot(
+        self,
+    ):
+        from erpnextkta.kta_stock.services.pda_service import (
+            pda_list_printable_boxes,
+            pda_save_printer_preferences,
+        )
+
+        uid = frappe.generate_hash("", 5).upper()
+        sap_tree = self._ensure_sap_depot_test_tree(uid)
+        company = sap_tree["company"]
+        wh_w1a = sap_tree["wh_w1a"]
+        wh_w1f = sap_tree["wh_w1f_active"]
+        grp_110 = frappe.db.get_value(
+            "Warehouse", {"company": company, "warehouse_name": f"110 HAMMADDE {uid}"}
+        )
+
+        pure_user = f"pda_reprint_list_pure_{uid.lower()}@example.com"
+        self._ensure_test_pda_operator(
+            email=pure_user,
+            first_name=f"_Test Reprint Pure {uid}",
+            department=f"_Test Reprint Dept {uid}",
+            pin="2580",
+            roles=[PDA_ROLE_STOCK_USER],
+            user_type="Website User",
+        )
+        office_user = f"pda_reprint_list_off_{uid.lower()}@example.com"
+        self._ensure_test_pda_operator(
+            email=office_user,
+            first_name=f"_Test Reprint Office {uid}",
+            department="AMBAR - KTA",
+            pin="3690",
+            roles=["Stock User"],
+        )
+
+        item_barcode = f"EAN-RP-{uid}"
+        non_batch_barcode = f"EAN-NB-{uid}"
+        item_batch = self._ensure_pda_batch_item(
+            f"_TEST-RP-BATCH-{uid}", barcode=item_barcode
+        )
+        item_non_batch = self._ensure_pda_non_batch_item(
+            f"_TEST-RP-NB-{uid}", barcode=non_batch_barcode
+        )
+
+        classic_batch = f"D{frappe.generate_hash('', 6).upper()}0001"
+        classic_sut = f"SUT-{classic_batch}"
+        self._ensure_batch(classic_batch, item_batch, expiry_date="2028-05-10")
+        self._receive_batch_stock(
+            item_batch, wh_w1a, classic_batch, 45.0, company=company
+        )
+        classic_lbl = self._create_box_label(
+            item_batch,
+            classic_batch,
+            45.0,
+            wh_w1a,
+            label_type="Depo Giriş Etiketi",
+            sut_barcode=classic_sut,
+        )
+
+        wo_lot = f"W{frappe.generate_hash('', 6).upper()}"
+        wo_box_1 = f"{wo_lot}0001"
+        wo_box_2 = f"{wo_lot}0002"
+        wo_box_zero = f"{wo_lot}0003"
+        self._ensure_batch(wo_lot, item_batch, disabled=1, expiry_date="2028-09-01")
+        for box in (wo_box_1, wo_box_2, wo_box_zero):
+            self._ensure_batch(box, item_batch, expiry_date="2028-09-01")
+        self._receive_batch_stock(item_batch, wh_w1a, wo_box_1, 120.0, company=company)
+        self._receive_batch_stock(item_batch, wh_w1f, wo_box_2, 80.0, company=company)
+        self._receive_batch_stock(
+            item_batch, wh_w1a, wo_box_zero, 25.0, company=company
+        )
+        self._issue_batch_stock(item_batch, wh_w1a, wo_box_zero, 25.0, company=company)
+        wo_lbl = self._create_box_label(
+            item_batch,
+            wo_lot,
+            120.0,
+            wh_w1a,
+            label_type="İş Emri Etiketi",
+            sut_barcode=wo_box_1,
+        )
+
+        direct_lot = f"L{frappe.generate_hash('', 6).upper()}"
+        direct_child = f"{direct_lot}0001"
+        self._ensure_batch(direct_lot, item_batch)
+        self._ensure_batch(direct_child, item_batch)
+        self._receive_batch_stock(item_batch, wh_w1a, direct_lot, 15.0, company=company)
+        self._receive_batch_stock(
+            item_batch, wh_w1a, direct_child, 25.0, company=company
+        )
+        direct_child_lbl = self._create_box_label(
+            item_batch,
+            direct_lot,
+            25.0,
+            wh_w1a,
+            label_type="İş Emri Etiketi",
+            sut_barcode=direct_child,
+        )
+
+        no_doc_lot = f"N{frappe.generate_hash('', 6).upper()}"
+        no_doc_child = f"{no_doc_lot}0001"
+        self._ensure_batch(no_doc_child, item_batch)
+        self._receive_batch_stock(
+            item_batch, wh_w1a, no_doc_child, 10.0, company=company
+        )
+
+        empty_lot = f"E{frappe.generate_hash('', 6).upper()}"
+        empty_child = f"{empty_lot}0001"
+        self._ensure_batch(empty_lot, item_batch, disabled=1)
+        self._ensure_batch(empty_child, item_batch)
+        self._receive_batch_stock(
+            item_batch, wh_w1a, empty_child, 12.0, company=company
+        )
+        self._issue_batch_stock(item_batch, wh_w1a, empty_child, 12.0, company=company)
+
+        self._receive_non_batch_stock(item_non_batch, wh_w1a, 33.0, company=company)
+
+        frappe.set_user(pure_user)
+
+        # 1) SAP-prefixed shelf barcode lists active batch boxes + non-batch items, excluding zeroed batches
+        wh_res = pda_list_printable_boxes(f"110-W1A-01-01-{uid}")
+        self.assertEqual(wh_res["scope"], "warehouse")
+        self.assertEqual(wh_res["warehouse"], wh_w1a)
+        self.assertFalse(wh_res["printer_configured"])
+        self.assertIsNone(wh_res["printer_name"])
+        wh_batches = [b["batch_no"] for b in wh_res["boxes"]]
+        self.assertEqual(
+            set(wh_batches),
+            {classic_batch, wo_box_1, direct_lot, direct_child, no_doc_child},
+        )
+        self.assertNotIn(wo_box_zero, wh_batches)
+        self.assertEqual(
+            wh_res["non_batch_items"],
+            [
+                {
+                    "item_code": item_non_batch,
+                    "item_name": f"Test {item_non_batch}",
+                    "stock_uom": "Nos",
+                    "warehouse": wh_w1a,
+                    "qty": 33.0,
+                }
+            ],
+        )
+
+        # Configure Zebra printer preference if DocType exists and verify summary fields
+        if frappe.db.exists("DocType", "KTA Zebra Printers") and frappe.db.exists(
+            "DocType", "KTA User Zebra Printers"
+        ):
+            frappe.set_user("Administrator")
+            printer_doc = frappe.get_doc(
+                {
+                    "doctype": "KTA Zebra Printers",
+                    "printer_name": f"ZEBRA-RP-{uid}",
+                    "ip": "127.0.0.55",
+                    "port": 9100,
+                }
+            ).insert(ignore_permissions=True)
+            frappe.set_user(pure_user)
+            pda_save_printer_preferences(printer=printer_doc.name)
+            with_prt = pda_list_printable_boxes(f"110-W1A-01-01-{uid}")
+            self.assertTrue(with_prt["printer_configured"])
+            self.assertEqual(with_prt["printer_name"], printer_doc.name)
+
+        # 2) Item barcode for batch-tracked item
+        item_res = pda_list_printable_boxes(item_barcode)
+        self.assertEqual(item_res["scope"], "item")
+        self.assertEqual(item_res["item_code"], item_batch)
+        self.assertEqual(item_res["non_batch_items"], [])
+        self.assertIn(classic_batch, [b["batch_no"] for b in item_res["boxes"]])
+        self.assertIn(wo_box_2, [b["batch_no"] for b in item_res["boxes"]])
+
+        # 3) Non-batch item barcode returns empty boxes + positive warehouse balances in non_batch_items
+        nb_item_res = pda_list_printable_boxes(non_batch_barcode)
+        self.assertEqual(nb_item_res["scope"], "item")
+        self.assertEqual(nb_item_res["item_code"], item_non_batch)
+        self.assertEqual(nb_item_res["boxes"], [])
+        self.assertEqual(
+            nb_item_res["non_batch_items"],
+            [
+                {
+                    "item_code": item_non_batch,
+                    "item_name": f"Test {item_non_batch}",
+                    "stock_uom": "Nos",
+                    "warehouse": wh_w1a,
+                    "qty": 33.0,
+                }
+            ],
+        )
+
+        # 4) Single classic batch by batch_no, sut_barcode, and numeric label name
+        for scan_code in (classic_batch, classic_sut, str(classic_lbl.name)):
+            res_classic = pda_list_printable_boxes(scan_code)
+            self.assertEqual(res_classic["scope"], "batch")
+            self.assertEqual(len(res_classic["boxes"]), 1)
+            box = res_classic["boxes"][0]
+            self.assertEqual(box["batch_no"], classic_batch)
+            self.assertEqual(box["label_name"], str(classic_lbl.name))
+            self.assertEqual(box["label_type"], "Depo Giriş Etiketi")
+            self.assertEqual(box["expiry_date"], "2028-05-10")
+            self.assertTrue(box["has_label_record"])
+
+        # 5) Work Order label (sut_barcode == box_batch, batch == base_lot)
+        for scan_code in (wo_box_1, str(wo_lbl.name)):
+            res_wo = pda_list_printable_boxes(scan_code)
+            self.assertEqual(res_wo["scope"], "batch")
+            self.assertEqual(len(res_wo["boxes"]), 1)
+            box = res_wo["boxes"][0]
+            self.assertEqual(box["batch_no"], wo_box_1)
+            self.assertEqual(box["base_lot"], wo_lot)
+            self.assertEqual(box["label_name"], str(wo_lbl.name))
+            self.assertEqual(box["label_type"], "İş Emri Etiketi")
+            self.assertTrue(box["has_label_record"])
+
+        # 6) 7-char base lot returns active child boxes only (1 labeled, 1 unlabeled, 1 zeroed omitted)
+        lot_res = pda_list_printable_boxes(wo_lot)
+        self.assertEqual(lot_res["scope"], "base_lot")
+        self.assertEqual(lot_res["batch_no"], wo_lot)
+        self.assertEqual(lot_res["item_code"], item_batch)
+        lot_by_batch = {b["batch_no"]: b for b in lot_res["boxes"]}
+        self.assertEqual(set(lot_by_batch.keys()), {wo_box_1, wo_box_2})
+        self.assertTrue(lot_by_batch[wo_box_1]["has_label_record"])
+        self.assertEqual(lot_by_batch[wo_box_1]["label_name"], str(wo_lbl.name))
+        self.assertFalse(lot_by_batch[wo_box_2]["has_label_record"])
+        self.assertIsNone(lot_by_batch[wo_box_2]["label_name"])
+
+        # 7) 7-char base lot with direct balance must NOT steal a child box's Work Order label
+        direct_res = pda_list_printable_boxes(direct_lot)
+        self.assertEqual(direct_res["scope"], "base_lot")
+        direct_by_batch = {b["batch_no"]: b for b in direct_res["boxes"]}
+        self.assertFalse(direct_by_batch[direct_lot]["has_label_record"])
+        self.assertIsNone(direct_by_batch[direct_lot]["label_name"])
+        self.assertTrue(direct_by_batch[direct_child]["has_label_record"])
+        self.assertEqual(
+            direct_by_batch[direct_child]["label_name"], str(direct_child_lbl.name)
+        )
+
+        # 8) 7-char base lot without parent Batch doc resolves via child batches
+        no_doc_res = pda_list_printable_boxes(no_doc_lot)
+        self.assertEqual(no_doc_res["scope"], "base_lot")
+        self.assertEqual([b["batch_no"] for b in no_doc_res["boxes"]], [no_doc_child])
+
+        # 9) Validation rejections: disabled warehouse, group warehouse, zeroed batch/lot, unknown, empty
+        for bad_code in (
+            f"110-W1F-12-01-{uid}",
+            grp_110,
+            wo_box_zero,
+            empty_lot,
+            f"UNKNOWN-RP-{uid}",
+            "   ",
+        ):
+            with self.assertRaises(frappe.ValidationError):
+                pda_list_printable_boxes(bad_code)
+
+        # 10) Unauthorized plain Stock User & Guest rejected
+        frappe.set_user(office_user)
+        with self.assertRaises(frappe.PermissionError):
+            pda_list_printable_boxes(classic_batch)
+
+        frappe.set_user("Guest")
+        with self.assertRaises(frappe.PermissionError):
+            pda_list_printable_boxes(classic_batch)
+
+    def test_pda_reprint_box_labels_supports_single_and_bulk_syncs_qty_creates_missing_and_guards_printer(
+        self,
+    ):
+        from erpnextkta.kta_stock.services.pda_service import (
+            _MAX_REPRINT_BATCH_SIZE,
+            pda_reprint_box_labels,
+        )
+
+        uid = frappe.generate_hash("", 5).upper()
+        company, _, wh_a, _, wh_b, _ = self._ensure_pda_test_warehouses(f"rp_{uid}")
+        item_1 = self._ensure_pda_batch_item(f"_TEST-RP-1-{uid}")
+        item_2 = self._ensure_pda_batch_item(f"_TEST-RP-2-{uid}")
+
+        pure_user = f"pda_reprint_pure_{uid.lower()}@example.com"
+        self._ensure_test_pda_operator(
+            email=pure_user,
+            first_name=f"_Test Reprint Exec {uid}",
+            department=f"_Test Reprint Exec Dept {uid}",
+            pin="7531",
+            roles=[PDA_ROLE_STOCK_USER],
+            user_type="Website User",
+        )
+        office_user = f"pda_reprint_off_{uid.lower()}@example.com"
+        self._ensure_test_pda_operator(
+            email=office_user,
+            first_name=f"_Test Reprint Off {uid}",
+            department="AMBAR - KTA",
+            pin="8642",
+            roles=["Stock User"],
+        )
+
+        batch_existing = f"E{frappe.generate_hash('', 6).upper()}0001"
+        batch_missing = f"M{frappe.generate_hash('', 6).upper()}0001"
+        wo_lot = f"W{frappe.generate_hash('', 6).upper()}"
+        batch_wo = f"{wo_lot}0001"
+        batch_other = f"O{frappe.generate_hash('', 6).upper()}0001"
+        batch_zero = f"Z{frappe.generate_hash('', 6).upper()}0001"
+
+        for b in (batch_existing, batch_missing, wo_lot, batch_wo, batch_zero):
+            self._ensure_batch(b, item_1)
+        self._ensure_batch(batch_other, item_2)
+
+        self._receive_batch_stock(item_1, wh_b, batch_existing, 75.0, company=company)
+        self._receive_batch_stock(item_1, wh_a, batch_missing, 30.0, company=company)
+        self._receive_batch_stock(item_1, wh_a, batch_wo, 20.0, company=company)
+        self._receive_batch_stock(item_2, wh_a, batch_other, 15.0, company=company)
+        self._receive_batch_stock(item_1, wh_a, batch_zero, 10.0, company=company)
+        self._issue_batch_stock(item_1, wh_a, batch_zero, 10.0, company=company)
+
+        lbl_existing = self._create_box_label(
+            item_1,
+            batch_existing,
+            40.0,  # stale qty vs live 75.0
+            wh_a,  # stale warehouse vs live wh_b
+            label_type="Depo Giriş Etiketi",
+        )
+        frappe.db.set_value(
+            "KTA Stock Label",
+            lbl_existing.name,
+            {
+                "reference_doctype": "Purchase Receipt",
+                "reference_name": f"MAT-PRE-ORIG-{uid}",
+                "quality_ref": f"QI-ORIG-{uid}",
+                "print_count": 2,
+            },
+        )
+        lbl_wo = self._create_box_label(
+            item_1,
+            wo_lot,
+            10.0,  # stale qty vs live 20.0
+            wh_b,  # stale warehouse vs live wh_a
+            label_type="İş Emri Etiketi",
+            sut_barcode=batch_wo,
+        )
+        frappe.db.set_value(
+            "KTA Stock Label",
+            lbl_wo.name,
+            {
+                "reference_doctype": "Stock Entry",
+                "reference_name": f"MAT-STE-WO-{uid}",
+                "quality_ref": "ATLA 5/1",
+                "print_count": 1,
+            },
+        )
+
+        frappe.set_user(pure_user)
+
+        # 1) Missing Zebra printer aborts BEFORE mutating or creating any KTA Stock Label / Stock Entry / Batch
+        se_before = frappe.db.count("Stock Entry")
+        batch_before = frappe.db.count("Batch")
+        lbl_before = frappe.db.count("KTA Stock Label")
+        with (
+            patch(
+                "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=None,
+            ),
+            self.assertRaises(frappe.ValidationError),
+        ):
+            pda_reprint_box_labels(
+                [
+                    {
+                        "item_code": item_1,
+                        "batch_no": batch_existing,
+                        "warehouse": wh_b,
+                    },
+                    {
+                        "item_code": item_1,
+                        "batch_no": batch_missing,
+                        "warehouse": wh_a,
+                    },
+                ]
+            )
+
+        lbl_existing.reload()
+        self.assertEqual(flt(lbl_existing.qty), 40.0)
+        self.assertEqual(lbl_existing.target_warehouse, wh_a)
+        self.assertEqual(cint(lbl_existing.print_count), 2)
+        self.assertEqual(frappe.db.count("KTA Stock Label"), lbl_before)
+        self.assertEqual(frappe.db.count("Stock Entry"), se_before)
+        self.assertEqual(frappe.db.count("Batch"), batch_before)
+
+        # 2) Single reprint syncs qty/warehouse, preserves reference_name/quality_ref, increments print_count, zero SE/Batch
+        mock_printer = MagicMock()
+        with patch(
+            "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
+            return_value=mock_printer,
+        ):
+            single_res = pda_reprint_box_labels(
+                [
+                    {
+                        "item_code": item_1,
+                        "batch_no": batch_existing,
+                        "warehouse": wh_b,
+                    }
+                ]
+            )
+
+        self.assertTrue(single_res["ok"])
+        self.assertEqual(single_res["queued_count"], 1)
+        self.assertEqual(single_res["label_names"], [str(lbl_existing.name)])
+        self.assertEqual(single_res["printed_by"], pure_user)
+        self.assertEqual(mock_printer.send_batch.call_count, 1)
+
+        lbl_existing.reload()
+        self.assertEqual(flt(lbl_existing.qty), 75.0)
+        self.assertEqual(lbl_existing.target_warehouse, wh_b)
+        self.assertEqual(lbl_existing.reference_doctype, "Purchase Receipt")
+        self.assertEqual(lbl_existing.reference_name, f"MAT-PRE-ORIG-{uid}")
+        self.assertEqual(lbl_existing.quality_ref, f"QI-ORIG-{uid}")
+        self.assertEqual(cint(lbl_existing.print_count), 3)
+        self.assertEqual(frappe.db.count("Stock Entry"), se_before)
+        self.assertEqual(frappe.db.count("Batch"), batch_before)
+
+        # 3) Bulk reprint via JSON string: existing İş Emri Etiketi + missing label (auto-created), single batch print
+        mock_printer.send_batch.reset_mock()
+        with patch(
+            "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
+            return_value=mock_printer,
+        ):
+            bulk_res = pda_reprint_box_labels(
+                json.dumps(
+                    [
+                        {
+                            "item_code": item_1,
+                            "batch_no": batch_wo,
+                            "warehouse": wh_a,
+                        },
+                        {
+                            "item_code": item_1,
+                            "batch_no": batch_missing,
+                            "warehouse": wh_a,
+                        },
+                    ]
+                )
+            )
+
+        self.assertTrue(bulk_res["ok"])
+        self.assertEqual(bulk_res["queued_count"], 2)
+        self.assertEqual(len(bulk_res["label_names"]), 2)
+        self.assertEqual(mock_printer.send_batch.call_count, 1)
+
+        lbl_wo.reload()
+        self.assertEqual(flt(lbl_wo.qty), 20.0)
+        self.assertEqual(lbl_wo.target_warehouse, wh_a)
+        self.assertEqual(lbl_wo.batch, wo_lot)
+        self.assertEqual(lbl_wo.sut_barcode, batch_wo)
+        self.assertEqual(lbl_wo.reference_name, f"MAT-STE-WO-{uid}")
+        self.assertEqual(lbl_wo.quality_ref, "ATLA 5/1")
+        self.assertEqual(cint(lbl_wo.print_count), 2)
+
+        created_name = bulk_res["label_names"][1]
+        created_lbl = frappe.get_doc("KTA Stock Label", created_name)
+        self.assertEqual(created_lbl.item_code, item_1)
+        self.assertEqual(created_lbl.batch, batch_missing)
+        self.assertEqual(created_lbl.sut_barcode, batch_missing)
+        self.assertEqual(flt(created_lbl.qty), 30.0)
+        self.assertEqual(created_lbl.target_warehouse, wh_a)
+        self.assertEqual(created_lbl.quality_ref, "ATLA 5/1")
+        self.assertEqual(cint(created_lbl.print_count), 1)
+        self.assertEqual(frappe.db.count("Stock Entry"), se_before)
+        self.assertEqual(frappe.db.count("Batch"), batch_before)
+
+        # 4) Validation errors (empty, invalid JSON, oversize, duplicates, item mismatch, zero stock) leave DB untouched
+        with patch(
+            "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
+            return_value=mock_printer,
+        ):
+            mock_printer.send_batch.reset_mock()
+            frappe.db.set_value(
+                "KTA Stock Label", lbl_existing.name, "qty", 11.0, update_modified=False
+            )
+
+            oversized = [
+                {"item_code": item_1, "batch_no": f"X{i:010d}", "warehouse": wh_a}
+                for i in range(_MAX_REPRINT_BATCH_SIZE + 1)
+            ]
+            invalid_payloads = [
+                [],
+                "{bad-json",
+                oversized,
+                [{"item_code": item_1, "batch_no": "", "warehouse": wh_a}],
+                [
+                    {
+                        "item_code": item_1,
+                        "batch_no": batch_existing,
+                        "warehouse": wh_b,
+                    },
+                    {
+                        "item_code": item_1,
+                        "batch_no": batch_existing,
+                        "warehouse": wh_b,
+                    },
+                ],
+                [
+                    {
+                        "item_code": item_1,
+                        "batch_no": batch_existing,
+                        "warehouse": wh_b,
+                    },
+                    {
+                        "item_code": item_1,
+                        "batch_no": batch_existing,
+                        "warehouse": wh_a,
+                    },
+                ],
+                [
+                    {
+                        "item_code": item_1,
+                        "batch_no": batch_existing,
+                        "warehouse": wh_b,
+                    },
+                    {
+                        "item_code": item_1,
+                        "batch_no": batch_other,
+                        "warehouse": wh_a,
+                    },
+                ],
+                [
+                    {
+                        "item_code": item_1,
+                        "batch_no": batch_zero,
+                        "warehouse": wh_a,
+                    }
+                ],
+            ]
+            for payload in invalid_payloads:
+                with self.assertRaises(frappe.ValidationError):
+                    pda_reprint_box_labels(payload)
+
+            # Atomic validation kept lbl_existing at 11.0 and sent 0 prints
+            lbl_existing.reload()
+            self.assertEqual(flt(lbl_existing.qty), 11.0)
+            self.assertEqual(mock_printer.send_batch.call_count, 0)
+
+        # 5) Draft Stock Reconciliation lock does NOT block label reprint (no Stock Entry created)
+        reco_name = None
+        try:
+            frappe.set_user("Administrator")
+            reco = frappe.get_doc(
+                {
+                    "doctype": "Stock Reconciliation",
+                    "company": company,
+                    "purpose": "Stock Reconciliation",
+                    "posting_date": nowdate(),
+                    "posting_time": nowtime(),
+                    "set_warehouse": wh_b,
+                    "items": [
+                        {
+                            "item_code": item_1,
+                            "warehouse": wh_b,
+                            "batch_no": batch_existing,
+                            "qty": 75.0,
+                            "valuation_rate": 10.0,
+                            "use_serial_batch_fields": 1,
+                        }
+                    ],
+                }
+            ).insert(ignore_permissions=True)
+            reco_name = reco.name
+            frappe.set_user(pure_user)
+            with patch(
+                "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=mock_printer,
+            ):
+                lock_res = pda_reprint_box_labels(
+                    [
+                        {
+                            "item_code": item_1,
+                            "batch_no": batch_existing,
+                            "warehouse": wh_b,
+                        }
+                    ]
+                )
+            self.assertTrue(lock_res["ok"])
+            self.assertEqual(frappe.db.count("Stock Entry"), se_before)
+        finally:
+            if reco_name and frappe.db.exists("Stock Reconciliation", reco_name):
+                frappe.set_user("Administrator")
+                frappe.delete_doc(
+                    "Stock Reconciliation", reco_name, force=1, ignore_permissions=True
+                )
+
+        # 6) Unauthorized plain Stock User & Guest rejected
+        frappe.set_user(office_user)
+        with self.assertRaises(frappe.PermissionError):
+            pda_reprint_box_labels(
+                [{"item_code": item_1, "batch_no": batch_existing, "warehouse": wh_b}]
+            )
+
+        frappe.set_user("Guest")
+        with self.assertRaises(frappe.PermissionError):
+            pda_reprint_box_labels(
+                [{"item_code": item_1, "batch_no": batch_existing, "warehouse": wh_b}]
+            )

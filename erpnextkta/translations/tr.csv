@@ -1753,3 +1753,40 @@ Bağlı {0} adet yevmiye fişi kaydı bulunduğu için İş Emri kalıcı olarak
 Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez.,Stok hareketi veya etikette kullanılmış {0} adet Parti (Batch) bulunduğu için İş Emri kalıcı olarak silinemez.
 Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez.,Kullanılmış {0} adet Seri Numarası bulunduğu için İş Emri kalıcı olarak silinemez.
 Paketleme Miktarı,Paketleme Miktarı
+Koli Etiketi Basımı,Koli Etiketi Basımı
+"Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas","Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas"
+Geçersiz koli listesi biçimi.,Geçersiz koli listesi biçimi.
+Yazdırılacak en az 1 koli seçilmelidir.,Yazdırılacak en az 1 koli seçilmelidir.
+Tek seferde en fazla {0} etiket yazdırılabilir.,Tek seferde en fazla {0} etiket yazdırılabilir.
+Geçersiz koli girdisi.,Geçersiz koli girdisi.
+"Her koli için ürün, parti ve depo bilgisi zorunludur.","Her koli için ürün, parti ve depo bilgisi zorunludur."
+Aynı parti tek toplu basımda birden fazla kez seçilemez: {0},Aynı parti tek toplu basımda birden fazla kez seçilemez: {0}
+Bu depoda parti için aktif stok bakiyesi bulunmamaktadır: {0} ({1}),Bu depoda parti için aktif stok bakiyesi bulunmamaktadır: {0} ({1})
+Kullanıcı için aktif Zebra yazıcı bulunamadı. Lütfen Ayarlar bölümünden yazıcı seçin.,Kullanıcı için aktif Zebra yazıcı bulunamadı. Lütfen Ayarlar bölümünden yazıcı seçin.
+Yazdırılabilir koliler listelendi.,Yazdırılabilir koliler listelendi.
+Sorgu sonuçları yüklendi.,Sorgu sonuçları yüklendi.
+Koli listesi alınamadı.,Koli listesi alınamadı.
+Etiketler Yazıcı Kuyruğuna Gönderiliyor...,Etiketler Yazıcı Kuyruğuna Gönderiliyor...
+{0} etiket Zebra yazıcı kuyruğuna gönderildi.,{0} etiket Zebra yazıcı kuyruğuna gönderildi.
+Etiket yazdırma işlemi başarısız oldu.,Etiket yazdırma işlemi başarısız oldu.
+Aktif Zebra yazıcı tanımlı değil. Etiket basmak için Ayarlar bölümünden yazıcı seçin.,Aktif Zebra yazıcı tanımlı değil. Etiket basmak için Ayarlar bölümünden yazıcı seçin.
+Ayarları Aç,Ayarları Aç
+Ürün veya parti kodu ile filtrele...,Ürün veya parti kodu ile filtrele...
+Tümünü Seç ({0}),Tümünü Seç ({0})
+Seçili: {0} Koli,Seçili: {0} Koli
+Basılabilir partili koli bulunamadı.,Basılabilir partili koli bulunamadı.
+Filtre ile eşleşen koli bulunamadı.,Filtre ile eşleşen koli bulunamadı.
+Seçili {0} Koliyi Yazdır,Seçili {0} Koliyi Yazdır
+Partisiz Ürünler,Partisiz Ürünler
+Parti takibi olmayan ürünler için koli etiketi basılamaz.,Parti takibi olmayan ürünler için koli etiketi basılamaz.
+"Raf, Ürün veya Parti Okutun","Raf, Ürün veya Parti Okutun"
+"Raf, ürün, ana lot veya koli barkodu okutarak yeniden basılacak etiketleri seçin.","Raf, ürün, ana lot veya koli barkodu okutarak yeniden basılacak etiketleri seçin."
+Yeni Kayıt,Yeni Kayıt
+SKT,SKT
+{0} kez basıldı,{0} kez basıldı
+Bas,Bas
+Koli Etiketi Basım Onayı,Koli Etiketi Basım Onayı
+Aşağıdaki {0} koli için Zebra yazıcıdan güncel etiket basılacaktır. Stok hareketi oluşturulmaz.,Aşağıdaki {0} koli için Zebra yazıcıdan güncel etiket basılacaktır. Stok hareketi oluşturulmaz.
+Yazıcı,Yazıcı
+Etiketleri Bas ({0}),Etiketleri Bas ({0})
+Etiketi Bas,Etiketi Bas
