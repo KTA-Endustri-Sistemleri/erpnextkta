@@ -566,6 +566,7 @@ class TestReworkAccountingAndBackflush(KTABaseTestCase):
             frappe.db.set_default("company", self._prev_default_company)
         else:
             frappe.defaults.clear_default("company", parent="__default")
+        frappe.db.commit()
         super().tearDown()
 
     def _create_nc(self, status: str = "Open") -> str:
