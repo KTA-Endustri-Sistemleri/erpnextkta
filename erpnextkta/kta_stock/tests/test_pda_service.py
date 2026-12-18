@@ -2722,7 +2722,7 @@ class TestPdaService(KTABaseTestCase):
         self,
     ):
         from erpnextkta.kta_stock.services.pda_service import (
-            _MAX_REPRINT_BATCH_SIZE,
+            _parse_reprint_boxes,
             pda_reprint_box_labels,
         )
 
@@ -2920,7 +2920,7 @@ class TestPdaService(KTABaseTestCase):
         self.assertEqual(frappe.db.count("Stock Entry"), se_before)
         self.assertEqual(frappe.db.count("Batch"), batch_before)
 
-        # 4) Validation errors (empty, invalid JSON, oversize, duplicates, item mismatch, zero stock) leave DB untouched
+        # 4) Validation errors (empty, invalid JSON, duplicates, item mismatch, zero stock) leave DB untouched
         with patch(
             "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
             return_value=mock_printer,
@@ -2930,14 +2930,15 @@ class TestPdaService(KTABaseTestCase):
                 "KTA Stock Label", lbl_existing.name, "qty", 11.0, update_modified=False
             )
 
-            oversized = [
+            large_boxes = [
                 {"item_code": item_1, "batch_no": f"X{i:010d}", "warehouse": wh_a}
-                for i in range(_MAX_REPRINT_BATCH_SIZE + 1)
+                for i in range(105)
             ]
+            self.assertEqual(len(_parse_reprint_boxes(large_boxes)), 105)
+
             invalid_payloads = [
                 [],
                 "{bad-json",
-                oversized,
                 [{"item_code": item_1, "batch_no": "", "warehouse": wh_a}],
                 [
                     {

@@ -125,7 +125,6 @@ PDA_DEVICE_TTL_SECONDS = 180 * 24 * 3600
 PDA_INACTIVITY_TIMEOUT_SEC = 300
 _EPSILON = 1e-6
 _LABEL_TYPES = ("Depo Giriş Etiketi", "İş Emri Etiketi")
-_MAX_REPRINT_BATCH_SIZE = 100
 _REPRINT_LABEL_FIELDS = [
     "name",
     "item_code",
@@ -2461,7 +2460,7 @@ def _get_warehouse_non_batch_items(warehouse: str) -> list[dict]:
 
 
 def _parse_reprint_boxes(boxes: list[dict] | str) -> list[dict]:
-    """Parse and validate 1.._MAX_REPRINT_BATCH_SIZE reprint box entries without duplicates."""
+    """Parse and validate 1+ reprint box entries without duplicate batches."""
     raw = boxes
     if isinstance(raw, str):
         try:
@@ -2485,13 +2484,6 @@ def _parse_reprint_boxes(boxes: list[dict] | str) -> list[dict]:
     if not raw:
         frappe.throw(
             _("Yazdırılacak en az 1 koli seçilmelidir."),
-            frappe.ValidationError,
-        )
-    if len(raw) > _MAX_REPRINT_BATCH_SIZE:
-        frappe.throw(
-            _("Tek seferde en fazla {0} etiket yazdırılabilir.").format(
-                _MAX_REPRINT_BATCH_SIZE
-            ),
             frappe.ValidationError,
         )
 

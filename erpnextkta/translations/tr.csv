@@ -1757,7 +1757,6 @@ Koli Etiketi Basımı,Koli Etiketi Basımı
 "Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas","Lokasyon, ürün veya parti seçerek kayıp koli etiketlerini tekli veya toplu bas"
 Geçersiz koli listesi biçimi.,Geçersiz koli listesi biçimi.
 Yazdırılacak en az 1 koli seçilmelidir.,Yazdırılacak en az 1 koli seçilmelidir.
-Tek seferde en fazla {0} etiket yazdırılabilir.,Tek seferde en fazla {0} etiket yazdırılabilir.
 Geçersiz koli girdisi.,Geçersiz koli girdisi.
 "Her koli için ürün, parti ve depo bilgisi zorunludur.","Her koli için ürün, parti ve depo bilgisi zorunludur."
 Aynı parti tek toplu basımda birden fazla kez seçilemez: {0},Aynı parti tek toplu basımda birden fazla kez seçilemez: {0}
