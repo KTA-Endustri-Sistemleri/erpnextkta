@@ -1017,3 +1017,345 @@ class TestLabelManagerIntegration(KTABaseTestCase):
         self.assertFalse(frappe.db.exists("KTA Stock Label", empty_lbl.name))
         self.assertFalse(frappe.db.exists("KTA Print Log", empty_log.name))
         self.assertTrue(frappe.db.exists("KTA Stock Label", active_lbl.name))
+
+    def test_create_depo_label_saves_target_warehouse_with_header_fallback(self):
+        """create_depo_label persists row.warehouse as target_warehouse and falls back to PR set_warehouse."""
+        company, wh_row, wh_header, _ = self._ensure_warehouses()
+        item_code = self._ensure_batch_item("_TEST-LM-PR-WH-ITEM")
+
+        # 1) Uses row.warehouse when present
+        row_with_wh = frappe._dict(
+            {
+                "parent": "MAT-PRE-WH-001",
+                "item_code": item_code,
+                "item_name": "PR WH Item",
+                "stock_uom": "Nos",
+                "warehouse": wh_row,
+                "custom_do_not_split": 0,
+            }
+        )
+        # 2) Falls back to purchase_receipt.set_warehouse when row.warehouse is blank
+        row_without_wh = frappe._dict(
+            {
+                "parent": "MAT-PRE-WH-002",
+                "item_code": item_code,
+                "item_name": "PR WH Item",
+                "stock_uom": "Nos",
+                "warehouse": None,
+                "custom_do_not_split": 0,
+            }
+        )
+        fake_pr = frappe._dict(
+            {
+                "supplier_delivery_note": "IRS-WH-001",
+                "posting_date": nowdate(),
+                "set_warehouse": wh_header,
+            }
+        )
+
+        with patch(
+            "erpnextkta.kta_stock.label_manager.frappe.get_cached_doc",
+            return_value=fake_pr,
+        ):
+            lbl_row_name = LabelPrinter.create_depo_label(
+                row=row_with_wh,
+                batch_no="9900A010001",
+                qty=10.0,
+                sut_code="9900A010001",
+                q_ref="ATLA 5/1",
+            )
+            lbl_hdr_name = LabelPrinter.create_depo_label(
+                row=row_without_wh,
+                batch_no="9900A010002",
+                qty=12.0,
+                sut_code="9900A010002",
+                q_ref="ATLA 5/1",
+            )
+
+        self.assertEqual(
+            frappe.db.get_value("KTA Stock Label", lbl_row_name, "target_warehouse"),
+            wh_row,
+        )
+        self.assertEqual(
+            frappe.db.get_value("KTA Stock Label", lbl_hdr_name, "target_warehouse"),
+            wh_header,
+        )
+        self.assertEqual(
+            frappe.db.get_value(
+                "KTA Stock Label", lbl_row_name, "supplier_delivery_note"
+            ),
+            "IRS-WH-001",
+        )
+
+        # 3) Falls back to row.parent when supplier_delivery_note is blank
+        pr_without_sdn = frappe._dict(
+            {
+                "supplier_delivery_note": "   ",
+                "posting_date": nowdate(),
+                "set_warehouse": wh_header,
+            }
+        )
+        with patch(
+            "erpnextkta.kta_stock.label_manager.frappe.get_cached_doc",
+            return_value=pr_without_sdn,
+        ):
+            lbl_no_sdn_name = LabelPrinter.create_depo_label(
+                row=frappe._dict(
+                    {
+                        "parent": "MAT-PRE-NO-SDN",
+                        "item_code": item_code,
+                        "item_name": "PR WH Item",
+                        "stock_uom": "Nos",
+                        "warehouse": wh_row,
+                        "custom_do_not_split": 0,
+                    }
+                ),
+                batch_no="9900A010003",
+                qty=5.0,
+                sut_code="9900A010003",
+                q_ref="ATLA 5/1",
+            )
+        self.assertEqual(
+            frappe.db.get_value(
+                "KTA Stock Label", lbl_no_sdn_name, "supplier_delivery_note"
+            ),
+            "MAT-PRE-NO-SDN",
+        )
+
+    def test_print_pr_labels_by_names_resolves_purchase_receipt_template_and_overrides(self):
+        """_print_pr_labels_by_names selects Purchase Receipt template when available and honors overrides."""
+        from erpnextkta.kta_stock.label_manager import _print_pr_labels_by_names
+
+        fake_rows = [
+            frappe._dict(
+                {
+                    "name": "LBL-PR-1",
+                    "item_code": "ITEM-PR-1",
+                    "qty": 10.0,
+                    "reference_doctype": "Purchase Receipt",
+                    "reference_name": "MAT-PRE-001",
+                    "label_type": "Depo Giriş Etiketi",
+                    "target_warehouse": "WH-A",
+                }
+            )
+        ]
+        mock_printer = MagicMock()
+        mock_printer.send_batch.return_value = []
+
+        def _fake_exists(dt, name):
+            return dt == "KTA Zebra Templates" and name == "Purchase Receipt"
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=mock_printer,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
+                side_effect=str,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                side_effect=lambda tmpl, data: f"ZPL:{tmpl}:{data.name}",
+            ) as mock_format,
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                return_value=fake_rows,
+            ),
+        ):
+            # 1) Purchase Receipt template exists -> uses "Purchase Receipt"
+            with patch(
+                "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                side_effect=_fake_exists,
+            ):
+                _print_pr_labels_by_names(["LBL-PR-1"], user="test@example.com")
+                self.assertEqual(mock_format.call_args[0][0], "Purchase Receipt")
+                self.assertEqual(
+                    mock_format.call_args[0][1].supplier_delivery_note, "MAT-PRE-001"
+                )
+
+            # 2) Purchase Receipt template missing -> falls back to "Depo Giriş Etiketi"
+            mock_format.reset_mock()
+            with patch(
+                "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                return_value=None,
+            ):
+                _print_pr_labels_by_names(["LBL-PR-1"], user="test@example.com")
+                self.assertEqual(mock_format.call_args[0][0], "Depo Giriş Etiketi")
+
+            # 3) Explicit template_name override wins even for Purchase Receipt labels
+            mock_format.reset_mock()
+            with patch(
+                "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                side_effect=_fake_exists,
+            ):
+                _print_pr_labels_by_names(
+                    ["LBL-PR-1"],
+                    user="test@example.com",
+                    template_name="Custom Transfer Template",
+                )
+                self.assertEqual(
+                    mock_format.call_args[0][0], "Custom Transfer Template"
+                )
+
+    def test_print_split_pr_labels_uses_purchase_receipt_template(self):
+        """print_split_pr_labels resolves Purchase Receipt template when reference_doctype is Purchase Receipt."""
+        mock_printer = MagicMock()
+        mock_printer.send_batch.return_value = []
+
+        fake_label = frappe._dict(
+            {
+                "name": "LBL-SPLIT-PR",
+                "item_code": "ITEM-SPLIT",
+                "item_name": "Split Item",
+                "item_group": "Raw",
+                "qty": 20.0,
+                "uom": "Nos",
+                "supplier_delivery_note": "",
+                "batch": "12345670001",
+                "sut_barcode": "12345670001",
+                "gr_posting_date": nowdate(),
+                "quality_ref": "ATLA 5/1",
+                "reference_doctype": "Purchase Receipt",
+                "reference_name": "MAT-PRE-SPLIT",
+                "label_type": "Depo Giriş Etiketi",
+                "source_warehouse": None,
+                "target_warehouse": "WH-DST",
+                "work_order": None,
+            }
+        )
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                return_value=[frappe._dict({"idx": 1, "qty": 10.0})],
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.db.get_value",
+                return_value=fake_label,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                side_effect=lambda dt, name: dt == "KTA Zebra Templates"
+                and name == "Purchase Receipt",
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=mock_printer,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
+                side_effect=str,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                side_effect=lambda tmpl, data: f"ZPL:{tmpl}",
+            ) as mock_format,
+        ):
+            LabelPrinter.print_split_pr_labels(label="LBL-SPLIT-PR")
+
+        mock_format.assert_called_once()
+        self.assertEqual(mock_format.call_args[0][0], "Purchase Receipt")
+        self.assertEqual(
+            mock_format.call_args[0][1].supplier_delivery_note, "MAT-PRE-SPLIT"
+        )
+
+    def test_print_stock_entry_labels_forwards_configured_template_name(self):
+        """print_stock_entry_labels passes Stock Entry Type.custom_etiket_sablonu to format_data."""
+        setup()
+        company, wh_src, _, wh_dst = self._ensure_warehouses()
+        item_code = self._ensure_batch_item("_TEST-LM-TMPL-FWD")
+        batch_no = "7711A100001"
+        self._ensure_batch(batch_no, item_code)
+
+        # Ensure custom template exists if custom_etiket_sablonu is a Link field
+        custom_tmpl_name = "Test Internal Transfer Template"
+        if not frappe.db.exists("KTA Zebra Templates", custom_tmpl_name):
+            frappe.get_doc(
+                {
+                    "doctype": "KTA Zebra Templates",
+                    "doctype_name": custom_tmpl_name,
+                    "editor_mode": "Raw ZPL",
+                    "zebra_template": "^XA^FO10,10^FD{data.target_warehouse}^FS^XZ",
+                }
+            ).insert(ignore_permissions=True)
+
+        orig_tmpl = frappe.db.get_value(
+            "Stock Entry Type",
+            "Return from Production Supply",
+            "custom_etiket_sablonu",
+        )
+        frappe.db.set_value(
+            "Stock Entry Type",
+            "Return from Production Supply",
+            "custom_etiket_sablonu",
+            custom_tmpl_name,
+        )
+        try:
+            receipt = frappe.get_doc(
+                {
+                    "doctype": "Stock Entry",
+                    "stock_entry_type": "Material Receipt",
+                    "purpose": "Material Receipt",
+                    "company": company,
+                    "posting_date": nowdate(),
+                    "items": [
+                        {
+                            "item_code": item_code,
+                            "t_warehouse": wh_src,
+                            "qty": 10.0,
+                            "basic_rate": 10.0,
+                            "batch_no": batch_no,
+                            "use_serial_batch_fields": 1,
+                        }
+                    ],
+                }
+            )
+            receipt.insert(ignore_permissions=True)
+            receipt.submit()
+
+            mock_printer = MagicMock()
+            mock_printer.send_batch.return_value = []
+            with (
+                patch(
+                    "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
+                    return_value=mock_printer,
+                ),
+                patch(
+                    "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                    side_effect=lambda tmpl, data: f"ZPL:{tmpl}:{data.target_warehouse}",
+                ) as mock_format,
+            ):
+                transfer = frappe.get_doc(
+                    {
+                        "doctype": "Stock Entry",
+                        "stock_entry_type": "Return from Production Supply",
+                        "purpose": "Material Transfer",
+                        "company": company,
+                        "posting_date": nowdate(),
+                        "items": [
+                            {
+                                "item_code": item_code,
+                                "s_warehouse": wh_src,
+                                "t_warehouse": wh_dst,
+                                "qty": 10.0,
+                                "batch_no": batch_no,
+                                "use_serial_batch_fields": 1,
+                            }
+                        ],
+                    }
+                )
+                transfer.insert(ignore_permissions=True)
+                transfer.submit()
+
+                mock_format.reset_mock()
+                print_stock_entry_labels(transfer.name)
+                mock_format.assert_called_once()
+                self.assertEqual(mock_format.call_args[0][0], custom_tmpl_name)
+        finally:
+            frappe.db.set_value(
+                "Stock Entry Type",
+                "Return from Production Supply",
+                "custom_etiket_sablonu",
+                orig_tmpl,
+            )
