@@ -654,6 +654,205 @@ class TestLabelManager(KTAUnitTestCase):
             self.mock_db.sql.call_args[0][1]["names"], ("LBL-WO-1", "LBL-WO-2")
         )
 
+    def test_print_pr_labels_by_names_uses_stock_reconciliation_template_and_preserves_wo_labels(
+        self,
+    ):
+        """Stock Reconciliation source uses Stock Reconciliation template & gr_number while leaving İş Emri Etiketi intact."""
+        from erpnextkta.kta_stock.label_manager import _print_pr_labels_by_names
+
+        fake_rows = [
+            frappe._dict(
+                {
+                    "name": "LBL-SR-PR",
+                    "item_code": "ITEM-RAW-1",
+                    "qty": 10.0,
+                    "reference_doctype": "Purchase Receipt",
+                    "reference_name": "PREC-RET-0001",
+                    "label_type": "Depo Giriş Etiketi",
+                    "target_warehouse": "GKK DEPOSU - KTA",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-SR-NEW",
+                    "item_code": "ITEM-RAW-2",
+                    "qty": 20.0,
+                    "reference_doctype": "Stock Reconciliation",
+                    "reference_name": "MAT-RECO-2026-00027",
+                    "label_type": "Depo Giriş Etiketi",
+                    "target_warehouse": "GKK DEPOSU - KTA",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-SR-WO",
+                    "item_code": "ITEM-FG-1",
+                    "qty": 5.0,
+                    "reference_doctype": "Stock Entry",
+                    "reference_name": "MAT-STE-0001",
+                    "label_type": "İş Emri Etiketi",
+                    "source_warehouse": "WIP - KTA",
+                    "target_warehouse": "MAMUL DEPOSU - KTA",
+                }
+            ),
+        ]
+        wo_sr_row = frappe._dict(
+            {
+                "name": "LBL-SR-WO-NEW",
+                "item_code": "ITEM-FG-2",
+                "qty": 3.0,
+                "reference_doctype": "Stock Reconciliation",
+                "reference_name": "MAT-RECO-2026-00027",
+                "label_type": "İş Emri Etiketi",
+                "source_warehouse": None,
+                "target_warehouse": "MAMUL DEPOSU - KTA",
+            }
+        )
+        mock_printer = MagicMock()
+        mock_printer.send_batch.return_value = []
+        captured = []
+
+        def _fake_format(tmpl, data):
+            captured.append((data.name, tmpl, data.gr_number, data.gr_source_warehouse))
+            return f"ZPL:{tmpl}:{data.name}"
+
+        def _exists_sr_only(dt, name):
+            return dt == "KTA Zebra Templates" and name == "Stock Reconciliation"
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=mock_printer,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
+                side_effect=str,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                side_effect=_fake_format,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                return_value=fake_rows,
+            ),
+        ):
+            # 1) Mixed batch printed from Stock Reconciliation screen
+            captured.clear()
+            with patch(
+                "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                side_effect=_exists_sr_only,
+            ):
+                _print_pr_labels_by_names(
+                    ["LBL-SR-PR", "LBL-SR-NEW", "LBL-SR-WO"],
+                    user="test@example.com",
+                    source_doctype="Stock Reconciliation",
+                    source_name="MAT-RECO-2026-00027",
+                )
+            self.assertEqual(
+                captured,
+                [
+                    ("LBL-SR-PR", "Stock Reconciliation", "MAT-RECO-2026-00027", None),
+                    ("LBL-SR-NEW", "Stock Reconciliation", "MAT-RECO-2026-00027", None),
+                    (
+                        "LBL-SR-WO",
+                        "İş Emri Etiketi",
+                        "MAT-STE-0001",
+                        "MAT-RECO-2026-00027",
+                    ),
+                ],
+            )
+
+            # 2) Reprint of an SR label without source_doctype/source_name
+            captured.clear()
+            with (
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                    return_value=[fake_rows[1]],
+                ),
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                    side_effect=_exists_sr_only,
+                ),
+            ):
+                _print_pr_labels_by_names(["LBL-SR-NEW"], user="test@example.com")
+            self.assertEqual(
+                captured,
+                [("LBL-SR-NEW", "Stock Reconciliation", "MAT-RECO-2026-00027", None)],
+            )
+
+            # 3) Missing Stock Reconciliation template falls back to Depo Giriş Etiketi
+            captured.clear()
+            with (
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                    return_value=[fake_rows[1]],
+                ),
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                    return_value=None,
+                ),
+            ):
+                _print_pr_labels_by_names(
+                    ["LBL-SR-NEW"],
+                    user="test@example.com",
+                    source_doctype="Stock Reconciliation",
+                    source_name="MAT-RECO-2026-00027",
+                )
+            self.assertEqual(
+                captured,
+                [("LBL-SR-NEW", "Depo Giriş Etiketi", "MAT-RECO-2026-00027", None)],
+            )
+
+            # 4) Reprint of İş Emri Etiketi: SR-referenced gets MAT-RECO SRC; SE-referenced preserves WIP SRC
+            captured.clear()
+            with (
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                    return_value=[wo_sr_row, fake_rows[2]],
+                ),
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                    side_effect=_exists_sr_only,
+                ),
+            ):
+                _print_pr_labels_by_names(
+                    ["LBL-SR-WO-NEW", "LBL-SR-WO"],
+                    user="test@example.com",
+                )
+            self.assertEqual(
+                captured,
+                [
+                    (
+                        "LBL-SR-WO-NEW",
+                        "İş Emri Etiketi",
+                        "MAT-RECO-2026-00027",
+                        "MAT-RECO-2026-00027",
+                    ),
+                    ("LBL-SR-WO", "İş Emri Etiketi", "MAT-STE-0001", "WIP - KTA"),
+                ],
+            )
+
+    def test_enqueue_print_labels_by_names_forwards_source_context_only_when_set(self):
+        """enqueue_print_labels_by_names forwards source_doctype/source_name only when provided."""
+        from erpnextkta.kta_stock.label_manager import enqueue_print_labels_by_names
+
+        with patch("erpnextkta.kta_stock.label_manager.frappe.enqueue") as mock_enqueue:
+            enqueue_print_labels_by_names(["LBL-1"], user="u@example.com")
+            kwargs_plain = mock_enqueue.call_args.kwargs
+            self.assertNotIn("source_doctype", kwargs_plain)
+            self.assertNotIn("source_name", kwargs_plain)
+
+            enqueue_print_labels_by_names(
+                ["LBL-2"],
+                user="u@example.com",
+                source_doctype="Stock Reconciliation",
+                source_name="MAT-RECO-2026-00027",
+            )
+            kwargs_sr = mock_enqueue.call_args.kwargs
+            self.assertEqual(kwargs_sr["source_doctype"], "Stock Reconciliation")
+            self.assertEqual(kwargs_sr["source_name"], "MAT-RECO-2026-00027")
+
 
 class TestLabelManagerIntegration(KTABaseTestCase):
     def setUp(self):
