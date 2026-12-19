@@ -1051,7 +1051,11 @@ def submit_and_print_stock_reconciliation(
 
     queued_print_count = 0
     if cint(print_labels) == 1 and label_names:
-        print_res = enqueue_print_labels_by_names(label_names)
+        print_res = enqueue_print_labels_by_names(
+            label_names,
+            source_doctype="Stock Reconciliation",
+            source_name=doc.name,
+        )
         queued_print_count = cint(print_res.get("queued"))
 
     return {
@@ -1194,7 +1198,11 @@ def relabel_submitted_stock_reconciliation(
 
     queued_print_count = 0
     if cint(print_labels) == 1 and label_names:
-        print_res = enqueue_print_labels_by_names(label_names)
+        print_res = enqueue_print_labels_by_names(
+            label_names,
+            source_doctype="Stock Reconciliation",
+            source_name=doc.name,
+        )
         queued_print_count = cint(print_res.get("queued"))
 
     return {
