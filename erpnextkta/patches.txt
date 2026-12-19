@@ -37,3 +37,5 @@ erpnextkta.patches.v4_10.reset_unstarted_skip_transfer_work_orders
 erpnextkta.patches.v4_15_1.reclassify_post_nov_dn_return_income
 erpnextkta.patches.v4_16_0.setup_shopfloor_rework
 erpnextkta.patches.v4_18_2.link_stock_entry_type_label_template
+erpnextkta.patches.v4_18_2.seed_visual_zebra_templates
+erpnextkta.patches.v4_18_2.use_stock_transfer_label_template

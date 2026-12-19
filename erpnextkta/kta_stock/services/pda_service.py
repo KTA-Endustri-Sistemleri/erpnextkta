@@ -1157,7 +1157,10 @@ def pda_package_split(
         if src_label:
             source_label_name = str(src_label)
             print_res = enqueue_print_labels_by_names(
-                [source_label_name], user=frappe.session.user
+                [source_label_name],
+                user=frappe.session.user,
+                source_doctype="Stock Entry",
+                source_name=repack_result["stock_entry"],
             )
             queued_reprint_count = cint(print_res.get("queued"))
             source_label_reprinted = queued_reprint_count > 0

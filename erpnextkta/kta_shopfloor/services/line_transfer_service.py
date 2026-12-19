@@ -1577,7 +1577,11 @@ def _execute_split_line_transfer(
                 labels_to_print.append(str(lbl_name))
 
         if labels_to_print:
-            enqueue_print_labels_by_names(labels_to_print)
+            enqueue_print_labels_by_names(
+                labels_to_print,
+                source_doctype="Stock Entry",
+                source_name=transfer_se_name,
+            )
             printed_labels += len(labels_to_print)
 
     primary_se = transfer_se_name or (

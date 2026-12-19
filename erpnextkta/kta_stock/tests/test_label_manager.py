@@ -853,6 +853,259 @@ class TestLabelManager(KTAUnitTestCase):
             self.assertEqual(kwargs_sr["source_doctype"], "Stock Reconciliation")
             self.assertEqual(kwargs_sr["source_name"], "MAT-RECO-2026-00027")
 
+    def test_print_pr_labels_by_names_option3_smart_src_and_wo_protection(self):
+        """Option 3 smart SRC shows source warehouse on cross-warehouse moves, MAT-STE on same-shelf/multi-shelf, and protects İş Emri Etiketi."""
+        from erpnextkta.kta_stock.label_manager import _print_pr_labels_by_names
+
+        mock_printer = MagicMock()
+        mock_printer.send_batch.return_value = []
+        captured = []
+
+        def _fake_format(tmpl, data):
+            captured.append((data.name, tmpl, data.gr_source_warehouse))
+            return f"ZPL:{tmpl}:{data.name}"
+
+        def _exists_st(dt, name):
+            return dt == "KTA Zebra Templates" and name == "Stock Transfer"
+
+        rows = [
+            frappe._dict(
+                {
+                    "name": "LBL-MOVE",
+                    "item_code": "ITEM-1",
+                    "qty": 10.0,
+                    "reference_doctype": "Purchase Receipt",
+                    "reference_name": "PREC-RET-0001",
+                    "label_type": "Depo Giriş Etiketi",
+                    "source_warehouse": "1501 KESMELER - KTA",
+                    "target_warehouse": "110-A1-01 - KTA",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-SAME",
+                    "item_code": "ITEM-2",
+                    "qty": 5.0,
+                    "reference_doctype": "Stock Entry",
+                    "reference_name": "MAT-STE-2026-00010",
+                    "label_type": "Depo Giriş Etiketi",
+                    "source_warehouse": "110-A1-01 - KTA",
+                    "target_warehouse": "110-A1-01 - KTA",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-WO",
+                    "item_code": "ITEM-FG",
+                    "qty": 8.0,
+                    "reference_doctype": "Stock Entry",
+                    "reference_name": "MAT-STE-2026-00010",
+                    "label_type": "İş Emri Etiketi",
+                    "source_warehouse": "ORIG-SRC",
+                    "target_warehouse": "MAMUL - KTA",
+                }
+            ),
+        ]
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=mock_printer,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
+                side_effect=str,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                side_effect=_fake_format,
+            ),
+        ):
+            # 1) Cross-warehouse move + same-shelf split + İş Emri protection
+            captured.clear()
+            with (
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                    return_value=rows,
+                ),
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                    side_effect=_exists_st,
+                ),
+            ):
+                _print_pr_labels_by_names(
+                    ["LBL-MOVE", "LBL-SAME", "LBL-WO"],
+                    user="test@example.com",
+                    template_name="Stock Transfer",
+                    source_doctype="Stock Entry",
+                    source_name="MAT-STE-2026-00010",
+                )
+            self.assertEqual(
+                captured,
+                [
+                    ("LBL-MOVE", "Stock Transfer", "1501 KESMELER - KTA"),
+                    ("LBL-SAME", "Stock Transfer", "MAT-STE-2026-00010"),
+                    ("LBL-WO", "İş Emri Etiketi", "ORIG-SRC"),
+                ],
+            )
+
+            # 2) Multi-shelf merge (force_source_ref=True) uses MAT-STE even when src != dst
+            captured.clear()
+            with (
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                    return_value=[rows[0]],
+                ),
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                    side_effect=_exists_st,
+                ),
+            ):
+                _print_pr_labels_by_names(
+                    ["LBL-MOVE"],
+                    user="test@example.com",
+                    template_name="Stock Transfer",
+                    source_doctype="Stock Entry",
+                    source_name="MAT-STE-2026-00011",
+                    force_source_ref=True,
+                )
+            self.assertEqual(
+                captured,
+                [("LBL-MOVE", "Stock Transfer", "MAT-STE-2026-00011")],
+            )
+
+            # 3) Missing Stock Transfer template falls back to Depo Giriş Etiketi
+            captured.clear()
+            with (
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                    return_value=[rows[0]],
+                ),
+                patch(
+                    "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                    return_value=None,
+                ),
+            ):
+                _print_pr_labels_by_names(
+                    ["LBL-MOVE"],
+                    user="test@example.com",
+                    template_name="Stock Transfer",
+                    source_doctype="Stock Entry",
+                    source_name="MAT-STE-2026-00010",
+                )
+            self.assertEqual(
+                captured,
+                [("LBL-MOVE", "Depo Giriş Etiketi", "1501 KESMELER - KTA")],
+            )
+
+    def test_visual_zebra_templates_seed_json_compiles_with_unified_src_dst(self):
+        """Seeded Visual templates compile cleanly with unified SRC/DST font sizes and expected QC/placeholders."""
+        import json
+        from pathlib import Path
+
+        from kta_system_utils.kta_zebra_utils.zpl_compiler import compile_layout_to_zpl
+
+        json_path = (
+            Path(__file__).resolve().parents[2]
+            / "patches"
+            / "v4_18_2"
+            / "visual_zebra_templates.json"
+        )
+        records = json.loads(json_path.read_text(encoding="utf-8"))
+        by_name = {r["doctype_name"]: r for r in records}
+        self.assertEqual(
+            list(by_name.keys()),
+            ["Purchase Receipt", "Stock Reconciliation", "Stock Transfer"],
+        )
+
+        expected_src_placeholders = {
+            "Purchase Receipt": "{data.supplier_delivery_note}",
+            "Stock Reconciliation": "{data.gr_number}",
+            "Stock Transfer": "{data.gr_source_warehouse}",
+        }
+        for name, src_placeholder in expected_src_placeholders.items():
+            item = by_name[name]
+            zpl = compile_layout_to_zpl(
+                item["layout_json"],
+                width_mm=float(item["label_width_mm"]),
+                height_mm=float(item["label_height_mm"]),
+                dpi=int(item["dpi"]),
+                darkness=item.get("print_darkness") or None,
+                speed=item.get("print_speed") or None,
+            )
+            self.assertIn(
+                f"^A0N,26,22^FB360,1,0,L,0^FH\\^FD{src_placeholder}^FS", zpl
+            )
+            self.assertIn(
+                "^A0N,26,22^FB360,1,0,L,0^FH\\^FD{data.target_warehouse}^FS", zpl
+            )
+            if name == "Stock Reconciliation":
+                self.assertNotIn("QC:", zpl)
+            else:
+                self.assertIn("QC:", zpl)
+
+    def test_seed_visual_zebra_templates_patch_is_idempotent_and_guards_schema(self):
+        """seed_visual_zebra_templates inserts only missing templates and fails loudly if schema is missing."""
+        from erpnextkta.patches.v4_18_2 import seed_visual_zebra_templates
+
+        inserted = []
+
+        def _fake_get_doc(payload):
+            doc = MagicMock()
+            doc.insert.side_effect = lambda **kw: inserted.append(
+                (payload["doctype_name"], kw)
+            )
+            return doc
+
+        def _fake_exists(dt, name=None):
+            if dt == "DocType" and name == "KTA Zebra Templates":
+                return True
+            if dt == "KTA Zebra Templates" and name == "Purchase Receipt":
+                return True
+            return False
+
+        with (
+            patch.object(
+                seed_visual_zebra_templates.frappe.db,
+                "exists",
+                side_effect=_fake_exists,
+            ),
+            patch.object(
+                seed_visual_zebra_templates.frappe.db,
+                "has_column",
+                return_value=True,
+            ),
+            patch.object(
+                seed_visual_zebra_templates.frappe,
+                "get_doc",
+                side_effect=_fake_get_doc,
+            ),
+        ):
+            seed_visual_zebra_templates.execute()
+
+        self.assertEqual(
+            inserted,
+            [
+                ("Stock Reconciliation", {"ignore_permissions": True}),
+                ("Stock Transfer", {"ignore_permissions": True}),
+            ],
+        )
+
+        with (
+            patch.object(
+                seed_visual_zebra_templates.frappe.db,
+                "exists",
+                return_value=True,
+            ),
+            patch.object(
+                seed_visual_zebra_templates.frappe.db,
+                "has_column",
+                return_value=False,
+            ),
+        ):
+            with self.assertRaises(RuntimeError):
+                seed_visual_zebra_templates.execute()
+
 
 class TestLabelManagerIntegration(KTABaseTestCase):
     def setUp(self):

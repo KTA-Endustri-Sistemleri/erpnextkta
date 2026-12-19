@@ -1417,9 +1417,9 @@ class TestPdaService(KTABaseTestCase):
             enqueue_print_labels_by_names as real_enqueue,
         )
 
-        def _spy_enqueue(label_names, user=None):
+        def _spy_enqueue(label_names, user=None, **kwargs):
             enqueue_calls.append((list(label_names), user))
-            return real_enqueue(label_names, user=user)
+            return real_enqueue(label_names, user=user, **kwargs)
 
         with (
             patch(
