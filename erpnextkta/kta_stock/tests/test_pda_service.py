@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 import frappe
 from frappe.utils import cint, flt, nowdate, nowtime
 from frappe.utils.password import remove_encrypted_password, set_encrypted_password
+from werkzeug.exceptions import HTTPException
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
@@ -942,8 +943,14 @@ class TestPdaService(KTABaseTestCase):
             self._set_request_with_cookie(token=device_token, path=desk_path)
             frappe.form_dict = frappe._dict()
             frappe.local.flags.pop("redirect_location", None)
-            with self.assertRaises(frappe.Redirect):
+            with self.assertRaises(HTTPException) as exc_ctx:
                 enforce_pda_pin_session_isolation()
+            self.assertIsNotNone(exc_ctx.exception.response)
+            self.assertEqual(exc_ctx.exception.response.status_code, 302)
+            self.assertEqual(exc_ctx.exception.response.headers.get("Location"), "/pda")
+            self.assertEqual(
+                exc_ctx.exception.response.headers.get("Cache-Control"), "no-store"
+            )
             self.assertEqual(
                 getattr(frappe.local.flags, "redirect_location", None), "/pda"
             )

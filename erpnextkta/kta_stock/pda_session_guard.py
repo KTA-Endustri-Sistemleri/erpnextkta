@@ -1,5 +1,7 @@
 import frappe
 from frappe import _
+from werkzeug.exceptions import HTTPException
+from werkzeug.utils import redirect as werkzeug_redirect
 
 PDA_PIN_SESSION_CACHE_PREFIX = "pda_pin_sid:"
 PDA_PIN_SESSION_TTL_SEC = 24 * 3600
@@ -156,4 +158,6 @@ def enforce_pda_pin_session_isolation() -> None:
         )
 
     frappe.local.flags.redirect_location = "/pda"
-    raise frappe.Redirect
+    response = werkzeug_redirect("/pda", code=302)
+    response.headers["Cache-Control"] = "no-store"
+    raise HTTPException(response=response)
