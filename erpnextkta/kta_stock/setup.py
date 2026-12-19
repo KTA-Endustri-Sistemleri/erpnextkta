@@ -22,21 +22,21 @@ STOCK_ENTRY_TYPES = [
         "purpose": "Material Transfer",
         "is_standard": 0,
         "custom_etiket_basilabilir": 1,
-        "custom_etiket_sablonu": "Depo Giriş Etiketi",
+        "custom_etiket_sablonu": "Stock Transfer",
     },
     {
         "name": "Package Split",
         "purpose": "Repack",
         "is_standard": 0,
         "custom_etiket_basilabilir": 1,
-        "custom_etiket_sablonu": "Depo Giriş Etiketi",
+        "custom_etiket_sablonu": "Stock Transfer",
     },
     {
         "name": "Package Merge",
         "purpose": "Repack",
         "is_standard": 0,
         "custom_etiket_basilabilir": 1,
-        "custom_etiket_sablonu": "Depo Giriş Etiketi",
+        "custom_etiket_sablonu": "Stock Transfer",
     },
 ]
 

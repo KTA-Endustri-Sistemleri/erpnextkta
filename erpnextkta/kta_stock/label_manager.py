@@ -15,6 +15,21 @@ ENQUEUE_PRINT_CHUNK_SIZE = 50
 ENQUEUE_PRINT_JOB_TIMEOUT = 240
 PURCHASE_RECEIPT_TEMPLATE = "Purchase Receipt"
 STOCK_RECONCILIATION_TEMPLATE = "Stock Reconciliation"
+STOCK_TRANSFER_TEMPLATE = "Stock Transfer"
+
+
+def _resolve_transfer_source_display(
+    data,
+    *,
+    source_name: str | None = None,
+    force_source_ref: bool = False,
+) -> str:
+    src_wh = (data.get("source_warehouse") or "").strip()
+    dst_wh = (data.get("target_warehouse") or "").strip()
+    doc_ref = (source_name or data.get("reference_name") or "").strip()
+    if not force_source_ref and src_wh and src_wh != dst_wh:
+        return src_wh
+    return doc_ref or src_wh
 
 
 def _resolve_label_template(
@@ -24,11 +39,21 @@ def _resolve_label_template(
     source_doctype: str | None = None,
     has_pr_template: bool | None = None,
     has_sr_template: bool | None = None,
+    has_st_template: bool | None = None,
 ) -> str:
+    label_type = data.get("label_type") or "Depo Giriş Etiketi"
+    if label_type == "İş Emri Etiketi":
+        return "İş Emri Etiketi"
+
     if template_override:
+        if template_override == STOCK_TRANSFER_TEMPLATE:
+            if has_st_template is None:
+                has_st_template = bool(
+                    frappe.db.exists("KTA Zebra Templates", STOCK_TRANSFER_TEMPLATE)
+                )
+            return STOCK_TRANSFER_TEMPLATE if has_st_template else label_type
         return template_override
 
-    label_type = data.get("label_type") or "Depo Giriş Etiketi"
     if label_type != "Depo Giriş Etiketi":
         return label_type
 
@@ -48,6 +73,14 @@ def _resolve_label_template(
             )
         if has_pr_template:
             return PURCHASE_RECEIPT_TEMPLATE
+
+    if effective_ref_dt == "Stock Entry":
+        if has_st_template is None:
+            has_st_template = bool(
+                frappe.db.exists("KTA Zebra Templates", STOCK_TRANSFER_TEMPLATE)
+            )
+        if has_st_template:
+            return STOCK_TRANSFER_TEMPLATE
 
     return label_type
 
@@ -803,6 +836,7 @@ def _print_pr_labels_by_names(
     template_name=None,
     source_doctype=None,
     source_name=None,
+    force_source_ref=False,
     **kwargs,
 ):
     if not label_names:
@@ -835,6 +869,7 @@ def _print_pr_labels_by_names(
     lbl_names = []
     has_pr_template: bool | None = None
     has_sr_template: bool | None = None
+    has_st_template: bool | None = None
 
     for data in frappe.get_all(
         doctype="KTA Stock Label",
@@ -878,20 +913,33 @@ def _print_pr_labels_by_names(
         data.qty = ZebraPrinterManager.format_qty(data.qty)
 
         effective_ref_dt = source_doctype or data.get("reference_doctype")
-        if (
-            not template_name
-            and (data.get("label_type") or "Depo Giriş Etiketi") == "Depo Giriş Etiketi"
-        ):
-            if effective_ref_dt == "Stock Reconciliation" and has_sr_template is None:
-                has_sr_template = bool(
-                    frappe.db.exists(
-                        "KTA Zebra Templates", STOCK_RECONCILIATION_TEMPLATE
+        if (data.get("label_type") or "Depo Giriş Etiketi") == "Depo Giriş Etiketi":
+            if template_name == STOCK_TRANSFER_TEMPLATE and has_st_template is None:
+                has_st_template = bool(
+                    frappe.db.exists("KTA Zebra Templates", STOCK_TRANSFER_TEMPLATE)
+                )
+            elif not template_name:
+                if (
+                    effective_ref_dt == "Stock Reconciliation"
+                    and has_sr_template is None
+                ):
+                    has_sr_template = bool(
+                        frappe.db.exists(
+                            "KTA Zebra Templates", STOCK_RECONCILIATION_TEMPLATE
+                        )
                     )
-                )
-            elif effective_ref_dt == "Purchase Receipt" and has_pr_template is None:
-                has_pr_template = bool(
-                    frappe.db.exists("KTA Zebra Templates", PURCHASE_RECEIPT_TEMPLATE)
-                )
+                elif (
+                    effective_ref_dt == "Purchase Receipt" and has_pr_template is None
+                ):
+                    has_pr_template = bool(
+                        frappe.db.exists(
+                            "KTA Zebra Templates", PURCHASE_RECEIPT_TEMPLATE
+                        )
+                    )
+                elif effective_ref_dt == "Stock Entry" and has_st_template is None:
+                    has_st_template = bool(
+                        frappe.db.exists("KTA Zebra Templates", STOCK_TRANSFER_TEMPLATE)
+                    )
 
         resolved_template = _resolve_label_template(
             data,
@@ -899,6 +947,7 @@ def _print_pr_labels_by_names(
             source_doctype=source_doctype,
             has_pr_template=has_pr_template,
             has_sr_template=has_sr_template,
+            has_st_template=has_st_template,
         )
         if resolved_template == STOCK_RECONCILIATION_TEMPLATE and source_name:
             data.gr_number = source_name
@@ -909,6 +958,15 @@ def _print_pr_labels_by_names(
             sr_ref = source_name or data.get("reference_name")
             if sr_ref:
                 data.gr_source_warehouse = sr_ref
+        elif resolved_template != "İş Emri Etiketi" and (
+            resolved_template == STOCK_TRANSFER_TEMPLATE
+            or source_doctype == "Stock Entry"
+        ):
+            data.gr_source_warehouse = _resolve_transfer_source_display(
+                data,
+                source_name=source_name,
+                force_source_ref=bool(force_source_ref),
+            )
         formatted_data = ZebraPrinterManager.format_data(resolved_template, data)
 
         zpl_batch.append(formatted_data)
@@ -991,6 +1049,7 @@ def enqueue_print_label_chunks(
     template_name: str | None = None,
     source_doctype: str | None = None,
     source_name: str | None = None,
+    force_source_ref: bool = False,
 ) -> dict:
     if isinstance(label_names, str):
         import json
@@ -1023,6 +1082,8 @@ def enqueue_print_label_chunks(
             enqueue_kwargs["source_doctype"] = source_doctype
         if source_name:
             enqueue_kwargs["source_name"] = source_name
+        if force_source_ref:
+            enqueue_kwargs["force_source_ref"] = True
         frappe.enqueue(
             "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
             **enqueue_kwargs,
@@ -1062,6 +1123,7 @@ def enqueue_print_labels_by_names(
     template_name: str | None = None,
     source_doctype: str | None = None,
     source_name: str | None = None,
+    force_source_ref: bool = False,
 ) -> dict:
     return enqueue_print_label_chunks(
         label_names,
@@ -1069,6 +1131,7 @@ def enqueue_print_labels_by_names(
         template_name=template_name,
         source_doctype=source_doctype,
         source_name=source_name,
+        force_source_ref=force_source_ref,
     )
 
 
@@ -1236,8 +1299,17 @@ def print_stock_entry_labels(stock_entry):
     if created_or_updated_names:
         if not frappe.flags.in_test:
             frappe.db.commit()
+        distinct_source_whs = {
+            r.get("s_warehouse") for r in (doc.items or []) if r.get("s_warehouse")
+        }
+        force_source_ref = (
+            doc.stock_entry_type == "Package Merge" and len(distinct_source_whs) > 1
+        )
         _print_pr_labels_by_names(
             created_or_updated_names,
             user=frappe.session.user,
             template_name=template,
+            source_doctype="Stock Entry",
+            source_name=doc.name,
+            force_source_ref=force_source_ref,
         )
