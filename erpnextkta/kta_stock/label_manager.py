@@ -13,6 +13,31 @@ from erpnextkta.kta_stock.services.relabeling_service import (
 ENQUEUE_PRINT_QUEUE = "short"
 ENQUEUE_PRINT_CHUNK_SIZE = 50
 ENQUEUE_PRINT_JOB_TIMEOUT = 240
+PURCHASE_RECEIPT_TEMPLATE = "Purchase Receipt"
+
+
+def _resolve_label_template(
+    data,
+    template_override: str | None = None,
+    *,
+    has_pr_template: bool | None = None,
+) -> str:
+    if template_override:
+        return template_override
+
+    label_type = data.get("label_type") or "Depo Giriş Etiketi"
+    if (
+        data.get("reference_doctype") == "Purchase Receipt"
+        and label_type == "Depo Giriş Etiketi"
+    ):
+        if has_pr_template is None:
+            has_pr_template = bool(
+                frappe.db.exists("KTA Zebra Templates", PURCHASE_RECEIPT_TEMPLATE)
+            )
+        if has_pr_template:
+            return PURCHASE_RECEIPT_TEMPLATE
+
+    return label_type
 
 
 class LabelPrinter:
@@ -74,6 +99,7 @@ class LabelPrinter:
                 "sut_barcode",
                 "gr_posting_date",
                 "quality_ref",
+                "reference_doctype",
                 "reference_name",
                 "label_type",
                 "source_warehouse",
@@ -105,19 +131,25 @@ class LabelPrinter:
         label_data.stock_uom = label_data.uom
         label_data.batch_no = label_data.batch
         label_data.sut_no = label_data.sut_barcode
+        if (
+            not (label_data.get("supplier_delivery_note") or "").strip()
+            and label_data.get("reference_name")
+        ):
+            label_data.supplier_delivery_note = label_data.reference_name
         label_data.print_date = frappe.utils.nowdate()
         base_batch = (
             label_data.batch[:7]
             if label_data.batch and len(label_data.batch) > 7
             else label_data.batch
         )
+        resolved_template = _resolve_label_template(label_data)
         zpl_batch = []
         for split in splits:
             label_data.qty = ZebraPrinterManager.format_qty(split.qty)
             label_data.batch = base_batch
             label_data.sut_barcode = f"{base_batch}{split.idx:04d}"
             formatted_data = ZebraPrinterManager.format_data(
-                label_data.label_type or "Depo Giriş Etiketi", label_data
+                resolved_template, label_data
             )
             zpl_batch.append(formatted_data)
 
@@ -461,6 +493,14 @@ class LabelPrinter:
 
         purchase_receipt = frappe.get_cached_doc("Purchase Receipt", row.parent)
         etiket_item_group = frappe.db.get_value("Item", row.item_code, "item_group")
+        supplier_delivery_note = (
+            purchase_receipt.get("supplier_delivery_note") or ""
+        ).strip() or row.parent
+        target_warehouse = (
+            row.get("warehouse")
+            if hasattr(row, "get")
+            else getattr(row, "warehouse", None)
+        ) or purchase_receipt.get("set_warehouse")
 
         etiket = frappe.get_doc(
             {
@@ -468,9 +508,8 @@ class LabelPrinter:
                 "label_type": "Depo Giriş Etiketi",
                 "reference_doctype": "Purchase Receipt",
                 "reference_name": row.parent,
-                "supplier_delivery_note": purchase_receipt.get(
-                    "supplier_delivery_note"
-                ),
+                "supplier_delivery_note": supplier_delivery_note,
+                "target_warehouse": target_warehouse,
                 "qty": qty,
                 "uom": row.stock_uom,
                 "batch": batch_no,
@@ -746,7 +785,7 @@ def _send_zpl_batch_and_record_metrics(
     return succeeded_names
 
 
-def _print_pr_labels_by_names(label_names, user=None, **kwargs):
+def _print_pr_labels_by_names(label_names, user=None, template_name=None, **kwargs):
     if not label_names:
         return
 
@@ -775,6 +814,7 @@ def _print_pr_labels_by_names(label_names, user=None, **kwargs):
 
     zpl_batch = []
     lbl_names = []
+    has_pr_template: bool | None = None
 
     for data in frappe.get_all(
         doctype="KTA Stock Label",
@@ -791,6 +831,7 @@ def _print_pr_labels_by_names(label_names, user=None, **kwargs):
             "gr_posting_date",
             "quality_ref",
             "do_not_split",
+            "reference_doctype",
             "reference_name",
             "batch",
             "label_type",
@@ -808,12 +849,30 @@ def _print_pr_labels_by_names(label_names, user=None, **kwargs):
         data.stock_uom = data.uom
         data.batch_no = data.batch
         data.sut_no = data.sut_barcode
+        if (
+            not (data.get("supplier_delivery_note") or "").strip()
+            and data.get("reference_name")
+        ):
+            data.supplier_delivery_note = data.reference_name
         data.print_date = frappe.utils.nowdate()
         data.qty = ZebraPrinterManager.format_qty(data.qty)
 
-        # Use the new label_type as template name (Depo Giriş Etiketi or İş Emri Etiketi)
-        template_name = data.label_type or "Depo Giriş Etiketi"
-        formatted_data = ZebraPrinterManager.format_data(template_name, data)
+        if (
+            not template_name
+            and data.get("reference_doctype") == "Purchase Receipt"
+            and (data.get("label_type") or "Depo Giriş Etiketi") == "Depo Giriş Etiketi"
+            and has_pr_template is None
+        ):
+            has_pr_template = bool(
+                frappe.db.exists("KTA Zebra Templates", PURCHASE_RECEIPT_TEMPLATE)
+            )
+
+        resolved_template = _resolve_label_template(
+            data,
+            template_override=template_name,
+            has_pr_template=has_pr_template,
+        )
+        formatted_data = ZebraPrinterManager.format_data(resolved_template, data)
 
         zpl_batch.append(formatted_data)
         lbl_names.append(data.name)
@@ -892,6 +951,7 @@ def enqueue_print_label_chunks(
     *,
     now: bool | None = None,
     enqueue_after_commit: bool | None = None,
+    template_name: str | None = None,
 ) -> dict:
     if isinstance(label_names, str):
         import json
@@ -910,14 +970,19 @@ def enqueue_print_label_chunks(
     )
     for idx in range(0, len(cleaned_names), ENQUEUE_PRINT_CHUNK_SIZE):
         chunk = cleaned_names[idx : idx + ENQUEUE_PRINT_CHUNK_SIZE]
+        enqueue_kwargs = {
+            "label_names": chunk,
+            "user": target_user,
+            "queue": ENQUEUE_PRINT_QUEUE,
+            "timeout": ENQUEUE_PRINT_JOB_TIMEOUT,
+            "now": run_now,
+            "enqueue_after_commit": after_commit,
+        }
+        if template_name:
+            enqueue_kwargs["template_name"] = template_name
         frappe.enqueue(
             "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
-            label_names=chunk,
-            user=target_user,
-            queue=ENQUEUE_PRINT_QUEUE,
-            timeout=ENQUEUE_PRINT_JOB_TIMEOUT,
-            now=run_now,
-            enqueue_after_commit=after_commit,
+            **enqueue_kwargs,
         )
 
     return {"queued": len(cleaned_names), "label_names": cleaned_names}
@@ -949,9 +1014,13 @@ def enqueue_stock_entry_label_print(
 
 @frappe.whitelist()
 def enqueue_print_labels_by_names(
-    label_names: list[str | int] | str, user: str | None = None
+    label_names: list[str | int] | str,
+    user: str | None = None,
+    template_name: str | None = None,
 ) -> dict:
-    return enqueue_print_label_chunks(label_names, user=user)
+    return enqueue_print_label_chunks(
+        label_names, user=user, template_name=template_name
+    )
 
 
 def _get_bundle_entries(
@@ -1118,4 +1187,8 @@ def print_stock_entry_labels(stock_entry):
     if created_or_updated_names:
         if not frappe.flags.in_test:
             frappe.db.commit()
-        _print_pr_labels_by_names(created_or_updated_names, user=frappe.session.user)
+        _print_pr_labels_by_names(
+            created_or_updated_names,
+            user=frappe.session.user,
+            template_name=template,
+        )

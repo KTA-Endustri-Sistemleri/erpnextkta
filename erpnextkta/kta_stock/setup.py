@@ -188,7 +188,7 @@ def _ensure_stock_entry_type(cfg: dict):
                 "custom_etiket_sablonu": cfg["custom_etiket_sablonu"],
             }
         )
-        doc.insert(ignore_permissions=True)
+        doc.insert(ignore_permissions=True, ignore_links=True)
         return
 
     frappe.db.set_value(
