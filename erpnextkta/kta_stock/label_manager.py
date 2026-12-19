@@ -14,22 +14,34 @@ ENQUEUE_PRINT_QUEUE = "short"
 ENQUEUE_PRINT_CHUNK_SIZE = 50
 ENQUEUE_PRINT_JOB_TIMEOUT = 240
 PURCHASE_RECEIPT_TEMPLATE = "Purchase Receipt"
+STOCK_RECONCILIATION_TEMPLATE = "Stock Reconciliation"
 
 
 def _resolve_label_template(
     data,
     template_override: str | None = None,
     *,
+    source_doctype: str | None = None,
     has_pr_template: bool | None = None,
+    has_sr_template: bool | None = None,
 ) -> str:
     if template_override:
         return template_override
 
     label_type = data.get("label_type") or "Depo Giriş Etiketi"
-    if (
-        data.get("reference_doctype") == "Purchase Receipt"
-        and label_type == "Depo Giriş Etiketi"
-    ):
+    if label_type != "Depo Giriş Etiketi":
+        return label_type
+
+    effective_ref_dt = source_doctype or data.get("reference_doctype")
+    if effective_ref_dt == "Stock Reconciliation":
+        if has_sr_template is None:
+            has_sr_template = bool(
+                frappe.db.exists("KTA Zebra Templates", STOCK_RECONCILIATION_TEMPLATE)
+            )
+        if has_sr_template:
+            return STOCK_RECONCILIATION_TEMPLATE
+
+    if effective_ref_dt == "Purchase Receipt":
         if has_pr_template is None:
             has_pr_template = bool(
                 frappe.db.exists("KTA Zebra Templates", PURCHASE_RECEIPT_TEMPLATE)
@@ -785,7 +797,14 @@ def _send_zpl_batch_and_record_metrics(
     return succeeded_names
 
 
-def _print_pr_labels_by_names(label_names, user=None, template_name=None, **kwargs):
+def _print_pr_labels_by_names(
+    label_names,
+    user=None,
+    template_name=None,
+    source_doctype=None,
+    source_name=None,
+    **kwargs,
+):
     if not label_names:
         return
 
@@ -815,6 +834,7 @@ def _print_pr_labels_by_names(label_names, user=None, template_name=None, **kwar
     zpl_batch = []
     lbl_names = []
     has_pr_template: bool | None = None
+    has_sr_template: bool | None = None
 
     for data in frappe.get_all(
         doctype="KTA Stock Label",
@@ -857,21 +877,31 @@ def _print_pr_labels_by_names(label_names, user=None, template_name=None, **kwar
         data.print_date = frappe.utils.nowdate()
         data.qty = ZebraPrinterManager.format_qty(data.qty)
 
+        effective_ref_dt = source_doctype or data.get("reference_doctype")
         if (
             not template_name
-            and data.get("reference_doctype") == "Purchase Receipt"
             and (data.get("label_type") or "Depo Giriş Etiketi") == "Depo Giriş Etiketi"
-            and has_pr_template is None
         ):
-            has_pr_template = bool(
-                frappe.db.exists("KTA Zebra Templates", PURCHASE_RECEIPT_TEMPLATE)
-            )
+            if effective_ref_dt == "Stock Reconciliation" and has_sr_template is None:
+                has_sr_template = bool(
+                    frappe.db.exists(
+                        "KTA Zebra Templates", STOCK_RECONCILIATION_TEMPLATE
+                    )
+                )
+            elif effective_ref_dt == "Purchase Receipt" and has_pr_template is None:
+                has_pr_template = bool(
+                    frappe.db.exists("KTA Zebra Templates", PURCHASE_RECEIPT_TEMPLATE)
+                )
 
         resolved_template = _resolve_label_template(
             data,
             template_override=template_name,
+            source_doctype=source_doctype,
             has_pr_template=has_pr_template,
+            has_sr_template=has_sr_template,
         )
+        if resolved_template == STOCK_RECONCILIATION_TEMPLATE and source_name:
+            data.gr_number = source_name
         formatted_data = ZebraPrinterManager.format_data(resolved_template, data)
 
         zpl_batch.append(formatted_data)
@@ -952,6 +982,8 @@ def enqueue_print_label_chunks(
     now: bool | None = None,
     enqueue_after_commit: bool | None = None,
     template_name: str | None = None,
+    source_doctype: str | None = None,
+    source_name: str | None = None,
 ) -> dict:
     if isinstance(label_names, str):
         import json
@@ -980,6 +1012,10 @@ def enqueue_print_label_chunks(
         }
         if template_name:
             enqueue_kwargs["template_name"] = template_name
+        if source_doctype:
+            enqueue_kwargs["source_doctype"] = source_doctype
+        if source_name:
+            enqueue_kwargs["source_name"] = source_name
         frappe.enqueue(
             "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
             **enqueue_kwargs,
@@ -1017,9 +1053,15 @@ def enqueue_print_labels_by_names(
     label_names: list[str | int] | str,
     user: str | None = None,
     template_name: str | None = None,
+    source_doctype: str | None = None,
+    source_name: str | None = None,
 ) -> dict:
     return enqueue_print_label_chunks(
-        label_names, user=user, template_name=template_name
+        label_names,
+        user=user,
+        template_name=template_name,
+        source_doctype=source_doctype,
+        source_name=source_name,
     )
 
 
