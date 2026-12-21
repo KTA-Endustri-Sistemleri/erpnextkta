@@ -707,7 +707,11 @@ class TestStockReconciliationRelabeling(KTABaseTestCase):
         self.assertEqual(direct_res["stock_entries"], [])
         self.assertEqual(len(direct_res["labels"]), 1)
         self.assertEqual(frappe.db.count("Stock Entry"), se_count_before)
-        mock_enqueue.assert_called_once_with(direct_res["labels"])
+        mock_enqueue.assert_called_once_with(
+            direct_res["labels"],
+            source_doctype="Stock Reconciliation",
+            source_name=sr.name,
+        )
 
         # 2) Draft Stock Reconciliation lock on parent group warehouse -> Package Split succeeds for Manager
         draft_lock_sr = frappe.get_doc(
@@ -765,7 +769,11 @@ class TestStockReconciliationRelabeling(KTABaseTestCase):
         self.assertEqual(se_doc.docstatus, 1)
         self.assertEqual(se_doc.stock_entry_type, "Package Split")
         self.assertEqual(len(split_res["labels"]), 2)
-        mock_enqueue_split.assert_called_once_with(split_res["labels"])
+        mock_enqueue_split.assert_called_once_with(
+            split_res["labels"],
+            source_doctype="Stock Reconciliation",
+            source_name=sr.name,
+        )
         self.assertEqual(get_batch_ledger_balances(item_code, legacy_batch), [])
 
     def test_preview_supports_work_order_label_type(self):

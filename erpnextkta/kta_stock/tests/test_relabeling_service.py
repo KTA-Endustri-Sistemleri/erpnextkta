@@ -272,13 +272,13 @@ class TestRelabelingService(KTABaseTestCase):
         self.assertEqual(return_type.purpose, "Material Transfer")
         self.assertEqual(cint(return_type.is_standard), 0)
         self.assertEqual(cint(return_type.custom_etiket_basilabilir), 1)
-        self.assertEqual(return_type.custom_etiket_sablonu, "Depo Giriş Etiketi")
+        self.assertEqual(return_type.custom_etiket_sablonu, "Stock Transfer")
 
         split_type = frappe.get_doc("Stock Entry Type", "Package Split")
         self.assertEqual(split_type.purpose, "Repack")
         self.assertEqual(cint(split_type.is_standard), 0)
         self.assertEqual(cint(split_type.custom_etiket_basilabilir), 1)
-        self.assertEqual(split_type.custom_etiket_sablonu, "Depo Giriş Etiketi")
+        self.assertEqual(split_type.custom_etiket_sablonu, "Stock Transfer")
 
         repack_type = frappe.get_doc("Stock Entry Type", "Repack")
         self.assertEqual(cint(repack_type.is_standard), 1)
@@ -896,7 +896,7 @@ class TestRelabelingService(KTABaseTestCase):
         self.assertEqual(merge_type.purpose, "Repack")
         self.assertEqual(cint(merge_type.is_standard), 0)
         self.assertEqual(cint(merge_type.custom_etiket_basilabilir), 1)
-        self.assertEqual(merge_type.custom_etiket_sablonu, "Depo Giriş Etiketi")
+        self.assertEqual(merge_type.custom_etiket_sablonu, "Stock Transfer")
 
     def test_create_package_merge_repack_same_base_lot_inherits_meta_and_min_expiry(
         self,
