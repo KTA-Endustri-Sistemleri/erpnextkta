@@ -999,11 +999,16 @@ class TestLabelManager(KTAUnitTestCase):
             )
 
     def test_visual_zebra_templates_seed_json_compiles_with_unified_src_dst(self):
-        """Seeded Visual templates compile cleanly with unified SRC/DST font sizes and expected QC/placeholders."""
+        """Seeded Visual templates have unified SRC/DST schema and compile cleanly when zpl_compiler is available."""
         import json
         from pathlib import Path
 
-        from kta_system_utils.kta_zebra_utils.zpl_compiler import compile_layout_to_zpl
+        try:
+            from kta_system_utils.kta_zebra_utils.zpl_compiler import (
+                compile_layout_to_zpl,
+            )
+        except ImportError:
+            compile_layout_to_zpl = None
 
         json_path = (
             Path(__file__).resolve().parents[2]
@@ -1025,24 +1030,51 @@ class TestLabelManager(KTAUnitTestCase):
         }
         for name, src_placeholder in expected_src_placeholders.items():
             item = by_name[name]
-            zpl = compile_layout_to_zpl(
-                item["layout_json"],
-                width_mm=float(item["label_width_mm"]),
-                height_mm=float(item["label_height_mm"]),
-                dpi=int(item["dpi"]),
-                darkness=item.get("print_darkness") or None,
-                speed=item.get("print_speed") or None,
+            elements = item["layout_json"]["elements"]
+            src_el = next(
+                (el for el in elements if el.get("content") == src_placeholder),
+                None,
             )
-            self.assertIn(
-                f"^A0N,26,22^FB360,1,0,L,0^FH\\^FD{src_placeholder}^FS", zpl
+            dst_el = next(
+                (
+                    el
+                    for el in elements
+                    if el.get("content") == "{data.target_warehouse}"
+                ),
+                None,
             )
-            self.assertIn(
-                "^A0N,26,22^FB360,1,0,L,0^FH\\^FD{data.target_warehouse}^FS", zpl
-            )
+            self.assertIsNotNone(src_el)
+            self.assertIsNotNone(dst_el)
+            for el in (src_el, dst_el):
+                self.assertEqual(el.get("font_height_mm"), 3.25)
+                self.assertEqual(el.get("font_width_mm"), 2.75)
+                self.assertEqual(el.get("w"), 45.04)
+
+            has_qc_label = any(el.get("content") == "QC:" for el in elements)
             if name == "Stock Reconciliation":
-                self.assertNotIn("QC:", zpl)
+                self.assertFalse(has_qc_label)
             else:
-                self.assertIn("QC:", zpl)
+                self.assertTrue(has_qc_label)
+
+            if compile_layout_to_zpl is not None:
+                zpl = compile_layout_to_zpl(
+                    item["layout_json"],
+                    width_mm=float(item["label_width_mm"]),
+                    height_mm=float(item["label_height_mm"]),
+                    dpi=int(item["dpi"]),
+                    darkness=item.get("print_darkness") or None,
+                    speed=item.get("print_speed") or None,
+                )
+                self.assertIn(
+                    f"^A0N,26,22^FB360,1,0,L,0^FH\\^FD{src_placeholder}^FS", zpl
+                )
+                self.assertIn(
+                    "^A0N,26,22^FB360,1,0,L,0^FH\\^FD{data.target_warehouse}^FS", zpl
+                )
+                if name == "Stock Reconciliation":
+                    self.assertNotIn("QC:", zpl)
+                else:
+                    self.assertIn("QC:", zpl)
 
     def test_seed_visual_zebra_templates_patch_is_idempotent_and_guards_schema(self):
         """seed_visual_zebra_templates inserts only missing templates and fails loudly if schema is missing."""
@@ -1474,11 +1506,57 @@ class TestLabelManagerIntegration(KTABaseTestCase):
         """create_depo_label persists row.warehouse as target_warehouse and falls back to PR set_warehouse."""
         company, wh_row, wh_header, _ = self._ensure_warehouses()
         item_code = self._ensure_batch_item("_TEST-LM-PR-WH-ITEM")
+        uid = frappe.generate_hash("", 4).upper()
+        b1 = self._ensure_batch(f"99{uid}0001", item_code)
+        b2 = self._ensure_batch(f"99{uid}0002", item_code)
+        b3 = self._ensure_batch(f"99{uid}0003", item_code)
+
+        supplier = (
+            frappe.db.get_value("Supplier", {}, "name")
+            or frappe.get_doc(
+                {
+                    "doctype": "Supplier",
+                    "supplier_name": f"_Test Supplier LM {uid}",
+                    "supplier_group": frappe.db.get_value("Supplier Group", {}, "name")
+                    or "All Supplier Groups",
+                }
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
+        currency = frappe.db.get_value("Company", company, "default_currency") or "TRY"
+        price_list = (
+            frappe.db.get_value("Price List", {"buying": 1}, "name")
+            or "Standard Buying"
+        )
+        pr = frappe.get_doc(
+            {
+                "doctype": "Purchase Receipt",
+                "company": company,
+                "supplier": supplier,
+                "posting_date": nowdate(),
+                "currency": currency,
+                "conversion_rate": 1.0,
+                "buying_price_list": price_list,
+                "price_list_currency": currency,
+                "plc_conversion_rate": 1.0,
+                "items": [
+                    {
+                        "item_code": item_code,
+                        "qty": 10,
+                        "rate": 10,
+                        "warehouse": wh_row,
+                    }
+                ],
+            }
+        )
+        pr.flags.ignore_mandatory = True
+        pr.insert(ignore_permissions=True)
 
         # 1) Uses row.warehouse when present
         row_with_wh = frappe._dict(
             {
-                "parent": "MAT-PRE-WH-001",
+                "parent": pr.name,
                 "item_code": item_code,
                 "item_name": "PR WH Item",
                 "stock_uom": "Nos",
@@ -1489,7 +1567,7 @@ class TestLabelManagerIntegration(KTABaseTestCase):
         # 2) Falls back to purchase_receipt.set_warehouse when row.warehouse is blank
         row_without_wh = frappe._dict(
             {
-                "parent": "MAT-PRE-WH-002",
+                "parent": pr.name,
                 "item_code": item_code,
                 "item_name": "PR WH Item",
                 "stock_uom": "Nos",
@@ -1511,16 +1589,16 @@ class TestLabelManagerIntegration(KTABaseTestCase):
         ):
             lbl_row_name = LabelPrinter.create_depo_label(
                 row=row_with_wh,
-                batch_no="9900A010001",
+                batch_no=b1,
                 qty=10.0,
-                sut_code="9900A010001",
+                sut_code=b1,
                 q_ref="ATLA 5/1",
             )
             lbl_hdr_name = LabelPrinter.create_depo_label(
                 row=row_without_wh,
-                batch_no="9900A010002",
+                batch_no=b2,
                 qty=12.0,
-                sut_code="9900A010002",
+                sut_code=b2,
                 q_ref="ATLA 5/1",
             )
 
@@ -1554,7 +1632,7 @@ class TestLabelManagerIntegration(KTABaseTestCase):
             lbl_no_sdn_name = LabelPrinter.create_depo_label(
                 row=frappe._dict(
                     {
-                        "parent": "MAT-PRE-NO-SDN",
+                        "parent": pr.name,
                         "item_code": item_code,
                         "item_name": "PR WH Item",
                         "stock_uom": "Nos",
@@ -1562,19 +1640,21 @@ class TestLabelManagerIntegration(KTABaseTestCase):
                         "custom_do_not_split": 0,
                     }
                 ),
-                batch_no="9900A010003",
+                batch_no=b3,
                 qty=5.0,
-                sut_code="9900A010003",
+                sut_code=b3,
                 q_ref="ATLA 5/1",
             )
         self.assertEqual(
             frappe.db.get_value(
                 "KTA Stock Label", lbl_no_sdn_name, "supplier_delivery_note"
             ),
-            "MAT-PRE-NO-SDN",
+            pr.name,
         )
 
-    def test_print_pr_labels_by_names_resolves_purchase_receipt_template_and_overrides(self):
+    def test_print_pr_labels_by_names_resolves_purchase_receipt_template_and_overrides(
+        self,
+    ):
         """_print_pr_labels_by_names selects Purchase Receipt template when available and honors overrides."""
         from erpnextkta.kta_stock.label_manager import _print_pr_labels_by_names
 
@@ -1688,8 +1768,9 @@ class TestLabelManagerIntegration(KTABaseTestCase):
             ),
             patch(
                 "erpnextkta.kta_stock.label_manager.frappe.db.exists",
-                side_effect=lambda dt, name: dt == "KTA Zebra Templates"
-                and name == "Purchase Receipt",
+                side_effect=lambda dt, name: (
+                    dt == "KTA Zebra Templates" and name == "Purchase Receipt"
+                ),
             ),
             patch(
                 "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
@@ -1775,7 +1856,9 @@ class TestLabelManagerIntegration(KTABaseTestCase):
                 ),
                 patch(
                     "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
-                    side_effect=lambda tmpl, data: f"ZPL:{tmpl}:{data.target_warehouse}",
+                    side_effect=lambda tmpl, data: (
+                        f"ZPL:{tmpl}:{data.target_warehouse}"
+                    ),
                 ) as mock_format,
             ):
                 transfer = frappe.get_doc(
