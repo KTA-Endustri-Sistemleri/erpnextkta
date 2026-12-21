@@ -1,6 +1,6 @@
 [project]
 name = "erpnextkta"
-version = "4.18.1"
+version = "4.19.0"
 authors = [
     { name = "KTA Endüstri Sistemleri", email = "info@kta-endustri.com.tr" }
 ]

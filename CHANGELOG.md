@@ -3,6 +3,87 @@
 
 
 
+## 🚀 v4.19.0 (2026-12-21)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **pda**: return 302 HTTPException redirect in before_request PIN guard
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **stock**: use Stock Transfer zebra template and add visual templates seed patch
+      
+      
+    
+      
+      
+        
+- **stock**: use Stock Reconciliation zebra template with document source reference
+      
+      
+    
+      
+      
+        
+- **stock**: integrate Purchase Receipt zebra template and dynamic Stock Entry template link
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Testing
+
+    
+      
+      
+        
+- **stock**: align label template and relabeling tests with visual templates
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.18.1 (2026-12-18)
 
 
