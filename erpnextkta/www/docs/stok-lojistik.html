@@ -231,6 +231,13 @@
           <li>Partisiz (<code>has_batch_no = 0</code>) satırlar atlanarak sayılır (<code>skipped_non_batch_count</code>). Basılacak pozitif partili kalemi olmayan taslaklar <code>skipped_docs</code>, onaylı/eksik belgeler veya hata veren belgeler ise diğer belgeleri durdurmadan izole biçimde <code>failed_docs</code> listesinde sonuç banner'ında raporlanır.</li>
         </ul>
       </li>
+      <li><strong>Standart Liste Görünümü Toplu Aksiyonu (<code>/app/stock-reconciliation</code> &rarr; <em>Actions &rarr; Taslak Etiketlerini Toplu Bas</em>):</strong>
+        <ul>
+          <li><code>erpnextkta/public/js/stock_reconciliation_list.js</code> (<code>hooks.py:doctype_list_js</code> üzerinden kayıtlı) ile standart <code>Stock Reconciliation</code> liste görünümünden aynı <code>bulk_print_draft_stock_reconciliations</code> uç noktası tetiklenebilir.</li>
+          <li>Seçili belgeler <strong>görünür liste sırasıyla</strong> işlenir. Taslak olmayan seçimler otomatik olarak göz ardı edilir ve onay penceresinde uyarı notu gösterilir; hiç Taslak belge seçilmemişse işlem başlatılmaz.</li>
+          <li>Taslak belgeler onaylanmadan (<code>docstatus = 0</code>) taslakta kaydedilip <code>LEGACY</code> partiler standart <code>7+4</code> koli formatına çevrilir; işlem sonunda özet bildirim (<code>frappe.show_alert</code>) ve varsa <code>Toplu Taslak Baskı Özeti</code> penceresinde <code>processed_docs</code> özetiyle birlikte <code>skipped_non_batch_count</code>, <code>skipped_docs</code> (<strong>Atlanan Belgeler</strong>) ve <code>failed_docs</code> (<strong>Hatalı Belgeler</strong>) detayları gösterilir.</li>
+        </ul>
+      </li>
       <li><strong>Belge Satır Sırası Koruması (<code>_print_pr_labels_by_names</code>):</strong> Zebra etiket baskısında kayıtlar <code>KTA Stock Label.creation</code> zamanına göre değil, doğrudan çağıranın ilettiği tekilleştirilmiş sıraya göre yeniden dizilerek yazdırılır. Bu sayede toplu ve tekli sayım baskılarında etiketler tam olarak <strong>seçilen belge sırası &rarr; belge satır (<code>idx</code>) sırası</strong> ile çıkar.</li>
       <li><strong>Onaylı (<code>Submitted / docstatus = 1</code>) Belgede — <em>Etiketleri Güncelle ve Bas</em>:</strong> Bölünmeyen standart kutuların <code>KTA Stock Label</code> kayıtları doğrudan güncellenip yazdırılır; çoklu kutu bölmesi veya <code>LEGACY</code> dönüşümlerinde ise arka planda otomatik <code>Stock Entry (Package Split)</code> fişleri kesilir. Sistem destekli bu düzeltmeler taslak sayım depo kilidini güvenli biçimde aşar.</li>
     </ul>

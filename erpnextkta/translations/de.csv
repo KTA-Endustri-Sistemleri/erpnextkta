@@ -2606,3 +2606,12 @@ Toplu Taslak Baskı Tamamlandı:,Sammeldruck der Entwürfe Abgeschlossen:
 Partisiz olduğu için atlanan kalem: {0},Übersprungene Artikel ohne Charge: {0}
 Atlanan Belgeler:,Übersprungene Belege:
 Hatalı Belgeler:,Fehlgeschlagene Belege:
+Taslak Etiketlerini Toplu Bas,Sammeldruck für Entwurfsetiketten
+Lütfen en az bir Taslak (Draft) sayım belgesi seçin.,Bitte wählen Sie mindestens einen Entwurfs-Zählbeleg aus.
+"Seçili {0} taslak sayım belgesi taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri liste ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?",Die {0} ausgewählten Entwurfs-Zählbelege werden als Entwurf gespeichert (LEGACY-Chargen werden ohne Buchen in Standard-7+4-Gebinde umgewandelt) und alle Etiketten werden in Listen- und Zeilenreihenfolge an den Zebra-Drucker gesendet. Möchten Sie fortfahren?
+Not: Seçili {0} adet taslak olmayan belge işleme alınmayacaktır.,Hinweis: {0} ausgewählte nicht im Entwurfsstatus befindliche Belege werden nicht verarbeitet.
+Taslak belgeler kaydediliyor ve etiketler kuyruğa alınıyor...,Entwurfsbelege werden gespeichert und Etiketten werden eingereiht...
+Toplu Taslak Baskı Özeti,Zusammenfassung des Sammeldrucks
+Partisiz olduğu için atlanan satır sayısı: {0},Anzahl der übersprungenen Zeilen ohne Charge: {0}
+Atlanan Belgeler,Übersprungene Belege
+Hatalı Belgeler,Fehlgeschlagene Belege
