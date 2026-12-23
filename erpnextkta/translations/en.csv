@@ -2626,3 +2626,4 @@ Toplu Taslak Baskı Özeti,Bulk Draft Print Summary
 Partisiz olduğu için atlanan satır sayısı: {0},Number of rows skipped because they have no batch: {0}
 Atlanan Belgeler,Skipped Documents
 Hatalı Belgeler,Failed Documents
+Baskı sırası: {0},Print order: {0}
