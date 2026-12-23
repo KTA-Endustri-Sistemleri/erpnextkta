@@ -385,6 +385,52 @@ class TestLabelManager(KTAUnitTestCase):
                 ("LBL-1", "LBL-2", "LBL-3"),
             )
 
+    def test_print_pr_labels_by_names_preserves_caller_order_over_creation_order(self):
+        """_print_pr_labels_by_names sends labels in exact deduplicated caller order regardless of DB order."""
+        from erpnextkta.kta_stock.label_manager import _print_pr_labels_by_names
+
+        db_rows = [
+            frappe._dict(
+                {
+                    "name": name,
+                    "item_code": "ITEM-001",
+                    "qty": 10.0,
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            )
+            for name in ["LBL-OLD", "LBL-MID", "LBL-NEW"]
+        ]
+        caller_order = ["LBL-NEW", "LBL-OLD", "LBL-MID"]
+        mock_printer = MagicMock()
+        mock_printer.send_batch.return_value = []
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=mock_printer,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
+                side_effect=str,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                side_effect=lambda tmpl, data: f"ZPL:{data.name}",
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                return_value=db_rows,
+            ) as mock_get_all,
+        ):
+            _print_pr_labels_by_names(caller_order, user="test@example.com")
+
+        self.assertNotIn("order_by", mock_get_all.call_args.kwargs)
+        mock_printer.send_batch.assert_called_once_with(
+            data_list=["ZPL:LBL-NEW", "ZPL:LBL-OLD", "ZPL:LBL-MID"],
+            label_doctype="KTA Stock Label",
+            label_names=["LBL-NEW", "LBL-OLD", "LBL-MID"],
+        )
+
     def test_reprint_depo_label_enqueues_with_central_queue_and_timeout(self):
         """reprint_depo_label delegates to enqueue_print_label_chunks with central queue and 240s timeout."""
         from erpnextkta.kta_stock.label_manager import (

@@ -1789,3 +1789,20 @@ Aşağıdaki {0} koli için Zebra yazıcıdan güncel etiket basılacaktır. Sto
 Yazıcı,Yazıcı
 Etiketleri Bas ({0}),Etiketleri Bas ({0})
 Etiketi Bas,Etiketi Bas
+En az bir Taslak sayım belgesi seçilmelidir.,En az bir Taslak sayım belgesi seçilmelidir.
+Kullanıcı için aktif Zebra yazıcı bulunamadı. Lütfen yazıcı ayarlarınızı kontrol edin.,Kullanıcı için aktif Zebra yazıcı bulunamadı. Lütfen yazıcı ayarlarınızı kontrol edin.
+Sayım belgesi bulunamadı.,Sayım belgesi bulunamadı.
+Yalnızca Taslak (Draft) sayım belgeleri toplu yazdırılabilir.,Yalnızca Taslak (Draft) sayım belgeleri toplu yazdırılabilir.
+Basılacak partili pozitif kalem bulunamadı.,Basılacak partili pozitif kalem bulunamadı.
+Tüm Taslakları Seç ({0}),Tüm Taslakları Seç ({0})
+Toplu basım için seç: {0},Toplu basım için seç: {0}
+{0} taslak · ~{1} pozitif kalem,{0} taslak · ~{1} pozitif kalem
+Seçili {0} Taslağı Kaydet & Bas,Seçili {0} Taslağı Kaydet & Bas
+"Seçili {0} taslak sayım belgesi (~{1} pozitif kalem) taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri belge ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?","Seçili {0} taslak sayım belgesi (~{1} pozitif kalem) taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri belge ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?"
+"Toplu taslak baskı tamamlandı: {0} belge işlendi, {1} etiket kuyruğa alındı.","Toplu taslak baskı tamamlandı: {0} belge işlendi, {1} etiket kuyruğa alındı."
+Toplu taslak baskı sırasında bir hata oluştu.,Toplu taslak baskı sırasında bir hata oluştu.
+Toplu Taslak Baskı Tamamlandı:,Toplu Taslak Baskı Tamamlandı:
+{0} belge işlendi · {1} etiket oluşturuldu/güncellendi · {2} baskı kuyruğa alındı.,{0} belge işlendi · {1} etiket oluşturuldu/güncellendi · {2} baskı kuyruğa alındı.
+Partisiz olduğu için atlanan kalem: {0},Partisiz olduğu için atlanan kalem: {0}
+Atlanan Belgeler:,Atlanan Belgeler:
+Hatalı Belgeler:,Hatalı Belgeler:

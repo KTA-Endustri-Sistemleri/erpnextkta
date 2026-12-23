@@ -1211,3 +1211,160 @@ def relabel_submitted_stock_reconciliation(
         "labels": label_names,
         "queued_print_count": queued_print_count,
     }
+
+
+def _parse_stock_reconciliation_names(
+    stock_reconciliations: list[str] | str,
+) -> list[str]:
+    if isinstance(stock_reconciliations, str):
+        parsed = (
+            json.loads(stock_reconciliations) if stock_reconciliations.strip() else []
+        )
+    else:
+        parsed = list(stock_reconciliations or [])
+
+    if not isinstance(parsed, list):
+        frappe.throw(
+            _("En az bir Taslak sayım belgesi seçilmelidir."),
+            frappe.ValidationError,
+        )
+
+    ordered_names = list(
+        dict.fromkeys(str(name).strip() for name in parsed if str(name or "").strip())
+    )
+    if not ordered_names:
+        frappe.throw(
+            _("En az bir Taslak sayım belgesi seçilmelidir."),
+            frappe.ValidationError,
+        )
+    return ordered_names
+
+
+def _build_bulk_draft_selected_items(rows: list[dict]) -> tuple[list[dict], int]:
+    selected_items: list[dict] = []
+    skipped_non_batch = 0
+
+    for r in rows or []:
+        if flt(r.get("qty")) <= 0:
+            continue
+        if not cint(r.get("has_batch_no")):
+            skipped_non_batch += 1
+            continue
+
+        selected_items.append(
+            {
+                "row_name": r["row_name"],
+                "item_code": r["item_code"],
+                "warehouse": r["warehouse"],
+                "source_batch": r.get("batch_no") or None,
+                "qty": flt(r["qty"]),
+                "convert_legacy": 1
+                if (not r.get("is_standard_batch") or r.get("is_legacy"))
+                else 0,
+                "box_splits": [flt(r["qty"])],
+            }
+        )
+
+    return selected_items, skipped_non_batch
+
+
+@frappe.whitelist(methods=["POST"])
+def bulk_print_draft_stock_reconciliations(
+    stock_reconciliations: list[str] | str,
+) -> dict:
+    """Save/standardize Draft Stock Reconciliations in caller order and print labels without submitting."""
+    frappe.has_permission("Stock Reconciliation", "write", throw=True)
+    ordered_sr_names = _parse_stock_reconciliation_names(stock_reconciliations)
+
+    from kta_system_utils.kta_zebra_utils.printer_manager import ZebraPrinterManager
+
+    if not ZebraPrinterManager.get_printer_for_user(user=frappe.session.user):
+        frappe.throw(
+            _(
+                "Kullanıcı için aktif Zebra yazıcı bulunamadı. Lütfen yazıcı ayarlarınızı kontrol edin."
+            ),
+            frappe.ValidationError,
+        )
+
+    processed_docs: list[dict] = []
+    skipped_docs: list[dict] = []
+    failed_docs: list[dict] = []
+    total_labels = 0
+    total_queued = 0
+    skipped_non_batch_count = 0
+
+    for sr_name in ordered_sr_names:
+        try:
+            doc_meta = frappe.db.get_value(
+                "Stock Reconciliation",
+                sr_name,
+                ["name", "docstatus"],
+                as_dict=True,
+            )
+            if not doc_meta:
+                failed_docs.append(
+                    {"name": sr_name, "error": _("Sayım belgesi bulunamadı.")}
+                )
+                continue
+
+            if cint(doc_meta.docstatus) != 0:
+                failed_docs.append(
+                    {
+                        "name": sr_name,
+                        "error": _(
+                            "Yalnızca Taslak (Draft) sayım belgeleri toplu yazdırılabilir."
+                        ),
+                    }
+                )
+                continue
+
+            preview = get_stock_reconciliation_label_preview(sr_name)
+            selected_items, doc_skipped_non_batch = _build_bulk_draft_selected_items(
+                preview.get("rows") or []
+            )
+            skipped_non_batch_count += doc_skipped_non_batch
+
+            if not selected_items:
+                skipped_docs.append(
+                    {
+                        "name": sr_name,
+                        "reason": _("Basılacak partili pozitif kalem bulunamadı."),
+                        "skipped_non_batch_count": doc_skipped_non_batch,
+                    }
+                )
+                continue
+
+            res = submit_and_print_stock_reconciliation(
+                stock_reconciliation=sr_name,
+                selected_items=selected_items,
+                print_labels=1,
+                submit_doc=0,
+            )
+            label_count = len(res.get("labels") or [])
+            queued_count = cint(res.get("queued_print_count"))
+            processed_docs.append(
+                {
+                    "name": sr_name,
+                    "label_count": label_count,
+                    "queued_print_count": queued_count,
+                    "skipped_non_batch_count": doc_skipped_non_batch,
+                }
+            )
+            total_labels += label_count
+            total_queued += queued_count
+        except Exception as exc:  # noqa: BLE001
+            frappe.log_error(
+                title=f"Bulk Draft SR Print Error: {sr_name}",
+                message=frappe.get_traceback(),
+            )
+            failed_docs.append({"name": sr_name, "error": str(exc)})
+
+    return {
+        "processed_docs": processed_docs,
+        "skipped_docs": skipped_docs,
+        "failed_docs": failed_docs,
+        "total_docs": len(processed_docs),
+        "total_labels": total_labels,
+        "total_queued": total_queued,
+        "skipped_non_batch_count": skipped_non_batch_count,
+    }

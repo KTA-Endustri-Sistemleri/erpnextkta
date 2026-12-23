@@ -2600,3 +2600,20 @@ Aşağıdaki {0} koli için Zebra yazıcıdan güncel etiket basılacaktır. Sto
 Yazıcı,Printer
 Etiketleri Bas ({0}),Print Labels ({0})
 Etiketi Bas,Print Label
+En az bir Taslak sayım belgesi seçilmelidir.,At least one Draft Stock Reconciliation document must be selected.
+Kullanıcı için aktif Zebra yazıcı bulunamadı. Lütfen yazıcı ayarlarınızı kontrol edin.,No active Zebra printer found for the user. Please check your printer settings.
+Sayım belgesi bulunamadı.,Stock Reconciliation document not found.
+Yalnızca Taslak (Draft) sayım belgeleri toplu yazdırılabilir.,Only Draft Stock Reconciliation documents can be bulk printed.
+Basılacak partili pozitif kalem bulunamadı.,No positive batch-tracked items found to print.
+Tüm Taslakları Seç ({0}),Select All Drafts ({0})
+Toplu basım için seç: {0},Select for bulk print: {0}
+{0} taslak · ~{1} pozitif kalem,{0} draft(s) · ~{1} positive item(s)
+Seçili {0} Taslağı Kaydet & Bas,Save & Print {0} Selected Draft(s)
+"Seçili {0} taslak sayım belgesi (~{1} pozitif kalem) taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri belge ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?",The {0} selected draft Stock Reconciliation document(s) (~{1} positive items) will be saved as Draft (converting LEGACY batches to standard 7+4 boxes without submitting) and all labels will be sent to the Zebra printer in document and row order. Do you want to continue?
+"Toplu taslak baskı tamamlandı: {0} belge işlendi, {1} etiket kuyruğa alındı.","Bulk draft printing completed: {0} document(s) processed, {1} label(s) queued."
+Toplu taslak baskı sırasında bir hata oluştu.,An error occurred during bulk draft printing.
+Toplu Taslak Baskı Tamamlandı:,Bulk Draft Printing Completed:
+{0} belge işlendi · {1} etiket oluşturuldu/güncellendi · {2} baskı kuyruğa alındı.,{0} document(s) processed · {1} label(s) created/updated · {2} print job(s) queued.
+Partisiz olduğu için atlanan kalem: {0},Non-batch items skipped: {0}
+Atlanan Belgeler:,Skipped Documents:
+Hatalı Belgeler:,Failed Documents:

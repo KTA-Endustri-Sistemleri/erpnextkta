@@ -223,6 +223,15 @@
           <li><strong>Sayımı Onayla ve Tamamla (<code>submit_doc=1</code>):</strong> Sayım operasyonunun tamamı bittiğinde <code>LEGACY</code> sıfırlama ve yeni kutu kırılımlarını kesinleştirir, belgeyi <code>docstatus = 1</code> ile resmi olarak stok defterine (<code>Stock Ledger</code>) işler ve etiketleri Zebra yazıcı kuyruğuna gönderir.</li>
         </ul>
       </li>
+      <li><strong>Çoklu Taslak Kaydet &amp; Etiket Bas (<code>bulk_print_draft_stock_reconciliations</code>):</strong>
+        <ul>
+          <li>Sol belge listesinde yalnızca <strong>Taslak (<code>docstatus = 0</code>)</strong> satırlarda görünen seçim kutuları veya üstteki <strong>Tüm Taslakları Seç</strong> (kısmi seçimde belirsiz/indeterminate durumlu) kontrolü ile birden fazla taslak sayım belgesi seçilebilir.</li>
+          <li>Alt kısımda açılan sabit aksiyon çubuğundan <strong>Seçili Taslakları Kaydet &amp; Bas</strong> tetiklendiğinde, işlem öncesinde aktif Zebra yazıcı kontrolü ve kullanıcı onayı (<code>frappe.confirm</code>) alınır.</li>
+          <li>Her seçili taslak belge <strong>onaylanmadan</strong> (<code>submit_doc=0</code>, <code>docstatus = 0</code> ve depo kilidi aktif kalarak) kaydedilir; standart dışı / <code>LEGACY</code> partiler standart <code>7+4</code> koli formatına çevrilip belgeye işlendikten sonra pozitif partili tüm kalemlerin etiketleri kuyruğa alınır.</li>
+          <li>Partisiz (<code>has_batch_no = 0</code>) satırlar atlanarak sayılır (<code>skipped_non_batch_count</code>). Basılacak pozitif partili kalemi olmayan taslaklar <code>skipped_docs</code>, onaylı/eksik belgeler veya hata veren belgeler ise diğer belgeleri durdurmadan izole biçimde <code>failed_docs</code> listesinde sonuç banner'ında raporlanır.</li>
+        </ul>
+      </li>
+      <li><strong>Belge Satır Sırası Koruması (<code>_print_pr_labels_by_names</code>):</strong> Zebra etiket baskısında kayıtlar <code>KTA Stock Label.creation</code> zamanına göre değil, doğrudan çağıranın ilettiği tekilleştirilmiş sıraya göre yeniden dizilerek yazdırılır. Bu sayede toplu ve tekli sayım baskılarında etiketler tam olarak <strong>seçilen belge sırası &rarr; belge satır (<code>idx</code>) sırası</strong> ile çıkar.</li>
       <li><strong>Onaylı (<code>Submitted / docstatus = 1</code>) Belgede — <em>Etiketleri Güncelle ve Bas</em>:</strong> Bölünmeyen standart kutuların <code>KTA Stock Label</code> kayıtları doğrudan güncellenip yazdırılır; çoklu kutu bölmesi veya <code>LEGACY</code> dönüşümlerinde ise arka planda otomatik <code>Stock Entry (Package Split)</code> fişleri kesilir. Sistem destekli bu düzeltmeler taslak sayım depo kilidini güvenli biçimde aşar.</li>
     </ul>
   </li>

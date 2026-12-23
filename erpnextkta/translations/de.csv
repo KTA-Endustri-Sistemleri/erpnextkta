@@ -2589,3 +2589,20 @@ Aşağıdaki {0} koli için Zebra yazıcıdan güncel etiket basılacaktır. Sto
 Yazıcı,Drucker
 Etiketleri Bas ({0}),Etiketten Drucken ({0})
 Etiketi Bas,Etikett Drucken
+En az bir Taslak sayım belgesi seçilmelidir.,Mindestens ein Entwurfs-Zählbeleg muss ausgewählt werden.
+Kullanıcı için aktif Zebra yazıcı bulunamadı. Lütfen yazıcı ayarlarınızı kontrol edin.,Kein aktiver Zebra-Drucker für den Benutzer gefunden. Bitte überprüfen Sie Ihre Druckereinstellungen.
+Sayım belgesi bulunamadı.,Zählbeleg nicht gefunden.
+Yalnızca Taslak (Draft) sayım belgeleri toplu yazdırılabilir.,Nur Entwurfs-Zählbelege (Draft) können gebündelt gedruckt werden.
+Basılacak partili pozitif kalem bulunamadı.,Keine positiven chargenpflichtigen Artikel zum Drucken gefunden.
+Tüm Taslakları Seç ({0}),Alle Entwürfe Auswählen ({0})
+Toplu basım için seç: {0},Für Sammeldruck auswählen: {0}
+{0} taslak · ~{1} pozitif kalem,{0} Entwurf/Entwürfe · ~{1} positive Artikel
+Seçili {0} Taslağı Kaydet & Bas,{0} Ausgewählte Entwürfe Speichern & Drucken
+"Seçili {0} taslak sayım belgesi (~{1} pozitif kalem) taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri belge ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?",Die {0} ausgewählten Entwurfs-Zählbelege (~{1} positive Artikel) werden als Entwurf gespeichert (LEGACY-Chargen werden ohne Buchen in Standard-7+4-Gebinde umgewandelt) und alle Etiketten werden in Beleg- und Zeilenreihenfolge an den Zebra-Drucker gesendet. Möchten Sie fortfahren?
+"Toplu taslak baskı tamamlandı: {0} belge işlendi, {1} etiket kuyruğa alındı.","Sammeldruck der Entwürfe abgeschlossen: {0} Beleg(e) verarbeitet, {1} Etikett(en) eingereiht."
+Toplu taslak baskı sırasında bir hata oluştu.,Beim Sammeldruck der Entwürfe ist ein Fehler aufgetreten.
+Toplu Taslak Baskı Tamamlandı:,Sammeldruck der Entwürfe Abgeschlossen:
+{0} belge işlendi · {1} etiket oluşturuldu/güncellendi · {2} baskı kuyruğa alındı.,{0} Beleg(e) verarbeitet · {1} Etikett(en) erstellt/aktualisiert · {2} Druckauftrag/Druckaufträge eingereiht.
+Partisiz olduğu için atlanan kalem: {0},Übersprungene Artikel ohne Charge: {0}
+Atlanan Belgeler:,Übersprungene Belege:
+Hatalı Belgeler:,Fehlgeschlagene Belege:
