@@ -3,6 +3,35 @@
 
 
 
+## 🚀 v4.20.1 (2026-12-23)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **stock**: send bulk draft SR labels in single ordered job
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.20.0 (2026-12-23)
 
 
