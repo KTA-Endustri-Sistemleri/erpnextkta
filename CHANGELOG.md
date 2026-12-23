@@ -3,6 +3,42 @@
 
 
 
+## 🚀 v4.20.0 (2026-12-23)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **stock**: add bulk draft label print action to Stock Reconciliation list
+      
+      
+    
+      
+      
+        
+- **stock**: add ordered bulk draft Stock Reconciliation label printing
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.19.0 (2026-12-21)
 
 
