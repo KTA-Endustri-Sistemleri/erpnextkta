@@ -2,8 +2,8 @@
 
 **Tarih:** 2026-12-23  
 **Durum:** Uygulamaya Alındı  
-**Hedef URL:** `/app/stock-reco-dashboard` (`Sayım Operasyonları & Etiketleme`)  
-**Kapsam:** `erpnextkta/kta_stock/label_manager.py`, `erpnextkta/kta_stock/services/stock_reconciliation_service.py`, `erpnextkta/public/stock-reco-dashboard/`, `erpnextkta/www/docs/`, `docs/`, `erpnextkta/translations/`
+**Hedef URL:** `/app/stock-reco-dashboard` (`Sayım Operasyonları & Etiketleme`) ve `/app/stock-reconciliation` (Liste Görünümü `Actions`)  
+**Kapsam:** `erpnextkta/kta_stock/label_manager.py`, `erpnextkta/kta_stock/services/stock_reconciliation_service.py`, `erpnextkta/public/stock-reco-dashboard/`, `erpnextkta/public/js/stock_reconciliation_list.js`, `erpnextkta/hooks.py`, `erpnextkta/www/docs/`, `docs/`, `erpnextkta/translations/`
 
 ---
 
@@ -25,7 +25,7 @@ amaçlanmaktadır.
 |---|---|---|---|
 | **1. `stock-reco-dashboard` İçinde Çoklu Seçim** | Mevcut operasyon ekranındaki belge listesine checkbox, `Tüm Taslakları Seç` ve sabit aksiyon çubuğu eklemek. | Operatörlerin zaten çalıştığı ekranla uyumlu; her belgedeki pozitif kalem sayısını (`positive_item_count`) anında gösterir ve sonuç özetini aynı ekranda sunar. | **Seçildi** |
 | **2. Standart `Stock Reconciliation` Liste Görünümü (`Actions` Menüsü)** | Frappe Desk liste görünümünden toplu aksiyon tetiklemek. | Operatörleri Sayım ve Etiket Merkezi akışından çıkarır; önizleme, kalem sayısı ve taslak doğrulama görünürlüğünü azaltır. | Reddedildi (Birincil) |
-| **3. Her İki Yöntem Birlikte** | Hem dashboard hem standart liste görünümünde paralel aksiyon sunmak. | İlk aşama için gereksiz bakım yüzeyi ve kod tekrarı oluşturur. | Ertelendi |
+| **3. Her İki Yöntem Birlikte** | Hem dashboard hem standart liste görünümünde paralel aksiyon sunmak. | İlk aşamada ertelendikten sonra, aynı `bulk_print_draft_stock_reconciliations` ucunu paylaşacak şekilde standart `Stock Reconciliation` liste görünümüne ikincil giriş noktası olarak eklendi. | **Eklendi (Ek Giriş)** |
 
 ---
 
@@ -63,6 +63,12 @@ amaçlanmaktadır.
   - Görünür liste filtresi yenilendiğinde `bulkSelectedDocNames` yalnızca görünür Taslak belgelerle sınırlandırılır.
   - Gönderim sırası `docs.value` görünür sırasına göre oluşturulur.
   - İşlem öncesinde `frappe.confirm` onayı alınır; tamamlandığında işlenen, atlanan (`skipped_docs`), partisiz atlanan kalem (`skipped_non_batch_count`) ve hatalı (`failed_docs`) detaylarını içeren sonuç banner'ı ve uyarı mesajı (`frappe.show_alert`) gösterilir.
+
+### 3.4 Standart Liste Görünümü Giriş Noktası (`erpnextkta/public/js/stock_reconciliation_list.js`)
+- `erpnextkta/hooks.py` içinde `doctype_list_js["Stock Reconciliation"]` olarak kayıtlıdır.
+- `Stock Reconciliation` liste görünümüne **Actions → Taslak Etiketlerini Toplu Bas** aksiyonunu ekler ve mevcut `bulk_print_draft_stock_reconciliations` uç noktasını birebir yeniden kullanır.
+- Seçili belgeler görünür liste sırasına (`listview.data`) göre sıralanır; taslak olmayan (`docstatus != 0`) seçimler uyarı notuyla otomatik dışlanır ve hiç taslak seçilmemişse işlem başlatılmaz.
+- Onay sonrası taslak belgeler `docstatus = 0` korunarak kaydedilip `LEGACY` partiler `7+4` koliye çevrilir; sonuçlar `frappe.show_alert` bildirimi ve gerektiğinde `Toplu Taslak Baskı Özeti` penceresi (`skipped_non_batch_count`, `skipped_docs`, `failed_docs`) ile sunulur.
 
 ---
 

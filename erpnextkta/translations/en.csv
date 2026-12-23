@@ -2617,3 +2617,12 @@ Toplu Taslak Baskı Tamamlandı:,Bulk Draft Printing Completed:
 Partisiz olduğu için atlanan kalem: {0},Non-batch items skipped: {0}
 Atlanan Belgeler:,Skipped Documents:
 Hatalı Belgeler:,Failed Documents:
+Taslak Etiketlerini Toplu Bas,Bulk Print Draft Labels
+Lütfen en az bir Taslak (Draft) sayım belgesi seçin.,Please select at least one Draft Stock Reconciliation document.
+"Seçili {0} taslak sayım belgesi taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri liste ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?",The {0} selected draft Stock Reconciliation document(s) will be saved as Draft (converting LEGACY batches to standard 7+4 boxes without submitting) and all labels will be sent to the Zebra printer in list and row order. Do you want to continue?
+Not: Seçili {0} adet taslak olmayan belge işleme alınmayacaktır.,Note: {0} selected non-draft document(s) will not be processed.
+Taslak belgeler kaydediliyor ve etiketler kuyruğa alınıyor...,Saving draft documents and queuing labels...
+Toplu Taslak Baskı Özeti,Bulk Draft Print Summary
+Partisiz olduğu için atlanan satır sayısı: {0},Number of rows skipped because they have no batch: {0}
+Atlanan Belgeler,Skipped Documents
+Hatalı Belgeler,Failed Documents

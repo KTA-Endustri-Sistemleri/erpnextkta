@@ -1806,3 +1806,12 @@ Toplu Taslak Baskı Tamamlandı:,Toplu Taslak Baskı Tamamlandı:
 Partisiz olduğu için atlanan kalem: {0},Partisiz olduğu için atlanan kalem: {0}
 Atlanan Belgeler:,Atlanan Belgeler:
 Hatalı Belgeler:,Hatalı Belgeler:
+Taslak Etiketlerini Toplu Bas,Taslak Etiketlerini Toplu Bas
+Lütfen en az bir Taslak (Draft) sayım belgesi seçin.,Lütfen en az bir Taslak (Draft) sayım belgesi seçin.
+"Seçili {0} taslak sayım belgesi taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri liste ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?","Seçili {0} taslak sayım belgesi taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri liste ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?"
+Not: Seçili {0} adet taslak olmayan belge işleme alınmayacaktır.,Not: Seçili {0} adet taslak olmayan belge işleme alınmayacaktır.
+Taslak belgeler kaydediliyor ve etiketler kuyruğa alınıyor...,Taslak belgeler kaydediliyor ve etiketler kuyruğa alınıyor...
+Toplu Taslak Baskı Özeti,Toplu Taslak Baskı Özeti
+Partisiz olduğu için atlanan satır sayısı: {0},Partisiz olduğu için atlanan satır sayısı: {0}
+Atlanan Belgeler,Atlanan Belgeler
+Hatalı Belgeler,Hatalı Belgeler

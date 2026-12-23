@@ -469,7 +469,10 @@ doctype_js = {
     "Purchase Receipt": "public/js/purchase_receipt.js",
     "Item": "public/js/item.js",
 }
-doctype_list_js = {"Purchase Receipt": "public/js/purchase_receipt_list.js"}
+doctype_list_js = {
+    "Purchase Receipt": "public/js/purchase_receipt_list.js",
+    "Stock Reconciliation": "public/js/stock_reconciliation_list.js",
+}
 
 extend_boot_session = "erpnextkta.boot.boot_session"
 
