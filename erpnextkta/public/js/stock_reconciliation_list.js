@@ -4,6 +4,10 @@
 	frappe.listview_settings = frappe.listview_settings || {};
 	const existingSettings = frappe.listview_settings["Stock Reconciliation"] || {};
 	const existingOnload = existingSettings.onload;
+	const existingAddFields = Array.isArray(existingSettings.add_fields)
+		? existingSettings.add_fields
+		: [];
+	const mergedAddFields = Array.from(new Set([...existingAddFields, "set_warehouse"]));
 
 	function escapeHtml(value) {
 		return frappe.utils.escape_html(String(value ?? ""));
@@ -73,11 +77,13 @@
 
 	function handleBulkDraftPrint(listview) {
 		const orderedChecked = getOrderedCheckedItems(listview);
+		const orderedDraftItems = [];
 		const draftNames = [];
 		let nonDraftCount = 0;
 
 		orderedChecked.forEach((item) => {
 			if (cint(item.docstatus) === 0) {
+				orderedDraftItems.push(item);
 				draftNames.push(item.name);
 			} else {
 				nonDraftCount += 1;
@@ -89,10 +95,20 @@
 			return;
 		}
 
+		const orderPreviewItems = orderedDraftItems
+			.slice(0, 5)
+			.map((item) =>
+				item.set_warehouse ? `${item.set_warehouse} (${item.name})` : item.name
+			);
+		const orderPreview =
+			orderPreviewItems.join(" → ") +
+			(orderedDraftItems.length > 5 ? ` ... (+${orderedDraftItems.length - 5})` : "");
+
 		let confirmMsg = __(
 			"Seçili {0} taslak sayım belgesi taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri liste ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?",
 			[draftNames.length]
 		);
+		confirmMsg += "\n\n" + __("Baskı sırası: {0}", [orderPreview]);
 		if (nonDraftCount > 0) {
 			confirmMsg +=
 				"\n\n" +
@@ -147,6 +163,7 @@
 
 	frappe.listview_settings["Stock Reconciliation"] = {
 		...existingSettings,
+		add_fields: mergedAddFields,
 		onload(listview) {
 			if (typeof existingOnload === "function") {
 				existingOnload.call(this, listview);

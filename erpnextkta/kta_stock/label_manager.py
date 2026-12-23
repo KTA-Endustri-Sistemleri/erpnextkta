@@ -13,6 +13,8 @@ from erpnextkta.kta_stock.services.relabeling_service import (
 ENQUEUE_PRINT_QUEUE = "short"
 ENQUEUE_PRINT_CHUNK_SIZE = 50
 ENQUEUE_PRINT_JOB_TIMEOUT = 240
+ENQUEUE_ORDERED_BULK_LONG_QUEUE = "long"
+ENQUEUE_ORDERED_BULK_MAX_TIMEOUT = 1800
 PURCHASE_RECEIPT_TEMPLATE = "Purchase Receipt"
 STOCK_RECONCILIATION_TEMPLATE = "Stock Reconciliation"
 STOCK_TRANSFER_TEMPLATE = "Stock Transfer"
@@ -829,43 +831,19 @@ def _send_zpl_batch_and_record_metrics(
     return succeeded_names
 
 
-def _print_pr_labels_by_names(
-    label_names,
-    user=None,
-    template_name=None,
-    source_doctype=None,
-    source_name=None,
-    force_source_ref=False,
-    **kwargs,
-):
+def _build_zpl_batch_for_labels(
+    label_names: list[str],
+    *,
+    template_name: str | None = None,
+    source_doctype: str | None = None,
+    source_name: str | None = None,
+    force_source_ref: bool = False,
+) -> tuple[list[str], list[str]]:
     if not label_names:
-        return
+        return [], []
 
-    if isinstance(label_names, str):
-        import json
-
-        label_names = json.loads(label_names)
-
-    zebra_printer = ZebraPrinterManager.get_printer_for_user(
-        user=user or frappe.session.user
-    )
-    if not zebra_printer:
-        for name in label_names:
-            ZebraPrinterManager.create_print_log(
-                label_doctype="KTA Stock Label",
-                label_name=name,
-                printer=None,
-                status="Failed",
-                zpl=None,
-                error=_("Kullanıcı için varsayılan yazıcı bulunamadı: {0}").format(
-                    user or frappe.session.user
-                ),
-                user=user or frappe.session.user,
-            )
-        return
-
-    zpl_batch = []
-    lbl_names = []
+    zpl_batch: list[str] = []
+    lbl_names: list[str] = []
     has_pr_template: bool | None = None
     has_sr_template: bool | None = None
     has_st_template: bool | None = None
@@ -972,10 +950,176 @@ def _print_pr_labels_by_names(
         zpl_batch.append(formatted_data)
         lbl_names.append(data.name)
 
+    return zpl_batch, lbl_names
+
+
+def _normalize_print_batches(batches) -> list[dict]:
+    if not batches:
+        return []
+    if isinstance(batches, str):
+        import json
+
+        batches = json.loads(batches) if batches.strip() else []
+
+    cleaned_batches: list[dict] = []
+    for batch in batches or []:
+        if not isinstance(batch, dict):
+            continue
+        raw_names = batch.get("label_names") or []
+        if isinstance(raw_names, str):
+            import json
+
+            raw_names = json.loads(raw_names) if raw_names.strip() else []
+        cleaned_names = [str(n).strip() for n in raw_names if str(n or "").strip()]
+        if not cleaned_names:
+            continue
+
+        entry: dict = {"label_names": cleaned_names}
+        if batch.get("template_name"):
+            entry["template_name"] = batch["template_name"]
+        if batch.get("source_doctype"):
+            entry["source_doctype"] = batch["source_doctype"]
+        if batch.get("source_name"):
+            entry["source_name"] = batch["source_name"]
+        if batch.get("force_source_ref"):
+            entry["force_source_ref"] = True
+        cleaned_batches.append(entry)
+
+    return cleaned_batches
+
+
+def _print_pr_labels_by_names(
+    label_names,
+    user=None,
+    template_name=None,
+    source_doctype=None,
+    source_name=None,
+    force_source_ref=False,
+    **kwargs,
+):
+    if not label_names:
+        return
+
+    if isinstance(label_names, str):
+        import json
+
+        label_names = json.loads(label_names)
+
+    zebra_printer = ZebraPrinterManager.get_printer_for_user(
+        user=user or frappe.session.user
+    )
+    if not zebra_printer:
+        for name in label_names:
+            ZebraPrinterManager.create_print_log(
+                label_doctype="KTA Stock Label",
+                label_name=name,
+                printer=None,
+                status="Failed",
+                zpl=None,
+                error=_("Kullanıcı için varsayılan yazıcı bulunamadı: {0}").format(
+                    user or frappe.session.user
+                ),
+                user=user or frappe.session.user,
+            )
+        return
+
+    zpl_batch, lbl_names = _build_zpl_batch_for_labels(
+        label_names,
+        template_name=template_name,
+        source_doctype=source_doctype,
+        source_name=source_name,
+        force_source_ref=bool(force_source_ref),
+    )
+
     if zpl_batch:
         _send_zpl_batch_and_record_metrics(
             zebra_printer, zpl_batch, lbl_names, user=user
         )
+
+
+def _print_ordered_label_batches(batches, user=None, **kwargs):
+    cleaned_batches = _normalize_print_batches(batches)
+    if not cleaned_batches:
+        return
+
+    target_user = user or frappe.session.user
+    zebra_printer = ZebraPrinterManager.get_printer_for_user(user=target_user)
+    if not zebra_printer:
+        for batch in cleaned_batches:
+            for name in batch["label_names"]:
+                ZebraPrinterManager.create_print_log(
+                    label_doctype="KTA Stock Label",
+                    label_name=name,
+                    printer=None,
+                    status="Failed",
+                    zpl=None,
+                    error=_("Kullanıcı için varsayılan yazıcı bulunamadı: {0}").format(
+                        target_user
+                    ),
+                    user=target_user,
+                )
+        return
+
+    combined_zpl: list[str] = []
+    combined_label_names: list[str] = []
+    for batch in cleaned_batches:
+        zpl_batch, lbl_names = _build_zpl_batch_for_labels(
+            label_names=batch["label_names"],
+            template_name=batch.get("template_name"),
+            source_doctype=batch.get("source_doctype"),
+            source_name=batch.get("source_name"),
+            force_source_ref=bool(batch.get("force_source_ref")),
+        )
+        combined_zpl.extend(zpl_batch)
+        combined_label_names.extend(lbl_names)
+
+    if combined_zpl:
+        _send_zpl_batch_and_record_metrics(
+            zebra_printer, combined_zpl, combined_label_names, user=target_user
+        )
+
+
+def enqueue_ordered_print_batches(
+    batches: list[dict] | str,
+    user: str | None = None,
+    *,
+    now: bool | None = None,
+    enqueue_after_commit: bool | None = None,
+) -> dict:
+    """Enqueue multiple label batches as a single ordered background print job."""
+    cleaned_batches = _normalize_print_batches(batches)
+    total_labels = sum(len(b["label_names"]) for b in cleaned_batches)
+    if total_labels == 0:
+        return {"queued": 0, "batch_count": 0}
+
+    target_user = user or frappe.session.user
+    is_test = bool(frappe.flags.in_test)
+    run_now = is_test if now is None else bool(now)
+    after_commit = (
+        not run_now if enqueue_after_commit is None else bool(enqueue_after_commit)
+    )
+
+    if total_labels > ENQUEUE_PRINT_CHUNK_SIZE:
+        queue = ENQUEUE_ORDERED_BULK_LONG_QUEUE
+        timeout = max(
+            ENQUEUE_PRINT_JOB_TIMEOUT,
+            min(ENQUEUE_ORDERED_BULK_MAX_TIMEOUT, total_labels * 6),
+        )
+    else:
+        queue = ENQUEUE_PRINT_QUEUE
+        timeout = ENQUEUE_PRINT_JOB_TIMEOUT
+
+    frappe.enqueue(
+        "erpnextkta.kta_stock.label_manager._print_ordered_label_batches",
+        batches=cleaned_batches,
+        user=target_user,
+        queue=queue,
+        timeout=timeout,
+        now=run_now,
+        enqueue_after_commit=after_commit,
+    )
+
+    return {"queued": total_labels, "batch_count": len(cleaned_batches)}
 
 
 def custom_split_kta_batches(

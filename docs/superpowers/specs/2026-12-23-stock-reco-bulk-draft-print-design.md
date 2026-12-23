@@ -31,10 +31,14 @@ amaçlanmaktadır.
 
 ## 3. Teknik Sözleşme ve Mimari Özeti
 
-### 3.1 Backend Sıra Koruması (`erpnextkta/kta_stock/label_manager.py`)
+### 3.1 Backend Sıra Koruması ve Tek Sıralı Kuyruk (`erpnextkta/kta_stock/label_manager.py`)
 - `_print_pr_labels_by_names()` içindeki `frappe.get_all("KTA Stock Label", ..., order_by="creation asc")` sıralaması kaldırılır.
 - Çekilen `KTA Stock Label` kayıtları `name` üzerinden sözlüğe alınır ve çağıranın ilettiği `label_names` listesinin tekilleştirilmiş sırası (`dict.fromkeys`) korunarak yeniden dizilir.
-- Böylece Zebra yazıcı çıktısı `creation` zamanına göre değil, doğrudan **seçilen belge sırası → belge satır (`idx`) sırasına** göre üretilir.
+- Toplu taslak baskıda birden fazla `"short"` RQ işinin iki paralel worker (`short,default` ve `long,default,short`) tarafından eşzamanlı tüketilip Zebra port `9100` üzerinde belgeleri birbirine karıştırmasını önlemek için `enqueue_ordered_print_batches()` → `_print_ordered_label_batches()` eklenmiştir:
+  - `<= 50` etiket için `"short"` kuyruğu (`timeout=240`).
+  - `> 50` etiket için `"long"` kuyruğu (`timeout = min(1800, max(240, total_labels * 6))`).
+  - Her belgenin kendi `source_doctype` / `source_name` üst verisi korunur ve tüm etiketler tek sıralı `send_batch()` akışında (10'ar etiketlik paketlerle) yazıcıya gönderilir.
+- Böylece Zebra yazıcı çıktısı `creation` zamanına veya worker yarışına göre değil, doğrudan **seçilen belge sırası → belge satır (`idx`) sırasına** göre üretilir.
 
 ### 3.2 Toplu Taslak Yazdırma API Sözleşmesi (`erpnextkta/kta_stock/services/stock_reconciliation_service.py`)
 - **Uç Nokta:** `bulk_print_draft_stock_reconciliations(stock_reconciliations: list[str] | str) -> dict`
@@ -44,7 +48,8 @@ amaçlanmaktadır.
 - **Belge Bazlı İş Akışı & Hata İzolasyonu:**
   - Her belge ayrı `try/except` bloğunda işlenir; bir belgedeki hata diğer belgeleri durdurmaz ve `frappe.log_error` ile kayıt altına alınır.
   - `get_stock_reconciliation_label_preview()` çıktısından yalnızca `qty > 0` ve `has_batch_no = 1` satırlar `_build_bulk_draft_selected_items()` ile hazırlanır; standart dışı / `LEGACY` partiler `convert_legacy = 1` işaretlenir.
-  - Seçili kalemi olan Taslak belgeler `submit_and_print_stock_reconciliation(..., print_labels=1, submit_doc=0)` ile taslakta kaydedilip yazıcı kuyruğuna alınır (`docstatus = 0` korunur).
+  - Seçili kalemi olan Taslak belgeler `submit_and_print_stock_reconciliation(..., print_labels=0, submit_doc=0)` ile taslakta kaydedilip (`docstatus = 0` korunur) etiket listeleri belge ve satır sırasıyla toplanır.
+  - Tüm belgeler işlendikten sonra toplanan etiket grupları `enqueue_ordered_print_batches()` ile tek bir sıralı arka plan işine (`<= 50`: `"short"` / `timeout=240`, `> 50`: `"long"` / `min(1800, max(240, total_labels * 6))`) aktarılır.
 - **Dönüş Sözleşmesi (`StockRecoBulkDraftPrintResult`):**
   - `processed_docs`: `[{ name, label_count, queued_print_count, skipped_non_batch_count }]`
   - `skipped_docs`: `[{ name, reason, skipped_non_batch_count }]`
@@ -62,13 +67,13 @@ amaçlanmaktadır.
 - **`App.vue`:**
   - Görünür liste filtresi yenilendiğinde `bulkSelectedDocNames` yalnızca görünür Taslak belgelerle sınırlandırılır.
   - Gönderim sırası `docs.value` görünür sırasına göre oluşturulur.
-  - İşlem öncesinde `frappe.confirm` onayı alınır; tamamlandığında işlenen, atlanan (`skipped_docs`), partisiz atlanan kalem (`skipped_non_batch_count`) ve hatalı (`failed_docs`) detaylarını içeren sonuç banner'ı ve uyarı mesajı (`frappe.show_alert`) gösterilir.
+  - İşlem öncesinde `frappe.confirm` onay penceresinde ilk 5 belgeyi `depo (belge)` biçiminde `→` ile (fazlası varsa `... (+N)`) listeleyen baskı sırası önizlemesi (`"Baskı sırası: {0}"`) gösterilir; tamamlandığında işlenen, atlanan (`skipped_docs`), partisiz atlanan kalem (`skipped_non_batch_count`) ve hatalı (`failed_docs`) detaylarını içeren sonuç banner'ı ve uyarı mesajı (`frappe.show_alert`) gösterilir.
 
 ### 3.4 Standart Liste Görünümü Giriş Noktası (`erpnextkta/public/js/stock_reconciliation_list.js`)
-- `erpnextkta/hooks.py` içinde `doctype_list_js["Stock Reconciliation"]` olarak kayıtlıdır.
+- `erpnextkta/hooks.py` içinde `doctype_list_js["Stock Reconciliation"]` olarak kayıtlıdır; `add_fields` ile `set_warehouse` alanı liste verisine eklenir.
 - `Stock Reconciliation` liste görünümüne **Actions → Taslak Etiketlerini Toplu Bas** aksiyonunu ekler ve mevcut `bulk_print_draft_stock_reconciliations` uç noktasını birebir yeniden kullanır.
-- Seçili belgeler görünür liste sırasına (`listview.data`) göre sıralanır; taslak olmayan (`docstatus != 0`) seçimler uyarı notuyla otomatik dışlanır ve hiç taslak seçilmemişse işlem başlatılmaz.
-- Onay sonrası taslak belgeler `docstatus = 0` korunarak kaydedilip `LEGACY` partiler `7+4` koliye çevrilir; sonuçlar `frappe.show_alert` bildirimi ve gerektiğinde `Toplu Taslak Baskı Özeti` penceresi (`skipped_non_batch_count`, `skipped_docs`, `failed_docs`) ile sunulur.
+- Seçili belgeler görünür liste sırasına (`listview.data`) göre sıralanır ve onay penceresinde ilk 5 belgeyi `depo (belge)` biçiminde `→` ile gösteren baskı sırası önizlemesi (`"Baskı sırası: {0}"`, devamı `... (+N)`) yer alır; taslak olmayan (`docstatus != 0`) seçimler uyarı notuyla otomatik dışlanır ve hiç taslak seçilmemişse işlem başlatılmaz.
+- Onay sonrası taslak belgeler `docstatus = 0` korunarak kaydedilip `LEGACY` partiler `7+4` koliye çevrilir; etiketler tek sıralı arka plan işinde gönderilir ve sonuçlar `frappe.show_alert` bildirimi ile gerektiğinde `Toplu Taslak Baskı Özeti` penceresi (`skipped_non_batch_count`, `skipped_docs`, `failed_docs`) üzerinden sunulur.
 
 ---
 

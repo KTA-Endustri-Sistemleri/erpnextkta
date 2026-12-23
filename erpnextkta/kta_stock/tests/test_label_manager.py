@@ -431,6 +431,189 @@ class TestLabelManager(KTAUnitTestCase):
             label_names=["LBL-NEW", "LBL-OLD", "LBL-MID"],
         )
 
+    def test_enqueue_ordered_print_batches_uses_single_job_and_scales_queue(self):
+        """enqueue_ordered_print_batches enqueues a single job on short (<=50) or long (>50) queue."""
+        from erpnextkta.kta_stock.label_manager import (
+            ENQUEUE_ORDERED_BULK_LONG_QUEUE,
+            ENQUEUE_PRINT_JOB_TIMEOUT,
+            ENQUEUE_PRINT_QUEUE,
+            enqueue_ordered_print_batches,
+        )
+
+        with patch("erpnextkta.kta_stock.label_manager.frappe.enqueue") as mock_enqueue:
+            self.assertEqual(
+                enqueue_ordered_print_batches([]),
+                {"queued": 0, "batch_count": 0},
+            )
+            self.assertEqual(
+                enqueue_ordered_print_batches([{"label_names": []}]),
+                {"queued": 0, "batch_count": 0},
+            )
+            mock_enqueue.assert_not_called()
+
+            small_batches = [
+                {
+                    "label_names": ["LBL-1", "LBL-2"],
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": "MAT-RECO-01",
+                },
+                {
+                    "label_names": ["LBL-3"],
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": "MAT-RECO-02",
+                },
+                {"label_names": ["  ", ""]},
+            ]
+            small_res = enqueue_ordered_print_batches(
+                small_batches, user="op@example.com", now=False
+            )
+            self.assertEqual(small_res, {"queued": 3, "batch_count": 2})
+            mock_enqueue.assert_called_once()
+            args, kwargs = mock_enqueue.call_args
+            self.assertEqual(
+                args[0],
+                "erpnextkta.kta_stock.label_manager._print_ordered_label_batches",
+            )
+            self.assertEqual(kwargs["queue"], ENQUEUE_PRINT_QUEUE)
+            self.assertEqual(kwargs["timeout"], ENQUEUE_PRINT_JOB_TIMEOUT)
+            self.assertEqual(kwargs["user"], "op@example.com")
+            self.assertEqual(len(kwargs["batches"]), 2)
+
+            mock_enqueue.reset_mock()
+            large_batches = [
+                {
+                    "label_names": [f"LBL-A-{i}" for i in range(30)],
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": "MAT-RECO-A",
+                },
+                {
+                    "label_names": [f"LBL-B-{i}" for i in range(30)],
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": "MAT-RECO-B",
+                },
+            ]
+            large_res = enqueue_ordered_print_batches(
+                large_batches, user="op@example.com", now=False
+            )
+            self.assertEqual(large_res, {"queued": 60, "batch_count": 2})
+            mock_enqueue.assert_called_once()
+            _, large_kwargs = mock_enqueue.call_args
+            self.assertEqual(large_kwargs["queue"], ENQUEUE_ORDERED_BULK_LONG_QUEUE)
+            self.assertEqual(large_kwargs["timeout"], 360)
+
+    def test_print_ordered_label_batches_preserves_order_and_source_refs(self):
+        """_print_ordered_label_batches combines batches in order with per-doc source_name and sends once."""
+        from erpnextkta.kta_stock.label_manager import _print_ordered_label_batches
+
+        rows_by_name = {
+            "LBL-1A": frappe._dict(
+                {
+                    "name": "LBL-1A",
+                    "item_code": "ITEM-1",
+                    "qty": 10.0,
+                    "reference_doctype": "Stock Reconciliation",
+                    "reference_name": "ORIG-1",
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+            "LBL-1B": frappe._dict(
+                {
+                    "name": "LBL-1B",
+                    "item_code": "ITEM-2",
+                    "qty": 5.0,
+                    "reference_doctype": "Stock Reconciliation",
+                    "reference_name": "ORIG-1",
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+            "LBL-2A": frappe._dict(
+                {
+                    "name": "LBL-2A",
+                    "item_code": "ITEM-3",
+                    "qty": 8.0,
+                    "reference_doctype": "Stock Reconciliation",
+                    "reference_name": "ORIG-2",
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+        }
+        batches = [
+            {
+                "label_names": ["LBL-1B", "LBL-1A"],
+                "source_doctype": "Stock Reconciliation",
+                "source_name": "MAT-RECO-01",
+            },
+            {
+                "label_names": ["LBL-2A"],
+                "source_doctype": "Stock Reconciliation",
+                "source_name": "MAT-RECO-02",
+            },
+        ]
+        mock_printer = MagicMock()
+        mock_printer.send_batch.return_value = []
+
+        def _fake_get_all(*args, **kwargs):
+            names = kwargs["filters"]["name"][1]
+            # Deliberately return reverse order from DB
+            return [rows_by_name[n] for n in reversed(names)]
+
+        def _fake_format(tmpl, data):
+            return f"ZPL:{tmpl}:{data.name}:{data.gr_number}"
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=mock_printer,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
+                side_effect=str,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                side_effect=_fake_format,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                side_effect=_fake_get_all,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                return_value=True,
+            ),
+        ):
+            _print_ordered_label_batches(batches, user="op@example.com")
+
+        mock_printer.send_batch.assert_called_once_with(
+            data_list=[
+                "ZPL:Stock Reconciliation:LBL-1B:MAT-RECO-01",
+                "ZPL:Stock Reconciliation:LBL-1A:MAT-RECO-01",
+                "ZPL:Stock Reconciliation:LBL-2A:MAT-RECO-02",
+            ],
+            label_doctype="KTA Stock Label",
+            label_names=["LBL-1B", "LBL-1A", "LBL-2A"],
+        )
+
+        # Missing printer logs Failed for every label across all batches
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=None,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.create_print_log"
+            ) as mock_log,
+        ):
+            _print_ordered_label_batches(batches, user="op@example.com")
+
+        self.assertEqual(
+            [c.kwargs["label_name"] for c in mock_log.call_args_list],
+            ["LBL-1B", "LBL-1A", "LBL-2A"],
+        )
+        self.assertTrue(
+            all(c.kwargs["status"] == "Failed" for c in mock_log.call_args_list)
+        )
+
     def test_reprint_depo_label_enqueues_with_central_queue_and_timeout(self):
         """reprint_depo_label delegates to enqueue_print_label_chunks with central queue and 240s timeout."""
         from erpnextkta.kta_stock.label_manager import (

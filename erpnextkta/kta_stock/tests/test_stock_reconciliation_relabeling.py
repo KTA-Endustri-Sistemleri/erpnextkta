@@ -942,8 +942,8 @@ class TestBulkPrintDraftStockReconciliations(KTAUnitTestCase):
             },
         }
         submit_results = {
-            "MAT-RECO-B": {"labels": ["LBL-B1", "LBL-B3"], "queued_print_count": 2},
-            "MAT-RECO-A": {"labels": ["LBL-A2"], "queued_print_count": 1},
+            "MAT-RECO-B": {"labels": ["LBL-B1", "LBL-B3"], "queued_print_count": 0},
+            "MAT-RECO-A": {"labels": ["LBL-A2"], "queued_print_count": 0},
         }
 
         with (
@@ -964,6 +964,10 @@ class TestBulkPrintDraftStockReconciliations(KTAUnitTestCase):
                     stock_reconciliation
                 ],
             ) as mock_submit,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.enqueue_ordered_print_batches",
+                return_value={"queued": 3, "batch_count": 2},
+            ) as mock_enqueue_ordered,
         ):
             res = bulk_print_draft_stock_reconciliations(
                 ["MAT-RECO-B", "MAT-RECO-A", "MAT-RECO-B"]
@@ -974,7 +978,7 @@ class TestBulkPrintDraftStockReconciliations(KTAUnitTestCase):
         second_call = mock_submit.call_args_list[1].kwargs
 
         self.assertEqual(first_call["stock_reconciliation"], "MAT-RECO-B")
-        self.assertEqual(first_call["print_labels"], 1)
+        self.assertEqual(first_call["print_labels"], 0)
         self.assertEqual(first_call["submit_doc"], 0)
         self.assertEqual(
             first_call["selected_items"],
@@ -1001,8 +1005,23 @@ class TestBulkPrintDraftStockReconciliations(KTAUnitTestCase):
         )
 
         self.assertEqual(second_call["stock_reconciliation"], "MAT-RECO-A")
-        self.assertEqual(second_call["print_labels"], 1)
+        self.assertEqual(second_call["print_labels"], 0)
         self.assertEqual(second_call["submit_doc"], 0)
+        mock_enqueue_ordered.assert_called_once_with(
+            [
+                {
+                    "label_names": ["LBL-B1", "LBL-B3"],
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": "MAT-RECO-B",
+                },
+                {
+                    "label_names": ["LBL-A2"],
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": "MAT-RECO-A",
+                },
+            ],
+            user=frappe.session.user,
+        )
         self.assertEqual(
             second_call["selected_items"],
             [
@@ -1156,7 +1175,7 @@ class TestBulkPrintDraftStockReconciliations(KTAUnitTestCase):
         def _fake_submit(stock_reconciliation, **kwargs):
             if stock_reconciliation == "MAT-BOOM":
                 raise RuntimeError("Unexpected submit failure")
-            return {"labels": [f"LBL-{stock_reconciliation}"], "queued_print_count": 1}
+            return {"labels": [f"LBL-{stock_reconciliation}"], "queued_print_count": 0}
 
         with (
             patch(
@@ -1175,12 +1194,32 @@ class TestBulkPrintDraftStockReconciliations(KTAUnitTestCase):
                 side_effect=_fake_submit,
             ),
             patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.enqueue_ordered_print_batches",
+                return_value={"queued": 2, "batch_count": 2},
+            ) as mock_enqueue_ordered,
+            patch(
                 "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.log_error"
             ) as mock_log_error,
         ):
             res = bulk_print_draft_stock_reconciliations(
                 '["MAT-OK-1", "MAT-SUBMITTED", "MAT-MISSING", "MAT-NONBATCH-ONLY", "MAT-BOOM", "MAT-OK-2"]'
             )
+
+        mock_enqueue_ordered.assert_called_once_with(
+            [
+                {
+                    "label_names": ["LBL-MAT-OK-1"],
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": "MAT-OK-1",
+                },
+                {
+                    "label_names": ["LBL-MAT-OK-2"],
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": "MAT-OK-2",
+                },
+            ],
+            user=frappe.session.user,
+        )
 
         self.assertEqual(
             [d["name"] for d in res["processed_docs"]], ["MAT-OK-1", "MAT-OK-2"]

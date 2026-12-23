@@ -13,6 +13,7 @@ from frappe.utils import cint, flt, nowtime, today
 
 from erpnextkta.kta_stock.label_manager import (
     LabelPrinter,
+    enqueue_ordered_print_batches,
     enqueue_print_labels_by_names,
 )
 from erpnextkta.kta_stock.services.relabeling_service import (
@@ -1289,6 +1290,7 @@ def bulk_print_draft_stock_reconciliations(
     processed_docs: list[dict] = []
     skipped_docs: list[dict] = []
     failed_docs: list[dict] = []
+    ordered_print_batches: list[dict] = []
     total_labels = 0
     total_queued = 0
     skipped_non_batch_count = 0
@@ -1337,27 +1339,44 @@ def bulk_print_draft_stock_reconciliations(
             res = submit_and_print_stock_reconciliation(
                 stock_reconciliation=sr_name,
                 selected_items=selected_items,
-                print_labels=1,
+                print_labels=0,
                 submit_doc=0,
             )
-            label_count = len(res.get("labels") or [])
-            queued_count = cint(res.get("queued_print_count"))
+            doc_labels = [str(n) for n in (res.get("labels") or []) if n]
+            label_count = len(doc_labels)
+            if doc_labels:
+                ordered_print_batches.append(
+                    {
+                        "label_names": doc_labels,
+                        "source_doctype": "Stock Reconciliation",
+                        "source_name": sr_name,
+                    }
+                )
             processed_docs.append(
                 {
                     "name": sr_name,
                     "label_count": label_count,
-                    "queued_print_count": queued_count,
+                    "queued_print_count": 0,
                     "skipped_non_batch_count": doc_skipped_non_batch,
                 }
             )
             total_labels += label_count
-            total_queued += queued_count
         except Exception as exc:  # noqa: BLE001
             frappe.log_error(
                 title=f"Bulk Draft SR Print Error: {sr_name}",
                 message=frappe.get_traceback(),
             )
             failed_docs.append({"name": sr_name, "error": str(exc)})
+
+    if ordered_print_batches:
+        print_res = enqueue_ordered_print_batches(
+            ordered_print_batches,
+            user=frappe.session.user,
+        )
+        total_queued = cint(print_res.get("queued"))
+        if total_queued > 0:
+            for item in processed_docs:
+                item["queued_print_count"] = item["label_count"]
 
     return {
         "processed_docs": processed_docs,

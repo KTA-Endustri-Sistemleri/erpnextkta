@@ -247,10 +247,13 @@ async function handleBulkPrintDrafts() {
   const orderedDocNames = selectedDrafts.map((d) => d.name);
   if (!orderedDocNames.length) return;
   const estimatedItems = selectedDrafts.reduce((sum, d) => sum + (Number(d.positive_item_count) || 0), 0);
-  const confirmMsg = __(
+  const orderPreviewItems = selectedDrafts.slice(0, 5).map((d) => (d.set_warehouse ? `${d.set_warehouse} (${d.name})` : d.name));
+  const orderPreview = orderPreviewItems.join(" → ") + (selectedDrafts.length > 5 ? ` ... (+${selectedDrafts.length - 5})` : "");
+  let confirmMsg = __(
     "Seçili {0} taslak sayım belgesi (~{1} pozitif kalem) taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri belge ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?",
     [orderedDocNames.length, estimatedItems]
   );
+  confirmMsg += "\n\n" + __("Baskı sırası: {0}", [orderPreview]);
   if (typeof frappe !== "undefined" && typeof frappe?.confirm === "function") {
     frappe.confirm(confirmMsg, () => { executeBulkPrintDrafts(orderedDocNames); });
     return;
