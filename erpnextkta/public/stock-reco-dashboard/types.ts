@@ -89,6 +89,34 @@ export interface StockRecoRelabelResult {
   queued_print_count: number;
 }
 
+export interface StockRecoBulkDraftPrintDocResult {
+  name: string;
+  label_count: number;
+  queued_print_count: number;
+  skipped_non_batch_count: number;
+}
+
+export interface StockRecoBulkDraftPrintSkippedDoc {
+  name: string;
+  reason: string;
+  skipped_non_batch_count: number;
+}
+
+export interface StockRecoBulkDraftPrintFailedDoc {
+  name: string;
+  error: string;
+}
+
+export interface StockRecoBulkDraftPrintResult {
+  processed_docs: StockRecoBulkDraftPrintDocResult[];
+  skipped_docs: StockRecoBulkDraftPrintSkippedDoc[];
+  failed_docs: StockRecoBulkDraftPrintFailedDoc[];
+  total_docs: number;
+  total_labels: number;
+  total_queued: number;
+  skipped_non_batch_count: number;
+}
+
 export type RecoWarehouseDiff = {
   warehouse: string;
   diff: number;

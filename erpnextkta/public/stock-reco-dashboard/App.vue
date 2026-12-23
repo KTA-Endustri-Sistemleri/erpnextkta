@@ -4,6 +4,7 @@ import type {
   RecoMainTab,
   RecoRelabelMode,
   RecoRouteOptions,
+  StockRecoBulkDraftPrintResult,
   StockRecoListRow,
   StockRecoPreviewResponse,
   StockRecoRelabelResult,
@@ -38,6 +39,9 @@ const submittingRelabel = ref<boolean>(false);
 
 const errorMessage = ref<string | null>(null);
 const lastResult = ref<StockRecoRelabelResult | null>(null);
+const bulkSelectedDocNames = ref<string[]>([]);
+const bulkPrinting = ref<boolean>(false);
+const bulkPrintResult = ref<StockRecoBulkDraftPrintResult | null>(null);
 const analyticsRefreshTick = ref<number>(0);
 
 let searchTimer: number | null = null;
@@ -94,6 +98,8 @@ async function fetchDocs() {
       }
     );
     docs.value = Array.isArray(res) ? res : [];
+    const visibleDrafts = new Set(docs.value.filter((d) => d.docstatus === 0).map((d) => d.name));
+    bulkSelectedDocNames.value = bulkSelectedDocNames.value.filter((n) => visibleDrafts.has(n));
   } catch (err: any) {
     errorMessage.value = extractError(err, __("Sayım belgeleri yüklenemedi."));
   } finally {
@@ -175,6 +181,81 @@ async function handleExecuteRelabel(payload: {
   } finally {
     submittingRelabel.value = false;
   }
+}
+
+function toggleBulkSelect(docName: string) {
+  const exists = bulkSelectedDocNames.value.includes(docName);
+  bulkSelectedDocNames.value = exists
+    ? bulkSelectedDocNames.value.filter((n) => n !== docName)
+    : [...bulkSelectedDocNames.value, docName];
+}
+
+function toggleBulkSelectAll(draftNames: string[]) {
+  if (!draftNames.length) return;
+  const selectedSet = new Set(bulkSelectedDocNames.value);
+  if (draftNames.every((n) => selectedSet.has(n))) {
+    const removeSet = new Set(draftNames);
+    bulkSelectedDocNames.value = bulkSelectedDocNames.value.filter((n) => !removeSet.has(n));
+    return;
+  }
+  const next = [...bulkSelectedDocNames.value];
+  for (const n of draftNames) {
+    if (!selectedSet.has(n)) { next.push(n); selectedSet.add(n); }
+  }
+  bulkSelectedDocNames.value = next;
+}
+
+function clearBulkSelection() {
+  bulkSelectedDocNames.value = [];
+}
+
+async function executeBulkPrintDrafts(orderedDocNames: string[]) {
+  if (!orderedDocNames.length || bulkPrinting.value) return;
+  bulkPrinting.value = true;
+  errorMessage.value = null;
+  bulkPrintResult.value = null;
+  try {
+    const res = await callRpc<StockRecoBulkDraftPrintResult>(
+      "erpnextkta.kta_stock.services.stock_reconciliation_service.bulk_print_draft_stock_reconciliations",
+      { stock_reconciliations: orderedDocNames }
+    );
+    bulkPrintResult.value = res;
+    bulkSelectedDocNames.value = [];
+    const hasFailures = (res?.failed_docs?.length || 0) > 0;
+    frappe?.show_alert?.({
+      message: __("Toplu taslak baskı tamamlandı: {0} belge işlendi, {1} etiket kuyruğa alındı.", [
+        res?.total_docs || 0,
+        res?.total_queued || 0,
+      ]),
+      indicator: hasFailures ? "orange" : "green",
+    });
+    const refreshes: Promise<any>[] = [fetchDocs()];
+    if (selectedDocName.value) refreshes.push(fetchPreview(selectedDocName.value));
+    await Promise.all(refreshes);
+    analyticsRefreshTick.value += 1;
+  } catch (err: any) {
+    errorMessage.value = extractError(err, __("Toplu taslak baskı sırasında bir hata oluştu."));
+  } finally {
+    bulkPrinting.value = false;
+  }
+}
+
+async function handleBulkPrintDrafts() {
+  if (bulkPrinting.value) return;
+  const selectedSet = new Set(bulkSelectedDocNames.value);
+  const selectedDrafts = docs.value.filter((d) => d.docstatus === 0 && selectedSet.has(d.name));
+  const orderedDocNames = selectedDrafts.map((d) => d.name);
+  if (!orderedDocNames.length) return;
+  const estimatedItems = selectedDrafts.reduce((sum, d) => sum + (Number(d.positive_item_count) || 0), 0);
+  const confirmMsg = __(
+    "Seçili {0} taslak sayım belgesi (~{1} pozitif kalem) taslakta kaydedilip (LEGACY partiler standart 7+4 koliye çevrilerek, onaylanmadan) tüm etiketleri belge ve satır sırasıyla Zebra yazıcıya gönderilecektir. Devam edilsin mi?",
+    [orderedDocNames.length, estimatedItems]
+  );
+  if (typeof frappe !== "undefined" && typeof frappe?.confirm === "function") {
+    frappe.confirm(confirmMsg, () => { executeBulkPrintDrafts(orderedDocNames); });
+    return;
+  }
+  await executeBulkPrintDrafts(orderedDocNames);
 }
 
 function onBulkQueued(res: any) {
@@ -307,6 +388,36 @@ onBeforeUnmount(() => {
       <button type="button" class="sr-banner-close" @click="lastResult = null">✕</button>
     </div>
 
+    <div
+      v-if="bulkPrintResult && activeTab === 'operations'"
+      class="sr-banner"
+      :class="bulkPrintResult.failed_docs?.length ? 'sr-banner-warning' : 'sr-banner-success'"
+      role="status"
+    >
+      <div class="sr-result-info">
+        <strong>{{ bulkPrintResult.failed_docs?.length ? "⚠️" : "✅" }} {{ __("Toplu Taslak Baskı Tamamlandı:") }}</strong>
+        <span>
+          {{ __("{0} belge işlendi · {1} etiket oluşturuldu/güncellendi · {2} baskı kuyruğa alındı.", [bulkPrintResult.total_docs, bulkPrintResult.total_labels, bulkPrintResult.total_queued]) }}
+        </span>
+        <span v-if="bulkPrintResult.skipped_non_batch_count > 0">
+          {{ __("Partisiz olduğu için atlanan kalem: {0}", [bulkPrintResult.skipped_non_batch_count]) }}
+        </span>
+        <div v-if="bulkPrintResult.skipped_docs?.length" class="sr-bulk-detail-group">
+          <strong>{{ __("Atlanan Belgeler:") }}</strong>
+          <ul class="sr-bulk-detail-list">
+            <li v-for="doc in bulkPrintResult.skipped_docs" :key="doc.name">{{ doc.name }}: {{ doc.reason }}</li>
+          </ul>
+        </div>
+        <div v-if="bulkPrintResult.failed_docs?.length" class="sr-bulk-detail-group">
+          <strong>{{ __("Hatalı Belgeler:") }}</strong>
+          <ul class="sr-bulk-detail-list">
+            <li v-for="doc in bulkPrintResult.failed_docs" :key="doc.name">{{ doc.name }}: {{ doc.error }}</li>
+          </ul>
+        </div>
+      </div>
+      <button type="button" class="sr-banner-close" @click="bulkPrintResult = null">✕</button>
+    </div>
+
     <section v-if="activeTab === 'operations'" class="sr-ops-grid">
       <RecoDocumentsList
         :docs="docs"
@@ -314,10 +425,16 @@ onBeforeUnmount(() => {
         :loading="docsLoading"
         :status-filter="statusFilter"
         :search="docSearch"
+        :bulk-selected-names="bulkSelectedDocNames"
+        :bulk-printing="bulkPrinting"
         @select-doc="selectDoc"
         @update:status-filter="statusFilter = $event"
         @update:search="docSearch = $event"
         @refresh="fetchDocs"
+        @toggle-bulk-select="toggleBulkSelect"
+        @toggle-bulk-select-all="toggleBulkSelectAll"
+        @clear-bulk-selection="clearBulkSelection"
+        @bulk-print-drafts="handleBulkPrintDrafts"
       />
       <RecoLabelingWorkspace
         :preview="preview"
@@ -363,7 +480,11 @@ onBeforeUnmount(() => {
 [data-theme="dark"] .sr-banner-error { background: rgba(239, 68, 68, 0.16); border-color: rgba(248, 113, 113, 0.35); color: #fca5a5; }
 .sr-banner-success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
 [data-theme="dark"] .sr-banner-success { background: rgba(34, 197, 94, 0.16); border-color: rgba(74, 222, 128, 0.35); color: #86efac; }
-.sr-result-info { display: flex; flex-direction: column; gap: 0.2rem; }
+.sr-banner-warning { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+[data-theme="dark"] .sr-banner-warning { background: rgba(245, 158, 11, 0.16); border-color: rgba(251, 191, 36, 0.35); color: #fcd34d; }
+.sr-result-info { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; overflow-wrap: anywhere; }
+.sr-bulk-detail-group { margin-top: 0.2rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.sr-bulk-detail-list { margin: 0; padding-left: 1.15rem; }
 .sr-se-links { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 .sr-se-link { font-weight: 700; text-decoration: underline; color: inherit; }
 .sr-banner-close { background: transparent; border: none; color: inherit; cursor: pointer; font-size: 1rem; }

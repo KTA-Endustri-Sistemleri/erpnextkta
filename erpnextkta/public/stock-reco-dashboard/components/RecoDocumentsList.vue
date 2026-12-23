@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import type { StockRecoListRow } from "../types";
 
 const __ = (...args: any[]) => (window as any).__(...args);
@@ -9,6 +10,8 @@ const props = defineProps<{
   loading: boolean;
   statusFilter: string;
   search: string;
+  bulkSelectedNames: string[];
+  bulkPrinting: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -16,7 +19,35 @@ const emit = defineEmits<{
   (e: "update:statusFilter", value: string): void;
   (e: "update:search", value: string): void;
   (e: "refresh"): void;
+  (e: "toggle-bulk-select", docName: string): void;
+  (e: "toggle-bulk-select-all", docNames: string[]): void;
+  (e: "clear-bulk-selection"): void;
+  (e: "bulk-print-drafts"): void;
 }>();
+
+const draftDocNames = computed(() =>
+  props.docs.filter((d) => d.docstatus === 0).map((d) => d.name)
+);
+
+const bulkSelectedSet = computed(() => new Set(props.bulkSelectedNames));
+
+const selectedDraftCount = computed(() =>
+  draftDocNames.value.filter((name) => bulkSelectedSet.value.has(name)).length
+);
+
+const isAllDraftsSelected = computed(
+  () => draftDocNames.value.length > 0 && selectedDraftCount.value === draftDocNames.value.length
+);
+
+const isSomeDraftsSelected = computed(
+  () => selectedDraftCount.value > 0 && selectedDraftCount.value < draftDocNames.value.length
+);
+
+const selectedPositiveItemsTotal = computed(() =>
+  props.docs
+    .filter((d) => d.docstatus === 0 && bulkSelectedSet.value.has(d.name))
+    .reduce((sum, d) => sum + (Number(d.positive_item_count) || 0), 0)
+);
 
 const statusPills = [
   { value: "all", label: "Tümü" },
@@ -84,6 +115,20 @@ function selectFilter(value: string) {
       </div>
     </div>
 
+    <div v-if="draftDocNames.length > 0" class="rdl-bulk-select-bar">
+      <label class="rdl-bulk-select-label">
+        <input
+          type="checkbox"
+          class="rdl-bulk-checkbox"
+          :checked="isAllDraftsSelected"
+          :indeterminate.prop="isSomeDraftsSelected"
+          :disabled="bulkPrinting"
+          @change="emit('toggle-bulk-select-all', draftDocNames)"
+        />
+        <span>{{ __("Tüm Taslakları Seç ({0})", [draftDocNames.length]) }}</span>
+      </label>
+    </div>
+
     <div class="rdl-list-wrap">
       <div v-if="loading && docs.length === 0" class="rdl-empty">
         <div class="rdl-spinner">⏳</div>
@@ -95,17 +140,35 @@ function selectFilter(value: string) {
         <span>{{ __("Eşleşen sayım belgesi bulunamadı.") }}</span>
       </div>
 
-      <button
+      <div
         v-for="doc in docs"
         v-else
         :key="doc.name"
-        type="button"
+        role="button"
+        tabindex="0"
         class="rdl-row"
-        :class="{ active: selectedDocName === doc.name }"
+        :class="{
+          active: selectedDocName === doc.name,
+          'is-bulk-selected': bulkSelectedSet.has(doc.name),
+        }"
         @click="emit('select-doc', doc.name)"
+        @keydown.enter.self="emit('select-doc', doc.name)"
+        @keydown.space.prevent.self="emit('select-doc', doc.name)"
       >
         <div class="rdl-row-top">
-          <span class="rdl-doc-name">{{ doc.name }}</span>
+          <div class="rdl-row-title-group">
+            <input
+              v-if="doc.docstatus === 0"
+              type="checkbox"
+              class="rdl-bulk-checkbox"
+              :checked="bulkSelectedSet.has(doc.name)"
+              :disabled="bulkPrinting"
+              :aria-label="__('Toplu basım için seç: {0}', [doc.name])"
+              @click.stop
+              @change="emit('toggle-bulk-select', doc.name)"
+            />
+            <span class="rdl-doc-name">{{ doc.name }}</span>
+          </div>
           <span
             class="rdl-status-pill"
             :class="doc.docstatus === 0 ? 'status-draft' : 'status-submitted'"
@@ -124,7 +187,31 @@ function selectFilter(value: string) {
             {{ doc.positive_item_count }} / {{ doc.item_count }} {{ __("Kalem") }}
           </span>
         </div>
-      </button>
+      </div>
+    </div>
+
+    <div v-if="bulkSelectedNames.length > 0" class="rdl-bulk-footer">
+      <div class="rdl-bulk-footer-info">
+        {{ __("{0} taslak · ~{1} pozitif kalem", [bulkSelectedNames.length, selectedPositiveItemsTotal]) }}
+      </div>
+      <div class="rdl-bulk-footer-actions">
+        <button
+          type="button"
+          class="rdl-bulk-clear-btn"
+          :disabled="bulkPrinting"
+          @click="emit('clear-bulk-selection')"
+        >
+          {{ __("Temizle") }}
+        </button>
+        <button
+          type="button"
+          class="rdl-bulk-print-btn"
+          :disabled="bulkPrinting"
+          @click="emit('bulk-print-drafts')"
+        >
+          🖨️ {{ bulkPrinting ? __("İşleniyor...") : __("Seçili {0} Taslağı Kaydet & Bas", [bulkSelectedNames.length]) }}
+        </button>
+      </div>
     </div>
   </aside>
 </template>
@@ -152,18 +239,38 @@ function selectFilter(value: string) {
 .rdl-list-wrap { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
 .rdl-empty { padding: 2.5rem 1rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; font-size: 0.82rem; color: var(--text-muted, #64748b); }
 .rdl-spinner { font-size: 1.5rem; }
-.rdl-row { width: 100%; text-align: left; background: transparent; border: none; border-bottom: 1px solid var(--border-color, #e2e8f0); padding: 0.75rem 0.95rem; cursor: pointer; display: flex; flex-direction: column; gap: 0.3rem; transition: background-color 0.15s; color: inherit; }
+.rdl-row { width: 100%; min-width: 0; text-align: left; background: transparent; border: none; border-bottom: 1px solid var(--border-color, #e2e8f0); padding: 0.75rem 0.95rem; cursor: pointer; display: flex; flex-direction: column; gap: 0.3rem; transition: background-color 0.15s; color: inherit; }
 .rdl-row:hover { background: rgba(37, 99, 235, 0.05); }
+.rdl-row:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+.rdl-row.is-bulk-selected { background: rgba(245, 158, 11, 0.08); }
+[data-theme="dark"] .rdl-row.is-bulk-selected { background: rgba(245, 158, 11, 0.12); }
 .rdl-row.active { background: rgba(37, 99, 235, 0.1); border-left: 3px solid #2563eb; padding-left: calc(0.95rem - 3px); }
-.rdl-row-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-.rdl-doc-name { font-family: monospace; font-size: 0.84rem; font-weight: 800; color: var(--text-color, #0f172a); }
+.rdl-row-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; min-width: 0; }
+.rdl-row-title-group { display: flex; align-items: center; gap: 0.45rem; min-width: 0; flex: 1 1 auto; }
+.rdl-doc-name { font-family: monospace; font-size: 0.84rem; font-weight: 800; color: var(--text-color, #0f172a); min-width: 0; overflow-wrap: anywhere; }
 .rdl-status-pill { padding: 0.15rem 0.5rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
 .status-draft { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
 .status-submitted { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
 [data-theme="dark"] .status-draft { background: rgba(245, 158, 11, 0.2); border-color: rgba(251, 191, 36, 0.35); color: #fcd34d; }
 [data-theme="dark"] .status-submitted { background: rgba(34, 197, 94, 0.2); border-color: rgba(74, 222, 128, 0.35); color: #86efac; }
 .rdl-row-wh { font-size: 0.78rem; color: var(--text-muted, #475569); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rdl-row-bottom { display: flex; justify-content: space-between; align-items: center; font-size: 0.73rem; color: var(--text-muted, #64748b); }
+.rdl-row-bottom { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; flex-wrap: wrap; font-size: 0.73rem; color: var(--text-muted, #64748b); }
 .rdl-count-badge { font-weight: 700; background: var(--bg-color, #f1f5f9); padding: 0.1rem 0.45rem; border-radius: 0.35rem; }
 [data-theme="dark"] .rdl-count-badge { background: rgba(255, 255, 255, 0.08); }
+.rdl-bulk-select-bar { padding: 0.5rem 0.95rem; border-bottom: 1px solid var(--border-color, #e2e8f0); background: var(--bg-color, #f8fafc); flex-shrink: 0; }
+[data-theme="dark"] .rdl-bulk-select-bar { background: rgba(255, 255, 255, 0.03); border-bottom-color: rgba(255, 255, 255, 0.12); }
+.rdl-bulk-select-label { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.78rem; font-weight: 700; color: var(--text-color, #0f172a); cursor: pointer; user-select: none; min-width: 0; }
+.rdl-bulk-checkbox { width: 1rem; height: 1rem; margin: 0; flex-shrink: 0; accent-color: #2563eb; cursor: pointer; }
+.rdl-bulk-checkbox:disabled { cursor: not-allowed; opacity: 0.55; }
+.rdl-bulk-footer { position: sticky; bottom: 0; z-index: 2; flex-shrink: 0; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.7rem 0.85rem; border-top: 1px solid var(--border-color, #e2e8f0); background: var(--card-bg, #ffffff); box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.08); }
+[data-theme="dark"] .rdl-bulk-footer { background: var(--ck-glass-bg, #1c2127); border-top-color: rgba(255, 255, 255, 0.14); box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.35); }
+.rdl-bulk-footer-info { font-size: 0.76rem; font-weight: 700; color: var(--text-muted, #475569); min-width: 0; }
+[data-theme="dark"] .rdl-bulk-footer-info { color: #cbd5e1; }
+.rdl-bulk-footer-actions { display: flex; gap: 0.45rem; flex-wrap: wrap; min-width: 0; }
+.rdl-bulk-clear-btn { padding: 0.42rem 0.7rem; border-radius: 0.45rem; border: 1px solid var(--border-color, #cbd5e1); background: var(--bg-color, #f8fafc); color: var(--text-color, #0f172a); font-size: 0.76rem; font-weight: 700; cursor: pointer; }
+[data-theme="dark"] .rdl-bulk-clear-btn { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); color: #f8fafc; }
+.rdl-bulk-print-btn { flex: 1 1 160px; min-width: 0; padding: 0.45rem 0.7rem; border-radius: 0.45rem; border: none; background: #2563eb; color: #ffffff; font-size: 0.76rem; font-weight: 700; cursor: pointer; text-align: center; }
+.rdl-bulk-print-btn:hover:not(:disabled) { background: #1d4ed8; }
+.rdl-bulk-clear-btn:disabled, .rdl-bulk-print-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+@media (max-width: 480px) { .rdl-card { min-height: 360px; } .rdl-head, .rdl-filters, .rdl-bulk-select-bar, .rdl-row, .rdl-bulk-footer { padding-left: 0.7rem; padding-right: 0.7rem; } }
 </style>

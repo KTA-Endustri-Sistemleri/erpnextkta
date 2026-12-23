@@ -176,10 +176,9 @@ class LabelPrinter:
         label_data.stock_uom = label_data.uom
         label_data.batch_no = label_data.batch
         label_data.sut_no = label_data.sut_barcode
-        if (
-            not (label_data.get("supplier_delivery_note") or "").strip()
-            and label_data.get("reference_name")
-        ):
+        if not (
+            label_data.get("supplier_delivery_note") or ""
+        ).strip() and label_data.get("reference_name"):
             label_data.supplier_delivery_note = label_data.reference_name
         label_data.print_date = frappe.utils.nowdate()
         base_batch = (
@@ -871,7 +870,7 @@ def _print_pr_labels_by_names(
     has_sr_template: bool | None = None
     has_st_template: bool | None = None
 
-    for data in frappe.get_all(
+    fetched_rows = frappe.get_all(
         doctype="KTA Stock Label",
         filters={"name": ["in", label_names]},
         fields=[
@@ -894,8 +893,12 @@ def _print_pr_labels_by_names(
             "target_warehouse",
             "work_order",
         ],
-        order_by="creation asc",
-    ):
+    )
+    rows_by_name = {str(row.name): row for row in fetched_rows}
+    ordered_names = list(dict.fromkeys(str(n) for n in label_names if n))
+    ordered_rows = [rows_by_name[n] for n in ordered_names if n in rows_by_name]
+
+    for data in ordered_rows:
         data.gr_number = data.reference_name
         data.gr_source_warehouse = data.source_warehouse
         data.to_warehouse = data.target_warehouse
@@ -904,9 +907,8 @@ def _print_pr_labels_by_names(
         data.stock_uom = data.uom
         data.batch_no = data.batch
         data.sut_no = data.sut_barcode
-        if (
-            not (data.get("supplier_delivery_note") or "").strip()
-            and data.get("reference_name")
+        if not (data.get("supplier_delivery_note") or "").strip() and data.get(
+            "reference_name"
         ):
             data.supplier_delivery_note = data.reference_name
         data.print_date = frappe.utils.nowdate()
@@ -928,9 +930,7 @@ def _print_pr_labels_by_names(
                             "KTA Zebra Templates", STOCK_RECONCILIATION_TEMPLATE
                         )
                     )
-                elif (
-                    effective_ref_dt == "Purchase Receipt" and has_pr_template is None
-                ):
+                elif effective_ref_dt == "Purchase Receipt" and has_pr_template is None:
                     has_pr_template = bool(
                         frappe.db.exists(
                             "KTA Zebra Templates", PURCHASE_RECEIPT_TEMPLATE

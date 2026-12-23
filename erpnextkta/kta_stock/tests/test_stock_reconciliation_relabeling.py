@@ -9,7 +9,7 @@ from erpnextkta.kta_stock.services.relabeling_service import (
     is_standard_kta_box_batch,
 )
 from erpnextkta.kta_stock.setup import setup
-from erpnextkta.tests.test_utils import KTABaseTestCase
+from erpnextkta.tests.test_utils import KTABaseTestCase, KTAUnitTestCase
 
 
 class TestStockReconciliationRelabeling(KTABaseTestCase):
@@ -857,3 +857,343 @@ class TestStockReconciliationRelabeling(KTABaseTestCase):
         self.assertEqual(row_changed["status"], "qty_changed")
         self.assertEqual(row_changed["label_type"], "İş Emri Etiketi")
         self.assertEqual(preview_changed["summary"]["qty_changed"], 1)
+
+
+class TestBulkPrintDraftStockReconciliations(KTAUnitTestCase):
+    def setUp(self):
+        super().setUp()
+        if not hasattr(frappe, "local"):
+            frappe.local = MagicMock()
+        self.mock_db = MagicMock()
+        self._orig_db = getattr(frappe.local, "db", None)
+        frappe.local.db = self.mock_db
+
+    def tearDown(self):
+        frappe.local.db = self._orig_db
+        super().tearDown()
+
+    def test_bulk_print_draft_stock_reconciliations_ordered_and_skips_non_batch(self):
+        """Processes Draft SRs in exact caller order, preserves row order, flags legacy, and skips non-batch rows."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            bulk_print_draft_stock_reconciliations,
+        )
+
+        self.mock_db.get_value.side_effect = lambda dt, name, *args, **kwargs: (
+            frappe._dict({"name": name, "docstatus": 0})
+        )
+        previews = {
+            "MAT-RECO-B": {
+                "rows": [
+                    {
+                        "row_name": "ROW-B1",
+                        "item_code": "ITEM-STD",
+                        "warehouse": "WH-1",
+                        "batch_no": "A1234560001",
+                        "qty": 10.0,
+                        "has_batch_no": 1,
+                        "is_standard_batch": True,
+                        "is_legacy": False,
+                    },
+                    {
+                        "row_name": "ROW-B2",
+                        "item_code": "ITEM-NONBATCH",
+                        "warehouse": "WH-1",
+                        "batch_no": None,
+                        "qty": 5.0,
+                        "has_batch_no": 0,
+                        "is_standard_batch": False,
+                        "is_legacy": True,
+                    },
+                    {
+                        "row_name": "ROW-B3",
+                        "item_code": "ITEM-LEG",
+                        "warehouse": "WH-1",
+                        "batch_no": "LEGACY-01",
+                        "qty": 20.0,
+                        "has_batch_no": 1,
+                        "is_standard_batch": False,
+                        "is_legacy": True,
+                    },
+                ]
+            },
+            "MAT-RECO-A": {
+                "rows": [
+                    {
+                        "row_name": "ROW-A1",
+                        "item_code": "ITEM-ZERO",
+                        "warehouse": "WH-2",
+                        "batch_no": "B1234560001",
+                        "qty": 0.0,
+                        "has_batch_no": 1,
+                        "is_standard_batch": True,
+                        "is_legacy": False,
+                    },
+                    {
+                        "row_name": "ROW-A2",
+                        "item_code": "ITEM-NONSTD",
+                        "warehouse": "WH-2",
+                        "batch_no": "OLD-LOT",
+                        "qty": 7.5,
+                        "has_batch_no": 1,
+                        "is_standard_batch": False,
+                        "is_legacy": False,
+                    },
+                ]
+            },
+        }
+        submit_results = {
+            "MAT-RECO-B": {"labels": ["LBL-B1", "LBL-B3"], "queued_print_count": 2},
+            "MAT-RECO-A": {"labels": ["LBL-A2"], "queued_print_count": 1},
+        }
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=MagicMock(),
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.get_stock_reconciliation_label_preview",
+                side_effect=lambda name: previews[name],
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.submit_and_print_stock_reconciliation",
+                side_effect=lambda stock_reconciliation, **kw: submit_results[
+                    stock_reconciliation
+                ],
+            ) as mock_submit,
+        ):
+            res = bulk_print_draft_stock_reconciliations(
+                ["MAT-RECO-B", "MAT-RECO-A", "MAT-RECO-B"]
+            )
+
+        self.assertEqual(mock_submit.call_count, 2)
+        first_call = mock_submit.call_args_list[0].kwargs
+        second_call = mock_submit.call_args_list[1].kwargs
+
+        self.assertEqual(first_call["stock_reconciliation"], "MAT-RECO-B")
+        self.assertEqual(first_call["print_labels"], 1)
+        self.assertEqual(first_call["submit_doc"], 0)
+        self.assertEqual(
+            first_call["selected_items"],
+            [
+                {
+                    "row_name": "ROW-B1",
+                    "item_code": "ITEM-STD",
+                    "warehouse": "WH-1",
+                    "source_batch": "A1234560001",
+                    "qty": 10.0,
+                    "convert_legacy": 0,
+                    "box_splits": [10.0],
+                },
+                {
+                    "row_name": "ROW-B3",
+                    "item_code": "ITEM-LEG",
+                    "warehouse": "WH-1",
+                    "source_batch": "LEGACY-01",
+                    "qty": 20.0,
+                    "convert_legacy": 1,
+                    "box_splits": [20.0],
+                },
+            ],
+        )
+
+        self.assertEqual(second_call["stock_reconciliation"], "MAT-RECO-A")
+        self.assertEqual(second_call["print_labels"], 1)
+        self.assertEqual(second_call["submit_doc"], 0)
+        self.assertEqual(
+            second_call["selected_items"],
+            [
+                {
+                    "row_name": "ROW-A2",
+                    "item_code": "ITEM-NONSTD",
+                    "warehouse": "WH-2",
+                    "source_batch": "OLD-LOT",
+                    "qty": 7.5,
+                    "convert_legacy": 1,
+                    "box_splits": [7.5],
+                }
+            ],
+        )
+
+        self.assertEqual(res["total_docs"], 2)
+        self.assertEqual(res["total_labels"], 3)
+        self.assertEqual(res["total_queued"], 3)
+        self.assertEqual(res["skipped_non_batch_count"], 1)
+        self.assertEqual(res["skipped_docs"], [])
+        self.assertEqual(res["failed_docs"], [])
+        self.assertEqual(
+            res["processed_docs"],
+            [
+                {
+                    "name": "MAT-RECO-B",
+                    "label_count": 2,
+                    "queued_print_count": 2,
+                    "skipped_non_batch_count": 1,
+                },
+                {
+                    "name": "MAT-RECO-A",
+                    "label_count": 1,
+                    "queued_print_count": 1,
+                    "skipped_non_batch_count": 0,
+                },
+            ],
+        )
+
+    def test_bulk_print_draft_stock_reconciliations_validates_empty_and_missing_printer(
+        self,
+    ):
+        """Empty list inputs and missing active Zebra printer raise ValidationError without processing docs."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            bulk_print_draft_stock_reconciliations,
+        )
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.submit_and_print_stock_reconciliation"
+            ) as mock_submit,
+        ):
+            for empty_input in ([], "[]"):
+                with self.assertRaises(frappe.ValidationError):
+                    bulk_print_draft_stock_reconciliations(empty_input)
+
+            with (
+                patch(
+                    "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
+                    return_value=None,
+                ),
+                self.assertRaises(frappe.ValidationError),
+            ):
+                bulk_print_draft_stock_reconciliations(["MAT-RECO-001"])
+
+            mock_submit.assert_not_called()
+
+    def test_bulk_print_draft_stock_reconciliations_handles_mixed_statuses_and_errors(
+        self,
+    ):
+        """Missing, non-draft, non-batch-only, and failing docs are isolated while valid Draft docs succeed."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            bulk_print_draft_stock_reconciliations,
+        )
+
+        meta_map = {
+            "MAT-OK-1": frappe._dict({"name": "MAT-OK-1", "docstatus": 0}),
+            "MAT-SUBMITTED": frappe._dict({"name": "MAT-SUBMITTED", "docstatus": 1}),
+            "MAT-MISSING": None,
+            "MAT-NONBATCH-ONLY": frappe._dict(
+                {"name": "MAT-NONBATCH-ONLY", "docstatus": 0}
+            ),
+            "MAT-BOOM": frappe._dict({"name": "MAT-BOOM", "docstatus": 0}),
+            "MAT-OK-2": frappe._dict({"name": "MAT-OK-2", "docstatus": 0}),
+        }
+        preview_map = {
+            "MAT-OK-1": {
+                "rows": [
+                    {
+                        "row_name": "R1",
+                        "item_code": "ITEM-1",
+                        "warehouse": "WH-1",
+                        "batch_no": "A1234560001",
+                        "qty": 5.0,
+                        "has_batch_no": 1,
+                        "is_standard_batch": True,
+                        "is_legacy": False,
+                    }
+                ]
+            },
+            "MAT-NONBATCH-ONLY": {
+                "rows": [
+                    {
+                        "row_name": "R2",
+                        "item_code": "ITEM-NB",
+                        "warehouse": "WH-1",
+                        "batch_no": None,
+                        "qty": 3.0,
+                        "has_batch_no": 0,
+                        "is_standard_batch": False,
+                        "is_legacy": True,
+                    }
+                ]
+            },
+            "MAT-BOOM": {
+                "rows": [
+                    {
+                        "row_name": "R3",
+                        "item_code": "ITEM-BOOM",
+                        "warehouse": "WH-1",
+                        "batch_no": "B1234560001",
+                        "qty": 4.0,
+                        "has_batch_no": 1,
+                        "is_standard_batch": True,
+                        "is_legacy": False,
+                    }
+                ]
+            },
+            "MAT-OK-2": {
+                "rows": [
+                    {
+                        "row_name": "R4",
+                        "item_code": "ITEM-2",
+                        "warehouse": "WH-2",
+                        "batch_no": "C1234560001",
+                        "qty": 8.0,
+                        "has_batch_no": 1,
+                        "is_standard_batch": True,
+                        "is_legacy": False,
+                    }
+                ]
+            },
+        }
+        self.mock_db.get_value.side_effect = lambda dt, name, *args, **kwargs: (
+            meta_map.get(name)
+        )
+
+        def _fake_submit(stock_reconciliation, **kwargs):
+            if stock_reconciliation == "MAT-BOOM":
+                raise RuntimeError("Unexpected submit failure")
+            return {"labels": [f"LBL-{stock_reconciliation}"], "queued_print_count": 1}
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=MagicMock(),
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.get_stock_reconciliation_label_preview",
+                side_effect=lambda name: preview_map[name],
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.submit_and_print_stock_reconciliation",
+                side_effect=_fake_submit,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.log_error"
+            ) as mock_log_error,
+        ):
+            res = bulk_print_draft_stock_reconciliations(
+                '["MAT-OK-1", "MAT-SUBMITTED", "MAT-MISSING", "MAT-NONBATCH-ONLY", "MAT-BOOM", "MAT-OK-2"]'
+            )
+
+        self.assertEqual(
+            [d["name"] for d in res["processed_docs"]], ["MAT-OK-1", "MAT-OK-2"]
+        )
+        self.assertEqual(res["total_docs"], 2)
+        self.assertEqual(res["total_labels"], 2)
+        self.assertEqual(res["total_queued"], 2)
+        self.assertEqual(res["skipped_non_batch_count"], 1)
+        self.assertEqual(len(res["skipped_docs"]), 1)
+        self.assertEqual(res["skipped_docs"][0]["name"], "MAT-NONBATCH-ONLY")
+        self.assertEqual(res["skipped_docs"][0]["skipped_non_batch_count"], 1)
+        self.assertEqual(
+            [d["name"] for d in res["failed_docs"]],
+            ["MAT-SUBMITTED", "MAT-MISSING", "MAT-BOOM"],
+        )
+        mock_log_error.assert_called_once()
