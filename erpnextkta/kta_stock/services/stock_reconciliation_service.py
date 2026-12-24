@@ -657,6 +657,7 @@ def get_stock_reconciliation_label_preview(stock_reconciliation: str) -> dict:
         preview_rows.append(
             {
                 "row_name": row.name,
+                "row_idx": cint(row.idx),
                 "item_code": row.item_code,
                 "item_name": row.get("item_name")
                 or item_info.get("item_name")
@@ -676,6 +677,15 @@ def get_stock_reconciliation_label_preview(stock_reconciliation: str) -> dict:
                 "has_batch_no": has_batch_no,
             }
         )
+
+    preview_rows.sort(
+        key=lambda r: (
+            str(r.get("item_code") or ""),
+            str(r.get("warehouse") or ""),
+            str(r.get("batch_no") or ""),
+            cint(r.get("row_idx")),
+        )
+    )
 
     return {
         "doc": {
@@ -859,8 +869,8 @@ def _append_reco_batch_row(
     qty: float,
     rate: float,
     allow_zero: int,
-) -> None:
-    doc.append(
+):
+    return doc.append(
         "items",
         {
             "item_code": template_row.item_code,
@@ -874,6 +884,21 @@ def _append_reco_batch_row(
             "use_serial_batch_fields": 1,
         },
     )
+
+
+def _reorder_inserted_reco_rows(doc, inserted_after: dict[int, list[object]]) -> None:
+    if not inserted_after:
+        return
+    inserted_ids = {id(r) for rows in inserted_after.values() for r in rows}
+    reordered = []
+    for row in doc.items:
+        if id(row) in inserted_ids:
+            continue
+        reordered.append(row)
+        reordered.extend(inserted_after.get(id(row), []))
+    doc.items = reordered
+    for i, row in enumerate(doc.items, start=1):
+        row.idx = i
 
 
 @frappe.whitelist(methods=["POST"])
@@ -918,6 +943,7 @@ def submit_and_print_stock_reconciliation(
     cleared_bundles: set[str] = set()
     labels_to_upsert: list[tuple[str, str, str, float]] = []
     touched_pairs: set[tuple[str, str]] = set()
+    inserted_after: dict[int, list[object]] = {}
 
     for orig_row, sel, source_batch, target_qty, splits in validated_selections:
         convert_legacy = cint(sel.get("convert_legacy"))
@@ -969,9 +995,10 @@ def submit_and_print_stock_reconciliation(
                 rows_to_add = list(zip(new_batches[1:], target_splits[1:]))
 
             for new_batch, split_qty in rows_to_add:
-                _append_reco_batch_row(
+                new_row = _append_reco_batch_row(
                     doc, orig_row, new_batch, split_qty, rate, allow_zero
                 )
+                inserted_after.setdefault(id(orig_row), []).append(new_row)
 
             for new_batch, split_qty in zip(new_batches, target_splits):
                 labels_to_upsert.append(
@@ -993,9 +1020,10 @@ def submit_and_print_stock_reconciliation(
                 source_meta=source_meta,
             )
             for extra_batch, split_qty in zip(extra_batches, splits[1:]):
-                _append_reco_batch_row(
+                new_row = _append_reco_batch_row(
                     doc, orig_row, extra_batch, split_qty, rate, allow_zero
                 )
+                inserted_after.setdefault(id(orig_row), []).append(new_row)
 
             labels_to_upsert.append(
                 (orig_row.item_code, orig_row.warehouse, source_batch, splits[0])
@@ -1023,6 +1051,7 @@ def submit_and_print_stock_reconciliation(
                 )
                 touched_pairs.add((orig_row.item_code, source_batch))
 
+    _reorder_inserted_reco_rows(doc, inserted_after)
     doc.save(ignore_permissions=True)
     _cleanup_orphan_draft_bundles(doc, cleared_bundles)
     if cint(submit_doc) == 1:

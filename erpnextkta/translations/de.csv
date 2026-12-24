@@ -2616,3 +2616,13 @@ Partisiz olduğu için atlanan satır sayısı: {0},Anzahl der übersprungenen Z
 Atlanan Belgeler,Übersprungene Belege
 Hatalı Belgeler,Fehlgeschlagene Belege
 Baskı sırası: {0},Druckreihenfolge: {0}
+Arama veya filtreye uyan satır bulunamadı.,Keine Zeilen entsprechen der Suche oder dem Filter.
+Filtreyi Temizle,Filter Zurücksetzen
+Belge Satır No: {0},Belegzeilen-Nr.: {0}
+{0} koli,{0} Gebinde
+{0} / {1} satır gösteriliyor,{0} / {1} Zeilen angezeigt
+"Ürün Kodu, Adı veya Parti Ara...","Artikelcode, Name oder Charge Suchen..."
+Sıralama,Sortierung
+Orijinal Sıra (Ürün Kodu),Ursprüngliche Reihenfolge (Artikelcode)
+Belge Satır No (#),Belegzeilen-Nr. (#)
+Durum Önceliği,Statuspriorität

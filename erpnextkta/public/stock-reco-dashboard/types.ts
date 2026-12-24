@@ -27,8 +27,16 @@ export type RecoPreviewStatus =
   | "missing_label"
   | "legacy_batch";
 
+export type RecoLabelingSortMode =
+  | "original_item_order"
+  | "doc_row_idx"
+  | "status_priority";
+
+export type RecoLabelingStatusFilter = "all" | RecoPreviewStatus;
+
 export interface StockRecoPreviewRow {
   row_name: string;
+  row_idx?: number;
   item_code: string;
   item_name: string;
   uom: string | null;

@@ -1236,3 +1236,188 @@ class TestBulkPrintDraftStockReconciliations(KTAUnitTestCase):
             ["MAT-SUBMITTED", "MAT-MISSING", "MAT-BOOM"],
         )
         mock_log_error.assert_called_once()
+
+
+class TestStockReconciliationPreviewOrdering(KTAUnitTestCase):
+    def test_preview_returns_row_idx_and_sorts_to_original_sheet_order(self):
+        """Preview includes row_idx and sorts rows by (item_code, warehouse, batch_no, row_idx)."""
+        from types import SimpleNamespace
+
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            get_stock_reconciliation_label_preview,
+        )
+
+        mock_doc = SimpleNamespace(
+            name="MAT-RECO-ORDER-01",
+            docstatus=0,
+            posting_date="2026-12-24",
+            posting_time="10:00:00",
+            set_warehouse="WH-A - KTA",
+            company="_Test Company",
+            purpose="Stock Reconciliation",
+            items=[
+                frappe._dict(
+                    {
+                        "name": "R-003",
+                        "idx": 3,
+                        "item_code": "ITEM-B",
+                        "item_name": "Item B",
+                        "stock_uom": "Nos",
+                        "warehouse": "WH-A - KTA",
+                        "batch_no": "B1234560001",
+                        "qty": 10.0,
+                        "current_qty": 10.0,
+                        "serial_and_batch_bundle": None,
+                    }
+                ),
+                frappe._dict(
+                    {
+                        "name": "R-316",
+                        "idx": 316,
+                        "item_code": "ITEM-A",
+                        "item_name": "Item A",
+                        "stock_uom": "Nos",
+                        "warehouse": "WH-A - KTA",
+                        "batch_no": "A1234560002",
+                        "qty": 4.0,
+                        "current_qty": 0.0,
+                        "serial_and_batch_bundle": None,
+                    }
+                ),
+                frappe._dict(
+                    {
+                        "name": "R-002",
+                        "idx": 2,
+                        "item_code": "ITEM-A",
+                        "item_name": "Item A",
+                        "stock_uom": "Nos",
+                        "warehouse": "WH-B - KTA",
+                        "batch_no": "A1234560001",
+                        "qty": 8.0,
+                        "current_qty": 8.0,
+                        "serial_and_batch_bundle": None,
+                    }
+                ),
+                frappe._dict(
+                    {
+                        "name": "R-001",
+                        "idx": 1,
+                        "item_code": "ITEM-A",
+                        "item_name": "Item A",
+                        "stock_uom": "Nos",
+                        "warehouse": "WH-A - KTA",
+                        "batch_no": "A1234560001",
+                        "qty": 6.0,
+                        "current_qty": 6.0,
+                        "serial_and_batch_bundle": None,
+                    }
+                ),
+                frappe._dict(
+                    {
+                        "name": "R-317",
+                        "idx": 317,
+                        "item_code": "ITEM-A",
+                        "item_name": "Item A",
+                        "stock_uom": "Nos",
+                        "warehouse": "WH-A - KTA",
+                        "batch_no": "A1234560001",
+                        "qty": 2.0,
+                        "current_qty": 0.0,
+                        "serial_and_batch_bundle": None,
+                    }
+                ),
+            ],
+        )
+
+        def _fake_get_all(doctype, *args, **kwargs):
+            if doctype == "Item":
+                return [
+                    frappe._dict(
+                        {
+                            "name": "ITEM-A",
+                            "item_name": "Item A",
+                            "stock_uom": "Nos",
+                            "has_batch_no": 1,
+                        }
+                    ),
+                    frappe._dict(
+                        {
+                            "name": "ITEM-B",
+                            "item_name": "Item B",
+                            "stock_uom": "Nos",
+                            "has_batch_no": 1,
+                        }
+                    ),
+                ]
+            return []
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_doc",
+                return_value=mock_doc,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_all",
+                side_effect=_fake_get_all,
+            ),
+        ):
+            preview = get_stock_reconciliation_label_preview("MAT-RECO-ORDER-01")
+
+        self.assertEqual(
+            [
+                (
+                    r["row_name"],
+                    r["row_idx"],
+                    r["item_code"],
+                    r["warehouse"],
+                    r["batch_no"],
+                )
+                for r in preview["rows"]
+            ],
+            [
+                ("R-001", 1, "ITEM-A", "WH-A - KTA", "A1234560001"),
+                ("R-317", 317, "ITEM-A", "WH-A - KTA", "A1234560001"),
+                ("R-316", 316, "ITEM-A", "WH-A - KTA", "A1234560002"),
+                ("R-002", 2, "ITEM-A", "WH-B - KTA", "A1234560001"),
+                ("R-003", 3, "ITEM-B", "WH-A - KTA", "B1234560001"),
+            ],
+        )
+
+    def test_reorder_inserted_reco_rows_places_after_parent_and_reindexes(self):
+        """_reorder_inserted_reco_rows inserts new rows directly after parent row and reindexes 1..N."""
+        from types import SimpleNamespace
+
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            _reorder_inserted_reco_rows,
+        )
+
+        row_1 = frappe._dict({"name": "R1", "idx": 1})
+        row_2 = frappe._dict({"name": "R2", "idx": 2})
+        row_3 = frappe._dict({"name": "R3", "idx": 3})
+        row_1_new_a = frappe._dict({"name": "R1A", "idx": 4})
+        row_1_new_b = frappe._dict({"name": "R1B", "idx": 5})
+        row_2_new = frappe._dict({"name": "R2A", "idx": 6})
+
+        doc = SimpleNamespace(
+            items=[row_1, row_2, row_3, row_1_new_a, row_1_new_b, row_2_new]
+        )
+
+        # Empty inserted_after is a no-op
+        _reorder_inserted_reco_rows(doc, {})
+        self.assertEqual(
+            [(r.name, r.idx) for r in doc.items],
+            [("R1", 1), ("R2", 2), ("R3", 3), ("R1A", 4), ("R1B", 5), ("R2A", 6)],
+        )
+
+        inserted_after = {
+            id(row_1): [row_1_new_a, row_1_new_b],
+            id(row_2): [row_2_new],
+        }
+        _reorder_inserted_reco_rows(doc, inserted_after)
+        self.assertEqual(
+            [(r.name, r.idx) for r in doc.items],
+            [("R1", 1), ("R1A", 2), ("R1B", 3), ("R2", 4), ("R2A", 5), ("R3", 6)],
+        )

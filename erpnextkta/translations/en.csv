@@ -2627,3 +2627,13 @@ Partisiz olduğu için atlanan satır sayısı: {0},Number of rows skipped becau
 Atlanan Belgeler,Skipped Documents
 Hatalı Belgeler,Failed Documents
 Baskı sırası: {0},Print order: {0}
+Arama veya filtreye uyan satır bulunamadı.,No rows match the search or filter.
+Filtreyi Temizle,Clear Filter
+Belge Satır No: {0},Document Row No: {0}
+{0} koli,{0} boxes
+{0} / {1} satır gösteriliyor,Showing {0} / {1} rows
+"Ürün Kodu, Adı veya Parti Ara...","Search Item Code, Name, or Batch..."
+Sıralama,Sort Order
+Orijinal Sıra (Ürün Kodu),Original Order (Item Code)
+Belge Satır No (#),Document Row No (#)
+Durum Önceliği,Status Priority

@@ -214,6 +214,14 @@
       <li><strong>Mod 2 — Sistem Partisi Esas:</strong> Belgedeki tüm pozitif stok satırlarını yeniden etiketleme için seçer.</li>
     </ul>
   </li>
+  <li><strong>Satır Sıralaması, Kutu Yerleşimi ve Okunabilirlik Araç Çubuğu:</strong>
+    <ul>
+      <li><strong>Orijinal Sayım Kağıdı Sırası (<code>row_idx</code>):</strong> Önizleme tablosu (<code>get_stock_reconciliation_label_preview</code>) her satırda orijinal belge satır numarasını (<code>row_idx</code>) taşır ve satırları <code>(item_code, warehouse, batch_no, row_idx)</code> anahtarıyla sıralayarak yazdırma formatı ve sayım kağıdıyla birebir hizalar.</li>
+      <li><strong>Kardeş Kutu Konumlandırma (<code>_reorder_inserted_reco_rows</code>):</strong> <code>LEGACY</code> dönüşümünden veya bölme işleminden doğan yeni kutu satırları belge sonuna eklenmez; doğrudan ana satırın hemen arkasına yerleştirilir ve <code>idx = 1..N</code> olarak yeniden numaralandırılır.</li>
+      <li><strong>Arama, Durum Çipleri ve Sıralama (<code>RecoLabelingToolbar.vue</code>):</strong> Tıklanabilir durum filtre çipleri (<code>Toplam</code>, <code>Uyumlu</code>, <code>Değişen</code>, <code>Eksik</code>, <code>LEGACY</code>), serbest arama kutusu (ürün kodu, adı, parti, depo veya <code>#row_idx</code>), görünür satır sayacı ve 3 sıralama modu (<strong>Orijinal Sıra (Ürün Kodu)</strong>, <strong>Belge Satır No (#)</strong>, <strong>Durum Önceliği</strong>) sunar.</li>
+      <li><strong>Tablo Okunabilirlik İyileştirmeleri:</strong> Sabit tablo başlığı (sticky <code>thead</code>), sıra numarası sütunu (<code>#</code>; orijinal belge satırından farklıysa altında <code>S.{row_idx}</code> rozeti), ürün grubu bazlı alternatif gölgelendirme ve net ayırıcı çizgiler, çoklu kolili ürünlerde <code>{0} koli</code> rozeti, tek satırda kısaltılan ve üzerine gelindiğinde tam adı gösteren ürün adı, tek raflı belgelerde tekrarlanan depo metninin gizlenmesi ve miktarlarda hizalı rakam (<code>tabular-nums</code>) desteği bulunur.</li>
+    </ul>
+  </li>
   <li><strong>Satır İçi Kutu Kırılımı (<code>+ Kutu Böl</code>) &amp; <code>Standart Koliye Çevir</code>:</strong> Kullanıcı seçili bir satırı raftaki fiziksel kutulara göre birden fazla kutu miktarına bölebilir (ör. <code>7.750</code> miktarını <code>5.000 + 2.750</code> şeklinde iki kutuya ayırma). Kırılım toplamı satır miktarına eşit olmadan onay işlemi kilitli kalır.</li>
   <li><strong>Belge Durumuna Göre İşlem Akışı:</strong>
     <ul>
