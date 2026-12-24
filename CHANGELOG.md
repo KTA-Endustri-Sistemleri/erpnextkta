@@ -3,6 +3,35 @@
 
 
 
+## 🚀 v4.20.2 (2026-12-24)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **stock**: align labeling order with SR sheet and improve readability
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.20.1 (2026-12-23)
 
 
