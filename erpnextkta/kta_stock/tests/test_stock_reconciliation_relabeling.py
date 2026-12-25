@@ -1421,3 +1421,321 @@ class TestStockReconciliationPreviewOrdering(KTAUnitTestCase):
             [(r.name, r.idx) for r in doc.items],
             [("R1", 1), ("R1A", 2), ("R1B", 3), ("R2", 4), ("R2A", 5), ("R3", 6)],
         )
+
+
+class TestListStockReconciliationsLabelHealth(KTAUnitTestCase):
+    def test_compute_label_health_summary_map_classifies_all_states_and_bundles(self):
+        """_compute_label_health_summary_map classifies valid, qty_changed, missing_label, legacy_batch, and empty."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            _compute_label_health_summary_map,
+        )
+
+        item_rows = [
+            frappe._dict(
+                {
+                    "parent": "SR-VALID",
+                    "batch_no": "A1234560001",
+                    "qty": 10.0,
+                    "serial_and_batch_bundle": None,
+                }
+            ),
+            frappe._dict(
+                {
+                    "parent": "SR-QTY",
+                    "batch_no": "A1234560002",
+                    "qty": 15.0,
+                    "serial_and_batch_bundle": None,
+                }
+            ),
+            frappe._dict(
+                {
+                    "parent": "SR-MISSING",
+                    "batch_no": "A1234560003",
+                    "qty": 5.0,
+                    "serial_and_batch_bundle": None,
+                }
+            ),
+            frappe._dict(
+                {
+                    "parent": "SR-LEGACY",
+                    "batch_no": "LEGACY-99",
+                    "qty": 8.0,
+                    "serial_and_batch_bundle": None,
+                }
+            ),
+            frappe._dict(
+                {
+                    "parent": "SR-BUNDLE",
+                    "batch_no": None,
+                    "qty": 0.0,
+                    "serial_and_batch_bundle": "SABB-01",
+                }
+            ),
+            frappe._dict(
+                {
+                    "parent": "SR-EMPTY",
+                    "batch_no": "A1234560001",
+                    "qty": 0.0,
+                    "serial_and_batch_bundle": None,
+                }
+            ),
+        ]
+        bundle_map = {
+            "SABB-01": [
+                {"batch_no": "A1234560001", "qty": 10.0},
+                {"batch_no": "OLD-BUNDLED", "qty": 4.0},
+            ]
+        }
+        label_map = {
+            "A1234560001": frappe._dict(
+                {
+                    "name": "LBL-1",
+                    "sut_barcode": "A1234560001",
+                    "batch": "A1234560001",
+                    "qty": 10.0,
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+            "A1234560002": frappe._dict(
+                {
+                    "name": "LBL-2",
+                    "sut_barcode": "A1234560002",
+                    "batch": "A1234560002",
+                    "qty": 12.0,
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+        }
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_all",
+                return_value=item_rows,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._load_bundle_inward_entries_map",
+                return_value=bundle_map,
+            ) as mock_bundles,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._load_label_map_for_batches",
+                return_value=label_map,
+            ) as mock_labels,
+        ):
+            result = _compute_label_health_summary_map(
+                [
+                    "SR-VALID",
+                    "SR-QTY",
+                    "SR-MISSING",
+                    "SR-LEGACY",
+                    "SR-BUNDLE",
+                    "SR-EMPTY",
+                    "SR-NO-ROWS",
+                ]
+            )
+
+        mock_bundles.assert_called_once_with(["SABB-01"])
+        # Only standard 7+4 batches should be queried for labels
+        self.assertEqual(
+            set(mock_labels.call_args[0][0]),
+            {"A1234560001", "A1234560002", "A1234560003"},
+        )
+
+        self.assertEqual(result["SR-VALID"]["label_health"], "valid")
+        self.assertEqual(result["SR-VALID"]["non_valid_count"], 0)
+        self.assertEqual(result["SR-VALID"]["valid"], 1)
+
+        self.assertEqual(result["SR-QTY"]["label_health"], "non_valid")
+        self.assertEqual(result["SR-QTY"]["qty_changed"], 1)
+        self.assertEqual(result["SR-QTY"]["non_valid_count"], 1)
+
+        self.assertEqual(result["SR-MISSING"]["label_health"], "non_valid")
+        self.assertEqual(result["SR-MISSING"]["missing_label"], 1)
+        self.assertEqual(result["SR-MISSING"]["non_valid_count"], 1)
+
+        self.assertEqual(result["SR-LEGACY"]["label_health"], "non_valid")
+        self.assertEqual(result["SR-LEGACY"]["legacy_batch"], 1)
+        self.assertEqual(result["SR-LEGACY"]["non_valid_count"], 1)
+
+        self.assertEqual(result["SR-BUNDLE"]["label_health"], "non_valid")
+        self.assertEqual(result["SR-BUNDLE"]["valid"], 1)
+        self.assertEqual(result["SR-BUNDLE"]["legacy_batch"], 1)
+        self.assertEqual(result["SR-BUNDLE"]["non_valid_count"], 1)
+
+        self.assertEqual(result["SR-EMPTY"]["label_health"], "empty")
+        self.assertEqual(result["SR-EMPTY"]["non_valid_count"], 0)
+        self.assertEqual(result["SR-NO-ROWS"]["label_health"], "empty")
+        self.assertEqual(result["SR-NO-ROWS"]["non_valid_count"], 0)
+
+    def test_list_stock_reconciliations_non_valid_filter_scans_multiple_pages(self):
+        """list_stock_reconciliations(label_health_filter='non_valid') scans pages until limit is met."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            list_stock_reconciliations,
+        )
+
+        def _make_header(name):
+            return frappe._dict(
+                {
+                    "name": name,
+                    "posting_date": "2026-12-25",
+                    "posting_time": "09:00:00",
+                    "purpose": "Stock Reconciliation",
+                    "set_warehouse": "WH-1 - KTA",
+                    "company": "_Test Company",
+                    "docstatus": 0,
+                    "owner": "Administrator",
+                    "modified": "2026-12-25 09:00:00",
+                }
+            )
+
+        page_1 = [_make_header(f"SR-P1-{i:03d}") for i in range(100)]
+        page_2 = [_make_header("SR-P2-BAD"), _make_header("SR-P2-OK")]
+
+        health_by_name = {
+            **{
+                f"SR-P1-{i:03d}": {
+                    "total_positive": 1,
+                    "valid": 1,
+                    "qty_changed": 0,
+                    "missing_label": 0,
+                    "legacy_batch": 0,
+                    "non_valid_count": 0,
+                    "label_health": "valid",
+                }
+                for i in range(100)
+            },
+            "SR-P1-050": {
+                "total_positive": 3,
+                "valid": 0,
+                "qty_changed": 1,
+                "missing_label": 1,
+                "legacy_batch": 1,
+                "non_valid_count": 3,
+                "label_health": "non_valid",
+            },
+            "SR-P2-BAD": {
+                "total_positive": 2,
+                "valid": 1,
+                "qty_changed": 0,
+                "missing_label": 1,
+                "legacy_batch": 0,
+                "non_valid_count": 1,
+                "label_health": "non_valid",
+            },
+            "SR-P2-OK": {
+                "total_positive": 1,
+                "valid": 1,
+                "qty_changed": 0,
+                "missing_label": 0,
+                "legacy_batch": 0,
+                "non_valid_count": 0,
+                "label_health": "valid",
+            },
+        }
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._fetch_stock_reco_headers",
+                side_effect=[page_1, page_2],
+            ) as mock_fetch_headers,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._compute_label_health_summary_map",
+                side_effect=lambda names: {n: health_by_name[n] for n in names},
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._fetch_stock_reco_item_counts",
+                return_value={
+                    "SR-P1-050": frappe._dict(
+                        {"item_count": 3, "positive_item_count": 3}
+                    ),
+                    "SR-P2-BAD": frappe._dict(
+                        {"item_count": 2, "positive_item_count": 2}
+                    ),
+                },
+            ) as mock_fetch_counts,
+        ):
+            rows = list_stock_reconciliations(limit=2, label_health_filter="non_valid")
+
+        self.assertEqual(mock_fetch_headers.call_count, 2)
+        self.assertEqual(mock_fetch_headers.call_args_list[0].kwargs["offset"], 0)
+        self.assertEqual(mock_fetch_headers.call_args_list[1].kwargs["offset"], 100)
+        mock_fetch_counts.assert_called_once_with(["SR-P1-050", "SR-P2-BAD"])
+
+        self.assertEqual([r["name"] for r in rows], ["SR-P1-050", "SR-P2-BAD"])
+        self.assertEqual(rows[0]["non_valid_count"], 3)
+        self.assertEqual(rows[0]["legacy_count"], 1)
+        self.assertEqual(rows[0]["missing_label_count"], 1)
+        self.assertEqual(rows[0]["qty_changed_count"], 1)
+        self.assertEqual(rows[0]["label_health"], "non_valid")
+        self.assertEqual(rows[1]["non_valid_count"], 1)
+        self.assertEqual(rows[1]["missing_label_count"], 1)
+        self.assertEqual(rows[1]["label_health"], "non_valid")
+
+    def test_list_stock_reconciliations_all_attaches_health_fields(self):
+        """list_stock_reconciliations(label_health_filter='all') uses single query and attaches health fields."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            list_stock_reconciliations,
+        )
+
+        headers = [
+            frappe._dict(
+                {
+                    "name": "SR-ALL-1",
+                    "posting_date": "2026-12-25",
+                    "posting_time": "09:00:00",
+                    "purpose": "Stock Reconciliation",
+                    "set_warehouse": "WH-1 - KTA",
+                    "company": "_Test Company",
+                    "docstatus": 1,
+                    "owner": "Administrator",
+                    "modified": "2026-12-25 09:00:00",
+                }
+            )
+        ]
+        health_map = {
+            "SR-ALL-1": {
+                "total_positive": 2,
+                "valid": 1,
+                "qty_changed": 0,
+                "missing_label": 0,
+                "legacy_batch": 1,
+                "non_valid_count": 1,
+                "label_health": "non_valid",
+            }
+        }
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._fetch_stock_reco_headers",
+                return_value=headers,
+            ) as mock_fetch_headers,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._compute_label_health_summary_map",
+                return_value=health_map,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._fetch_stock_reco_item_counts",
+                return_value={
+                    "SR-ALL-1": frappe._dict(
+                        {"item_count": 2, "positive_item_count": 2}
+                    )
+                },
+            ),
+        ):
+            rows = list_stock_reconciliations(limit=25, label_health_filter="all")
+
+        mock_fetch_headers.assert_called_once()
+        self.assertEqual(mock_fetch_headers.call_args.kwargs["limit"], 25)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["name"], "SR-ALL-1")
+        self.assertEqual(rows[0]["valid_count"], 1)
+        self.assertEqual(rows[0]["legacy_count"], 1)
+        self.assertEqual(rows[0]["missing_label_count"], 0)
+        self.assertEqual(rows[0]["qty_changed_count"], 0)
+        self.assertEqual(rows[0]["non_valid_count"], 1)
+        self.assertEqual(rows[0]["label_health"], "non_valid")

@@ -68,7 +68,9 @@ export function filterPreviewRows(
 ): IndexedPreviewRow[] {
   const q = searchQuery.trim().toLowerCase();
   return rows.filter(({ row }) => {
-    if (statusFilter !== "all" && row.status !== statusFilter) {
+    if (statusFilter === "non_valid") {
+      if (row.status === "valid") return false;
+    } else if (statusFilter !== "all" && row.status !== statusFilter) {
       return false;
     }
     if (!q) return true;

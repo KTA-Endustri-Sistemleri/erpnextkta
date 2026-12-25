@@ -7,6 +7,10 @@ export type RecoRouteOptions = {
   tab?: string | null;
 };
 
+export type RecoDocLabelHealth = "valid" | "non_valid" | "empty";
+
+export type RecoDocLabelHealthFilter = "all" | "non_valid";
+
 export interface StockRecoListRow {
   name: string;
   posting_date: string;
@@ -19,6 +23,12 @@ export interface StockRecoListRow {
   modified: string;
   item_count: number;
   positive_item_count: number;
+  non_valid_count?: number;
+  valid_count?: number;
+  legacy_count?: number;
+  missing_label_count?: number;
+  qty_changed_count?: number;
+  label_health?: RecoDocLabelHealth;
 }
 
 export type RecoPreviewStatus =
@@ -32,7 +42,7 @@ export type RecoLabelingSortMode =
   | "doc_row_idx"
   | "status_priority";
 
-export type RecoLabelingStatusFilter = "all" | RecoPreviewStatus;
+export type RecoLabelingStatusFilter = "all" | "non_valid" | RecoPreviewStatus;
 
 export interface StockRecoPreviewRow {
   row_name: string;

@@ -195,11 +195,12 @@
 
 <h3>A. Sayım Operasyonları &amp; Etiketleme Sekmesi</h3>
 <ul>
-  <li><strong>Etiket Sağlık Sınıflandırması:</strong> Seçilen belgedeki her pozitif stok satırı anlık taranarak şu durum rozetlerinden birini alır:
+  <li><strong>Etiket Sağlık Sınıflandırması ve Belge Bazlı Uyumsuz Filtresi:</strong> Seçilen belgedeki her pozitif stok satırı anlık taranarak şu durum rozetlerinden birini alır:
     <span class="kta-doc-badge green">Uyumlu</span> (standart <code>7+4</code> etiket ve miktar eşit),
     <span class="kta-doc-badge orange">Miktar Değişti</span> (açılmış kutu/makara),
     <span class="kta-doc-badge red">Etiket Eksik</span>,
     <span class="kta-doc-badge gray">LEGACY / Partisiz</span>.
+    Sol belge listesinde yer alan tek tıkla <strong>Sadece Uyumsuz Belgeler</strong> düğmesi (<code>label_health_filter="non_valid"</code>) ile yalnızca en az bir uyumsuz kalem barındıran sayım belgeleri listelenebilir; sunucu bu filtre etkinken aday belgeleri 100'er satırlık sayfalar halinde tarayarak ilk 50 satır dışındaki eşleşmeleri de eksiksiz getirir. Her belge kartında kompakt sağlık rozeti (<strong>{0} Uyumsuz</strong> + <code>LEGACY / Eksik / Değişen</code> ipucu veya <strong>Uyumlu</strong>) gösterilir.
   </li>
   <li><strong>Dinamik Etiket Tipi Çözümlemesi (Depo Giriş Etiketi vs. İş Emri Etiketi):</strong>
     <ul>
@@ -218,7 +219,7 @@
     <ul>
       <li><strong>Orijinal Sayım Kağıdı Sırası (<code>row_idx</code>):</strong> Önizleme tablosu (<code>get_stock_reconciliation_label_preview</code>) her satırda orijinal belge satır numarasını (<code>row_idx</code>) taşır ve satırları <code>(item_code, warehouse, batch_no, row_idx)</code> anahtarıyla sıralayarak yazdırma formatı ve sayım kağıdıyla birebir hizalar.</li>
       <li><strong>Kardeş Kutu Konumlandırma (<code>_reorder_inserted_reco_rows</code>):</strong> <code>LEGACY</code> dönüşümünden veya bölme işleminden doğan yeni kutu satırları belge sonuna eklenmez; doğrudan ana satırın hemen arkasına yerleştirilir ve <code>idx = 1..N</code> olarak yeniden numaralandırılır.</li>
-      <li><strong>Arama, Durum Çipleri ve Sıralama (<code>RecoLabelingToolbar.vue</code>):</strong> Tıklanabilir durum filtre çipleri (<code>Toplam</code>, <code>Uyumlu</code>, <code>Değişen</code>, <code>Eksik</code>, <code>LEGACY</code>), serbest arama kutusu (ürün kodu, adı, parti, depo veya <code>#row_idx</code>), görünür satır sayacı ve 3 sıralama modu (<strong>Orijinal Sıra (Ürün Kodu)</strong>, <strong>Belge Satır No (#)</strong>, <strong>Durum Önceliği</strong>) sunar.</li>
+      <li><strong>Arama, Durum Çipleri ve Sıralama (<code>RecoLabelingToolbar.vue</code>):</strong> Tıklanabilir durum filtre çipleri (<code>Toplam</code>, <code>Uyumsuz</code>, <code>Uyumlu</code>, <code>Değişen</code>, <code>Eksik</code>, <code>LEGACY</code>; <code>Uyumsuz</code> çipi <code>status !== "valid"</code> olan tüm satırları tek tıkla süzer), serbest arama kutusu (ürün kodu, adı, parti, depo veya <code>#row_idx</code>), görünür satır sayacı ve 3 sıralama modu (<strong>Orijinal Sıra (Ürün Kodu)</strong>, <strong>Belge Satır No (#)</strong>, <strong>Durum Önceliği</strong>) sunar.</li>
       <li><strong>Tablo Okunabilirlik İyileştirmeleri:</strong> Sabit tablo başlığı (sticky <code>thead</code>), sıra numarası sütunu (<code>#</code>; orijinal belge satırından farklıysa altında <code>S.{row_idx}</code> rozeti), ürün grubu bazlı alternatif gölgelendirme ve net ayırıcı çizgiler, çoklu kolili ürünlerde <code>{0} koli</code> rozeti, tek satırda kısaltılan ve üzerine gelindiğinde tam adı gösteren ürün adı, tek raflı belgelerde tekrarlanan depo metninin gizlenmesi ve miktarlarda hizalı rakam (<code>tabular-nums</code>) desteği bulunur.</li>
     </ul>
   </li>

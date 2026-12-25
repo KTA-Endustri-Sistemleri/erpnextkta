@@ -2626,3 +2626,6 @@ Sıralama,Sortierung
 Orijinal Sıra (Ürün Kodu),Ursprüngliche Reihenfolge (Artikelcode)
 Belge Satır No (#),Belegzeilen-Nr. (#)
 Durum Önceliği,Statuspriorität
+Sadece Uyumsuz Belgeler,Nur Ungültige Belege
+{0} Uyumsuz,{0} Ungültig
+Uyumsuz,Ungültig
