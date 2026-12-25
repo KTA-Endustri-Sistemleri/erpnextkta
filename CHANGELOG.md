@@ -3,6 +3,35 @@
 
 
 
+## 🚀 v4.21.0 (2026-12-25)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **stock**: add non-valid label filter to Stock Reconciliation dashboard
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.20.2 (2026-12-24)
 
 
