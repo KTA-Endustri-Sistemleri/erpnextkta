@@ -420,16 +420,11 @@ def _notify_bulk_stock_reco_result(
 _QTY_EPSILON = 1e-4
 
 
-@frappe.whitelist()
-def list_stock_reconciliations(
-    status_filter: str = "all",
-    warehouse: str | None = None,
-    search: str | None = None,
-    limit: int = 50,
-) -> list[dict]:
-    """List Draft and Submitted Stock Reconciliations with optional warehouse/search filters."""
-    frappe.has_permission("Stock Reconciliation", "read", throw=True)
-
+def _build_stock_reco_list_where(
+    status_filter: str,
+    warehouse: str | None,
+    search: str | None,
+) -> tuple[str, dict]:
     status_key = (status_filter or "all").strip().lower()
     if status_key == "draft":
         docstatus_clause = "sr.docstatus = 0"
@@ -439,8 +434,7 @@ def list_stock_reconciliations(
         docstatus_clause = "sr.docstatus IN (0, 1)"
 
     conditions = [docstatus_clause]
-    row_limit = min(max(cint(limit) or 50, 1), 200)
-    params: dict = {"limit": row_limit}
+    params: dict = {}
 
     wh_filter = (warehouse or "").strip()
     if wh_filter:
@@ -458,8 +452,17 @@ def list_stock_reconciliations(
             "(sr.name LIKE %(search_like)s OR IFNULL(sr.set_warehouse, '') LIKE %(search_like)s)"
         )
 
-    where_sql = " AND ".join(conditions)
-    headers = frappe.db.sql(
+    return " AND ".join(conditions), params
+
+
+def _fetch_stock_reco_headers(
+    where_sql: str,
+    params: dict,
+    limit: int,
+    offset: int = 0,
+) -> list[dict]:
+    query_params = {**params, "limit": cint(limit), "offset": cint(offset)}
+    return frappe.db.sql(
         f"""
         SELECT
             sr.name,
@@ -473,17 +476,17 @@ def list_stock_reconciliations(
             sr.modified
         FROM `tabStock Reconciliation` sr
         WHERE {where_sql}
-        ORDER BY sr.modified DESC
-        LIMIT %(limit)s
+        ORDER BY sr.modified DESC, sr.name DESC
+        LIMIT %(limit)s OFFSET %(offset)s
         """,
-        params,
+        query_params,
         as_dict=True,
     )
 
-    if not headers:
-        return []
 
-    names = tuple(row.name for row in headers)
+def _fetch_stock_reco_item_counts(names: list[str]) -> dict[str, dict]:
+    if not names:
+        return {}
     counts = frappe.db.sql(
         """
         SELECT
@@ -494,14 +497,114 @@ def list_stock_reconciliations(
         WHERE parent IN %(names)s
         GROUP BY parent
         """,
-        {"names": names},
+        {"names": tuple(names)},
         as_dict=True,
     )
-    count_map = {c.parent: c for c in counts}
+    return {c.parent: c for c in counts}
 
+
+def _classify_label_entry_status(
+    batch_no: str | None,
+    qty: float,
+    label_map: dict[str, dict],
+) -> tuple[str, dict | None]:
+    lbl = label_map.get(batch_no) if batch_no else None
+    if not is_standard_kta_box_batch(batch_no):
+        return "legacy_batch", lbl
+    if not lbl or not lbl.get("name"):
+        return "missing_label", None
+    if abs(flt(lbl.get("qty")) - flt(qty)) > _QTY_EPSILON:
+        return "qty_changed", lbl
+    return "valid", lbl
+
+
+def _compute_label_health_summary_map(sr_names: list[str]) -> dict[str, dict]:
+    if not sr_names:
+        return {}
+
+    summary_map: dict[str, dict] = {
+        name: {
+            "total_positive": 0,
+            "valid": 0,
+            "qty_changed": 0,
+            "missing_label": 0,
+            "legacy_batch": 0,
+            "non_valid_count": 0,
+            "label_health": "empty",
+        }
+        for name in sr_names
+    }
+
+    item_rows = frappe.get_all(
+        "Stock Reconciliation Item",
+        filters={"parent": ["in", sr_names]},
+        fields=["parent", "batch_no", "qty", "serial_and_batch_bundle"],
+        order_by="parent asc, idx asc",
+    )
+    if not item_rows:
+        return summary_map
+
+    bundle_names = list(
+        {
+            row.serial_and_batch_bundle
+            for row in item_rows
+            if row.get("serial_and_batch_bundle")
+        }
+    )
+    bundle_entries_map = _load_bundle_inward_entries_map(bundle_names)
+
+    extracted_by_parent: list[tuple[str, dict]] = []
+    standard_batches: set[str] = set()
+    for row in item_rows:
+        for entry in _extract_reco_row_batches(None, row, bundle_entries_map):
+            extracted_by_parent.append((row.parent, entry))
+            batch_no = entry.get("batch_no")
+            if batch_no and is_standard_kta_box_batch(batch_no):
+                standard_batches.add(batch_no)
+
+    label_map = _load_label_map_for_batches(list(standard_batches))
+
+    for parent, entry in extracted_by_parent:
+        stats = summary_map.get(parent)
+        if stats is None:
+            continue
+        status, _ = _classify_label_entry_status(
+            entry.get("batch_no"), flt(entry.get("qty")), label_map
+        )
+        stats["total_positive"] += 1
+        stats[status] += 1
+
+    for stats in summary_map.values():
+        non_valid = (
+            stats["qty_changed"] + stats["missing_label"] + stats["legacy_batch"]
+        )
+        stats["non_valid_count"] = non_valid
+        if non_valid > 0:
+            stats["label_health"] = "non_valid"
+        elif stats["total_positive"] == 0:
+            stats["label_health"] = "empty"
+        else:
+            stats["label_health"] = "valid"
+
+    return summary_map
+
+
+def _format_stock_reco_list_rows(
+    headers: list[dict],
+    count_map: dict[str, dict],
+    health_map: dict[str, dict],
+) -> list[dict]:
     result = []
     for row in headers:
         c = count_map.get(row.name)
+        h = health_map.get(row.name) or {
+            "valid": 0,
+            "qty_changed": 0,
+            "missing_label": 0,
+            "legacy_batch": 0,
+            "non_valid_count": 0,
+            "label_health": "empty",
+        }
         result.append(
             {
                 "name": row.name,
@@ -515,9 +618,83 @@ def list_stock_reconciliations(
                 "modified": str(row.modified) if row.modified else None,
                 "item_count": cint(c.item_count) if c else 0,
                 "positive_item_count": cint(c.positive_item_count) if c else 0,
+                "non_valid_count": cint(h["non_valid_count"]),
+                "valid_count": cint(h["valid"]),
+                "legacy_count": cint(h["legacy_batch"]),
+                "missing_label_count": cint(h["missing_label"]),
+                "qty_changed_count": cint(h["qty_changed"]),
+                "label_health": h["label_health"],
             }
         )
     return result
+
+
+@frappe.whitelist()
+def list_stock_reconciliations(
+    status_filter: str = "all",
+    warehouse: str | None = None,
+    search: str | None = None,
+    limit: int = 50,
+    label_health_filter: str = "all",
+) -> list[dict]:
+    """List Draft and Submitted Stock Reconciliations with optional warehouse/search/health filters."""
+    frappe.has_permission("Stock Reconciliation", "read", throw=True)
+
+    health_key = (label_health_filter or "all").strip().lower()
+    if health_key not in ("all", "non_valid", "valid"):
+        health_key = "all"
+
+    row_limit = min(max(cint(limit) or 50, 1), 200)
+    where_sql, params = _build_stock_reco_list_where(status_filter, warehouse, search)
+
+    if health_key == "all":
+        headers = _fetch_stock_reco_headers(where_sql, params, limit=row_limit)
+        if not headers:
+            return []
+        names = [row.name for row in headers]
+        health_map = _compute_label_health_summary_map(names)
+        count_map = _fetch_stock_reco_item_counts(names)
+        return _format_stock_reco_list_rows(headers, count_map, health_map)
+
+    scan_page_size = 100
+    offset = 0
+    matched_headers: list[dict] = []
+    matched_health_map: dict[str, dict] = {}
+
+    while len(matched_headers) < row_limit:
+        page = _fetch_stock_reco_headers(
+            where_sql, params, limit=scan_page_size, offset=offset
+        )
+        if not page:
+            break
+
+        page_names = [row.name for row in page]
+        page_health_map = _compute_label_health_summary_map(page_names)
+
+        for row in page:
+            h = page_health_map.get(row.name) or {}
+            non_valid_count = cint(h.get("non_valid_count"))
+            is_match = (
+                non_valid_count > 0
+                if health_key == "non_valid"
+                else non_valid_count == 0
+            )
+            if is_match:
+                matched_headers.append(row)
+                matched_health_map[row.name] = h
+                if len(matched_headers) >= row_limit:
+                    break
+
+        if len(page) < scan_page_size:
+            break
+        offset += scan_page_size
+
+    if not matched_headers:
+        return []
+
+    matched_names = [row.name for row in matched_headers]
+    count_map = _fetch_stock_reco_item_counts(matched_names)
+    return _format_stock_reco_list_rows(matched_headers, count_map, matched_health_map)
 
 
 def _load_bundle_inward_entries_map(bundle_names: list[str]) -> dict[str, list[dict]]:
@@ -637,19 +814,10 @@ def get_stock_reconciliation_label_preview(stock_reconciliation: str) -> dict:
         is_standard = is_standard_kta_box_batch(batch_no)
         is_legacy = not is_standard
 
-        lbl = label_map.get(batch_no) if batch_no else None
+        status, lbl = _classify_label_entry_status(batch_no, qty, label_map)
         label_name = str(lbl.get("name")) if lbl and lbl.get("name") else None
         label_qty = flt(lbl.get("qty")) if lbl else None
         label_type = lbl.get("label_type") if lbl else None
-
-        if is_legacy:
-            status = "legacy_batch"
-        elif not label_name:
-            status = "missing_label"
-        elif abs(flt(label_qty) - qty) > _QTY_EPSILON:
-            status = "qty_changed"
-        else:
-            status = "valid"
 
         summary["total_positive"] += 1
         summary[status] += 1

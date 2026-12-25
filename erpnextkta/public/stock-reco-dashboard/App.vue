@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type {
+  RecoDocLabelHealthFilter,
   RecoMainTab,
   RecoRelabelMode,
   RecoRouteOptions,
@@ -10,6 +11,7 @@ import type {
   StockRecoRelabelResult,
   StockRecoRelabelSelection,
 } from "./types";
+import { callRpc, extractError } from "./utils/rpc";
 import BulkCreateRecoModal from "./components/BulkCreateRecoModal.vue";
 import RecoDocumentsList from "./components/RecoDocumentsList.vue";
 import RecoLabelingWorkspace from "./components/RecoLabelingWorkspace.vue";
@@ -31,6 +33,7 @@ const showBulkModal = ref<boolean>(false);
 const docs = ref<StockRecoListRow[]>([]);
 const docsLoading = ref<boolean>(false);
 const statusFilter = ref<string>("all");
+const labelHealthFilter = ref<RecoDocLabelHealthFilter>("all");
 const docSearch = ref<string>("");
 const selectedDocName = ref<string | null>(null);
 const preview = ref<StockRecoPreviewResponse | null>(null);
@@ -48,44 +51,6 @@ let searchTimer: number | null = null;
 let realtimeTimer: number | null = null;
 let realtimeHandler: (() => void) | null = null;
 
-function callRpc<T = any>(method: string, args: Record<string, any> = {}): Promise<T> {
-  return new Promise((resolve, reject) => {
-    frappe.call({
-      method,
-      args,
-      quiet: true,
-      callback: (r: { message?: T }) => {
-        if ((window as any).frappe) (window as any).frappe.messages = [];
-        resolve(r.message as T);
-      },
-      error: (err: any) => {
-        if ((window as any).frappe) (window as any).frappe.messages = [];
-        reject(err);
-      },
-    });
-  });
-}
-
-function extractError(err: any, fallback: string): string {
-  if (!err) return fallback;
-  if (typeof err === "string") return err;
-  if (err._server_messages) {
-    try {
-      const parsed = JSON.parse(err._server_messages);
-      if (Array.isArray(parsed) && parsed.length) {
-        const msgs = parsed
-          .map((x: any) => {
-            if (typeof x !== "string") return x?.message || String(x);
-            try { return JSON.parse(x)?.message || x; } catch { return x; }
-          })
-          .filter(Boolean);
-        if (msgs.length) return msgs.join(" ");
-      }
-    } catch { /* fallback */ }
-  }
-  return err.message || fallback;
-}
-
 async function fetchDocs() {
   docsLoading.value = true;
   try {
@@ -93,8 +58,9 @@ async function fetchDocs() {
       "erpnextkta.kta_stock.services.stock_reconciliation_service.list_stock_reconciliations",
       {
         status_filter: statusFilter.value,
+        label_health_filter: labelHealthFilter.value,
         search: docSearch.value.trim() || null,
-        limit: 50,
+        limit: labelHealthFilter.value === "non_valid" ? 100 : 50,
       }
     );
     docs.value = Array.isArray(res) ? res : [];
@@ -299,6 +265,7 @@ function scheduleRealtimeRefresh() {
 }
 
 watch(statusFilter, () => fetchDocs());
+watch(labelHealthFilter, () => fetchDocs());
 
 watch(docSearch, () => {
   if (searchTimer !== null) window.clearTimeout(searchTimer);
@@ -427,11 +394,13 @@ onBeforeUnmount(() => {
         :selected-doc-name="selectedDocName"
         :loading="docsLoading"
         :status-filter="statusFilter"
+        :label-health-filter="labelHealthFilter"
         :search="docSearch"
         :bulk-selected-names="bulkSelectedDocNames"
         :bulk-printing="bulkPrinting"
         @select-doc="selectDoc"
         @update:status-filter="statusFilter = $event"
+        @update:label-health-filter="labelHealthFilter = $event"
         @update:search="docSearch = $event"
         @refresh="fetchDocs"
         @toggle-bulk-select="toggleBulkSelect"

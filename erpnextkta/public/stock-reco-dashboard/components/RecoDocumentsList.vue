@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { StockRecoListRow } from "../types";
+import type { RecoDocLabelHealthFilter, StockRecoListRow } from "../types";
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
@@ -9,6 +9,7 @@ const props = defineProps<{
   selectedDocName: string | null;
   loading: boolean;
   statusFilter: string;
+  labelHealthFilter: RecoDocLabelHealthFilter;
   search: string;
   bulkSelectedNames: string[];
   bulkPrinting: boolean;
@@ -17,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "select-doc", docName: string): void;
   (e: "update:statusFilter", value: string): void;
+  (e: "update:labelHealthFilter", value: RecoDocLabelHealthFilter): void;
   (e: "update:search", value: string): void;
   (e: "refresh"): void;
   (e: "toggle-bulk-select", docName: string): void;
@@ -64,6 +66,18 @@ function selectFilter(value: string) {
   if (props.statusFilter === value) return;
   emit("update:statusFilter", value);
 }
+
+function toggleNonValidFilter() {
+  emit("update:labelHealthFilter", props.labelHealthFilter === "non_valid" ? "all" : "non_valid");
+}
+
+function getHealthTooltip(doc: StockRecoListRow): string {
+  const parts: string[] = [];
+  if ((doc.legacy_count || 0) > 0) parts.push(`LEGACY: ${doc.legacy_count}`);
+  if ((doc.missing_label_count || 0) > 0) parts.push(`${__("Eksik")}: ${doc.missing_label_count}`);
+  if ((doc.qty_changed_count || 0) > 0) parts.push(`${__("Değişen")}: ${doc.qty_changed_count}`);
+  return parts.join(" · ");
+}
 </script>
 
 <template>
@@ -94,6 +108,16 @@ function selectFilter(value: string) {
           {{ __(pill.label) }}
         </button>
       </div>
+
+      <button
+        type="button"
+        class="rdl-health-toggle"
+        :class="{ active: labelHealthFilter === 'non_valid' }"
+        :aria-pressed="labelHealthFilter === 'non_valid'"
+        @click="toggleNonValidFilter"
+      >
+        ⚠️ {{ __("Sadece Uyumsuz Belgeler") }}
+      </button>
 
       <div class="rdl-search-wrap">
         <input
@@ -183,9 +207,24 @@ function selectFilter(value: string) {
 
         <div class="rdl-row-bottom">
           <span class="rdl-date">📅 {{ doc.posting_date }}</span>
-          <span class="rdl-count-badge">
-            {{ doc.positive_item_count }} / {{ doc.item_count }} {{ __("Kalem") }}
-          </span>
+          <div class="rdl-row-badges">
+            <span
+              v-if="(doc.non_valid_count || 0) > 0"
+              class="rdl-health-pill is-non-valid"
+              :title="getHealthTooltip(doc)"
+            >
+              ⚠️ {{ __("{0} Uyumsuz", [doc.non_valid_count]) }}
+            </span>
+            <span
+              v-else-if="doc.label_health === 'valid'"
+              class="rdl-health-pill is-valid"
+            >
+              ✓ {{ __("Uyumlu") }}
+            </span>
+            <span class="rdl-count-badge">
+              {{ doc.positive_item_count }} / {{ doc.item_count }} {{ __("Kalem") }}
+            </span>
+          </div>
         </div>
       </div>
     </div>
@@ -232,6 +271,12 @@ function selectFilter(value: string) {
 .rdl-pill { flex: 1; padding: 0.35rem 0.5rem; border-radius: 0.45rem; border: 1px solid var(--border-color, #cbd5e1); background: var(--bg-color, #f8fafc); color: var(--text-muted, #64748b); font-size: 0.76rem; font-weight: 700; cursor: pointer; transition: all 0.15s; }
 [data-theme="dark"] .rdl-pill { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.14); color: #94a3b8; }
 .rdl-pill.active { background: #2563eb; border-color: #2563eb; color: #ffffff; }
+.rdl-health-toggle { width: 100%; padding: 0.38rem 0.65rem; border-radius: 0.45rem; border: 1px solid var(--border-color, #cbd5e1); background: var(--bg-color, #f8fafc); color: var(--text-muted, #475569); font-size: 0.76rem; font-weight: 700; cursor: pointer; text-align: center; transition: all 0.15s; }
+.rdl-health-toggle:hover { border-color: #fda4af; color: #9f1239; background: #fff1f2; }
+.rdl-health-toggle.active { background: #ffe4e6; border-color: #e11d48; color: #9f1239; box-shadow: 0 0 0 1px rgba(225, 29, 72, 0.2); }
+[data-theme="dark"] .rdl-health-toggle { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.14); color: #cbd5e1; }
+[data-theme="dark"] .rdl-health-toggle:hover { background: rgba(244, 63, 94, 0.14); border-color: rgba(251, 113, 133, 0.45); color: #fda4af; }
+[data-theme="dark"] .rdl-health-toggle.active { background: rgba(244, 63, 94, 0.22); border-color: #fb7185; color: #fecdd3; box-shadow: 0 0 0 1px rgba(251, 113, 133, 0.25); }
 .rdl-search-wrap { position: relative; display: flex; align-items: center; }
 .rdl-search-input { width: 100%; padding: 0.42rem 1.75rem 0.42rem 0.65rem; border-radius: 0.45rem; border: 1px solid var(--border-color, #cbd5e1); background: var(--card-bg, #ffffff); color: var(--text-color, #0f172a); font-size: 0.8rem; box-sizing: border-box; }
 [data-theme="dark"] .rdl-search-input { background: #14181d; border-color: rgba(255, 255, 255, 0.16); color: #f8fafc; }
@@ -255,7 +300,13 @@ function selectFilter(value: string) {
 [data-theme="dark"] .status-submitted { background: rgba(34, 197, 94, 0.2); border-color: rgba(74, 222, 128, 0.35); color: #86efac; }
 .rdl-row-wh { font-size: 0.78rem; color: var(--text-muted, #475569); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rdl-row-bottom { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; flex-wrap: wrap; font-size: 0.73rem; color: var(--text-muted, #64748b); }
-.rdl-count-badge { font-weight: 700; background: var(--bg-color, #f1f5f9); padding: 0.1rem 0.45rem; border-radius: 0.35rem; }
+.rdl-row-badges { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; min-width: 0; }
+.rdl-health-pill { display: inline-flex; align-items: center; padding: 0.1rem 0.45rem; border-radius: 9999px; font-size: 0.69rem; font-weight: 700; white-space: nowrap; }
+.rdl-health-pill.is-non-valid { background: #ffe4e6; color: #9f1239; border: 1px solid #fda4af; }
+.rdl-health-pill.is-valid { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+[data-theme="dark"] .rdl-health-pill.is-non-valid { background: rgba(244, 63, 94, 0.2); color: #fda4af; border-color: rgba(251, 113, 133, 0.4); }
+[data-theme="dark"] .rdl-health-pill.is-valid { background: rgba(34, 197, 94, 0.18); color: #86efac; border-color: rgba(74, 222, 128, 0.35); }
+.rdl-count-badge { font-weight: 700; background: var(--bg-color, #f1f5f9); padding: 0.1rem 0.45rem; border-radius: 0.35rem; white-space: nowrap; }
 [data-theme="dark"] .rdl-count-badge { background: rgba(255, 255, 255, 0.08); }
 .rdl-bulk-select-bar { padding: 0.5rem 0.95rem; border-bottom: 1px solid var(--border-color, #e2e8f0); background: var(--bg-color, #f8fafc); flex-shrink: 0; }
 [data-theme="dark"] .rdl-bulk-select-bar { background: rgba(255, 255, 255, 0.03); border-bottom-color: rgba(255, 255, 255, 0.12); }

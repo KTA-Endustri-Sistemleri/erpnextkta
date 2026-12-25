@@ -2637,3 +2637,6 @@ Sıralama,Sort Order
 Orijinal Sıra (Ürün Kodu),Original Order (Item Code)
 Belge Satır No (#),Document Row No (#)
 Durum Önceliği,Status Priority
+Sadece Uyumsuz Belgeler,Only Non-Valid Documents
+{0} Uyumsuz,{0} Non-Valid
+Uyumsuz,Non-Valid

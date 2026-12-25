@@ -112,6 +112,12 @@ function isSplitValid(row: StockRecoPreviewRow, origIdx: number): boolean {
 
 const hasInvalidSplit = computed(() => selectedEntries.value.some(({ row, origIdx }) => !isSplitValid(row, origIdx)));
 const totalLabelsCount = computed(() => selectedEntries.value.reduce((acc, { draft }) => acc + draft.boxSplits.length, 0));
+const nonValidCount = computed(
+  () =>
+    (props.preview?.summary?.qty_changed || 0) +
+    (props.preview?.summary?.missing_label || 0) +
+    (props.preview?.summary?.legacy_batch || 0)
+);
 
 function statusLabel(status: StockRecoPreviewRow["status"]): string {
   if (status === "valid") return __("Uyumlu");
@@ -182,6 +188,9 @@ function handleExecute(submitDoc: boolean = true) {
             </button>
             <button type="button" class="rlw-chip rlw-chip-btn st-valid" :class="{ 'is-filter-active': statusFilter === 'valid' }" :aria-pressed="statusFilter === 'valid'" @click="toggleStatusFilter('valid')">
               {{ __("Uyumlu") }}: {{ preview.summary.valid }}
+            </button>
+            <button type="button" class="rlw-chip rlw-chip-btn st-non-valid" :class="{ 'is-filter-active': statusFilter === 'non_valid' }" :aria-pressed="statusFilter === 'non_valid'" @click="toggleStatusFilter('non_valid')">
+              {{ __("Uyumsuz") }}: {{ nonValidCount }}
             </button>
             <button type="button" class="rlw-chip rlw-chip-btn st-changed" :class="{ 'is-filter-active': statusFilter === 'qty_changed' }" :aria-pressed="statusFilter === 'qty_changed'" @click="toggleStatusFilter('qty_changed')">
               {{ __("Değişen") }}: {{ preview.summary.qty_changed }}
@@ -360,10 +369,12 @@ function handleExecute(submitDoc: boolean = true) {
 [data-theme="dark"] .rlw-chip { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); color: #e2e8f0; }
 [data-theme="dark"] .rlw-chip-btn.is-filter-active { box-shadow: 0 0 0 2px #60a5fa; }
 .st-valid { background: #dcfce7 !important; color: #15803d !important; border: 1px solid #86efac !important; }
+.st-non-valid { background: #ffe4e6 !important; color: #9f1239 !important; border: 1px solid #fda4af !important; }
 .st-changed { background: #fef3c7 !important; color: #b45309 !important; border: 1px solid #fde68a !important; }
 .st-missing { background: #ffedd5 !important; color: #c2410c !important; border: 1px solid #fdba74 !important; }
 .st-legacy { background: #fee2e2 !important; color: #b91c1c !important; border: 1px solid #fca5a5 !important; }
 [data-theme="dark"] .st-valid { background: rgba(34, 197, 94, 0.2) !important; color: #86efac !important; border-color: rgba(74, 222, 128, 0.35) !important; }
+[data-theme="dark"] .st-non-valid { background: rgba(244, 63, 94, 0.2) !important; color: #fda4af !important; border-color: rgba(251, 113, 133, 0.4) !important; }
 [data-theme="dark"] .st-changed { background: rgba(245, 158, 11, 0.2) !important; color: #fcd34d !important; border-color: rgba(251, 191, 36, 0.35) !important; }
 [data-theme="dark"] .st-missing { background: rgba(249, 115, 22, 0.2) !important; color: #fdba74 !important; border-color: rgba(251, 146, 60, 0.35) !important; }
 [data-theme="dark"] .st-legacy { background: rgba(239, 68, 68, 0.2) !important; color: #fca5a5 !important; border-color: rgba(248, 113, 113, 0.35) !important; }
