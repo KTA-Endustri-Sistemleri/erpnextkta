@@ -195,6 +195,12 @@
 
 <h3>A. Sayım Operasyonları &amp; Etiketleme Sekmesi</h3>
 <ul>
+  <li><strong>Toplu Sayım Oluşturma Güvenliği (Negatif Birim Değer Koruması &amp; Depo Bazlı İzolasyon):</strong>
+    <ul>
+      <li><strong>Güvenli Değerleme Oranı Fallback'i (<code>get_items_static</code>):</strong> Özellikle üretim depolarında geçmişten gelen negatif <code>Bin.valuation_rate</code> kayıtlarının <em>"Negative Valuation Rate is not allowed"</em> hatasıyla toplu sayımı durdurmaması için önce pozitif parti bazlı değerleme oranı (<code>get_itemwise_batch</code>) tercih edilir. Hâlâ negatif kalan satırlarda sırasıyla diğer depolardaki pozitif ortalama <code>Bin.valuation_rate</code> &rarr; <code>Item.last_purchase_rate</code> &rarr; <code>Item.valuation_rate</code> &rarr; <code>0.0</code> (<code>allow_zero_valuation_rate=1</code>) güvenli yedeği kullanılır. Gerçek stok değer farkının doğru hesaplanabilmesi için <code>current_valuation_rate</code> alanı değiştirilmeden korunur.</li>
+      <li><strong>Savepoint ile Depo İzolasyonu (<code>_job_create_stock_reco_docs_for_warehouse_group</code>):</strong> Her alt yaprak deponun belge oluşturma (<code>doc.insert()</code>) adımı ayrı bir veritabanı savepoint'i içinde çalışır. Bir depoda hata oluşursa yalnızca o depo geri alınıp <code>Error Log</code> kaydı ve bildirim özetine (<code>failed_warehouses</code> / <code>failed_count</code>) eklenir; kalan depolar kesintisiz oluşturulur.</li>
+    </ul>
+  </li>
   <li><strong>Etiket Sağlık Sınıflandırması ve Belge Bazlı Uyumsuz Filtresi:</strong> Seçilen belgedeki her pozitif stok satırı anlık taranarak şu durum rozetlerinden birini alır:
     <span class="kta-doc-badge green">Uyumlu</span> (standart <code>7+4</code> etiket ve miktar eşit),
     <span class="kta-doc-badge orange">Miktar Değişti</span> (açılmış kutu/makara),
