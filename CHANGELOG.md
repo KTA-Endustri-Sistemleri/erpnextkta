@@ -3,6 +3,54 @@
 
 
 
+## 🚀 v4.22.0 (2026-12-26)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **stock**: avoid negative valuation rate errors in bulk stock reco
+      
+      
+    
+
+  
+
+  
+
+    
+    
+    
+
+### 🔧 Features
+
+    
+      
+      
+        
+- **pda**: auto-split multi-warehouse batches into sibling box on transfer
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.21.0 (2026-12-25)
 
 
