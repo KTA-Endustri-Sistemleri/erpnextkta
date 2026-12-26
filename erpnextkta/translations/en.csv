@@ -2640,3 +2640,6 @@ Durum Önceliği,Status Priority
 Sadece Uyumsuz Belgeler,Only Non-Valid Documents
 {0} Uyumsuz,{0} Non-Valid
 Uyumsuz,Non-Valid
+PDA Çoklu Depo Koli Transferi (Kardeş Koli): {0} ({1} -> {2}),PDA Multi-Warehouse Box Transfer (Sibling Box): {0} ({1} -> {2})
+Çoklu depo partisi: Transferde yeni kardeş koli numarası üretilip etiket basılır.,Multi-warehouse batch: A new sibling box number will be generated and labeled on transfer.
+Yeni koli etiketi yazıcıya gönderildi:,New box label sent to printer:

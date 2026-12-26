@@ -1508,10 +1508,109 @@ def _validate_and_resolve_transfer_rows(
                 "batch_no": clean_batch,
                 "source_warehouse": clean_source_wh,
                 "qty": transfer_qty,
+                "other_warehouses": [
+                    b["warehouse"]
+                    for b in balances
+                    if b.get("warehouse")
+                    and b["warehouse"] != clean_source_wh
+                    and abs(flt(b.get("qty"))) > _EPSILON
+                ],
             }
         )
 
     return company or "", target_wh, resolved_rows
+
+
+def _partition_transfer_rows_for_multi_warehouse(
+    resolved_rows: list[dict],
+) -> tuple[list[dict], list[dict]]:
+    """Route partial-warehouse moves of shared batches to sibling splits, keeping single/reunited moves direct."""
+    moving_sources_by_pair: dict[tuple[str, str], set[str]] = {}
+    for row in resolved_rows:
+        pair = (row["item_code"], row["batch_no"])
+        moving_sources_by_pair.setdefault(pair, set()).add(row["source_warehouse"])
+
+    direct_rows: list[dict] = []
+    split_rows: list[dict] = []
+    for row in resolved_rows:
+        pair = (row["item_code"], row["batch_no"])
+        moving_sources = moving_sources_by_pair[pair]
+        remaining_other_whs = [
+            wh for wh in (row.get("other_warehouses") or []) if wh not in moving_sources
+        ]
+        if remaining_other_whs:
+            split_rows.append(row)
+        else:
+            direct_rows.append(row)
+
+    return direct_rows, split_rows
+
+
+def _submit_direct_transfer_stock_entry(
+    direct_rows: list[dict],
+    *,
+    company: str,
+    target_warehouse: str,
+    posting_date: str,
+    posting_time: str,
+):
+    """Create and submit one Material Transfer Stock Entry for direct_rows and sync their box labels."""
+    se_items = []
+    for row in direct_rows:
+        rate = _resolve_transfer_rate(
+            item_code=row["item_code"],
+            warehouse=row["source_warehouse"],
+            posting_date=posting_date,
+            posting_time=posting_time,
+            company=company,
+            qty=row["qty"],
+            batch_no=row["batch_no"],
+        )
+        se_items.append(
+            {
+                "item_code": row["item_code"],
+                "s_warehouse": row["source_warehouse"],
+                "t_warehouse": target_warehouse,
+                "qty": row["qty"],
+                "batch_no": row["batch_no"],
+                "use_serial_batch_fields": 1,
+                "basic_rate": rate,
+                "allow_zero_valuation_rate": 1 if rate <= 0 else 0,
+            }
+        )
+
+    distinct_sources = list(dict.fromkeys(r["source_warehouse"] for r in direct_rows))
+    header_from_wh = distinct_sources[0] if len(distinct_sources) == 1 else None
+    if len(direct_rows) == 1:
+        r0 = direct_rows[0]
+        remarks = _("PDA Depo Transferi: {0} ({1} -> {2})").format(
+            r0["batch_no"], r0["source_warehouse"], target_warehouse
+        )
+    else:
+        batch_list = ", ".join(r["batch_no"] for r in direct_rows)
+        remarks = _("PDA Toplu Depo Transferi ({0} Koli -> {1}): {2}").format(
+            len(direct_rows), target_warehouse, batch_list
+        )
+
+    se_payload: dict[str, object] = {
+        "doctype": "Stock Entry",
+        "stock_entry_type": "Material Transfer",
+        "company": company,
+        "posting_date": posting_date,
+        "posting_time": posting_time,
+        "to_warehouse": target_warehouse,
+        "remarks": remarks,
+        "items": se_items,
+    }
+    if header_from_wh:
+        se_payload["from_warehouse"] = header_from_wh
+
+    se = frappe.get_doc(se_payload)
+    se.insert(ignore_permissions=True)
+    se.submit()
+
+    _sync_transferred_box_labels(direct_rows, target_warehouse)
+    return se
 
 
 def _sync_transferred_box_labels(
@@ -1576,82 +1675,81 @@ def pda_material_transfer(
 
     posting_date = nowdate()
     posting_time = nowtime()
-    se_items = []
-    for row in resolved_rows:
-        rate = _resolve_transfer_rate(
-            item_code=row["item_code"],
-            warehouse=row["source_warehouse"],
+    direct_rows, split_rows = _partition_transfer_rows_for_multi_warehouse(
+        resolved_rows
+    )
+
+    direct_se = (
+        _submit_direct_transfer_stock_entry(
+            direct_rows,
+            company=company,
+            target_warehouse=target_warehouse,
             posting_date=posting_date,
             posting_time=posting_time,
-            company=company,
-            qty=row["qty"],
-            batch_no=row["batch_no"],
         )
-        se_items.append(
+        if direct_rows
+        else None
+    )
+
+    split_stock_entries: list[str] = []
+    split_outcomes: dict[int, tuple[str, str]] = {}
+    for row in split_rows:
+        split_res = create_package_split_repack(
+            item_code=row["item_code"],
+            source_warehouse=row["source_warehouse"],
+            target_warehouse=target_warehouse,
+            source_batch=row["batch_no"],
+            split_qtys=[row["qty"]],
+            remarks=_(
+                "PDA Çoklu Depo Koli Transferi (Kardeş Koli): {0} ({1} -> {2})"
+            ).format(row["batch_no"], row["source_warehouse"], target_warehouse),
+        )
+        split_se_name = split_res["stock_entry"]
+        created = split_res.get("created_batches") or []
+        result_batch_no = created[0]["batch_no"] if created else row["batch_no"]
+        split_stock_entries.append(split_se_name)
+        split_outcomes[id(row)] = (result_batch_no, split_se_name)
+
+    result_items: list[dict] = []
+    for row in resolved_rows:
+        split_outcome = split_outcomes.get(id(row))
+        if split_outcome is not None:
+            result_batch_no, row_se_name = split_outcome
+            routing = "split"
+        else:
+            result_batch_no = row["batch_no"]
+            row_se_name = direct_se.name if direct_se else None
+            routing = "transfer"
+
+        result_items.append(
             {
                 "item_code": row["item_code"],
-                "s_warehouse": row["source_warehouse"],
-                "t_warehouse": target_warehouse,
-                "qty": row["qty"],
                 "batch_no": row["batch_no"],
-                "use_serial_batch_fields": 1,
-                "basic_rate": rate,
-                "allow_zero_valuation_rate": 1 if rate <= 0 else 0,
+                "result_batch_no": result_batch_no,
+                "source_warehouse": row["source_warehouse"],
+                "target_warehouse": target_warehouse,
+                "qty": flt(row["qty"]),
+                "routing": routing,
+                "stock_entry": row_se_name,
             }
         )
 
+    stock_entries = ([direct_se.name] if direct_se else []) + split_stock_entries
     distinct_sources = list(dict.fromkeys(r["source_warehouse"] for r in resolved_rows))
     header_from_wh = distinct_sources[0] if len(distinct_sources) == 1 else None
-    if len(resolved_rows) == 1:
-        r0 = resolved_rows[0]
-        remarks = _("PDA Depo Transferi: {0} ({1} -> {2})").format(
-            r0["batch_no"], r0["source_warehouse"], target_warehouse
-        )
-    else:
-        batch_list = ", ".join(r["batch_no"] for r in resolved_rows)
-        remarks = _("PDA Toplu Depo Transferi ({0} Koli -> {1}): {2}").format(
-            len(resolved_rows), target_warehouse, batch_list
-        )
-
-    se_payload: dict[str, object] = {
-        "doctype": "Stock Entry",
-        "stock_entry_type": "Material Transfer",
-        "company": company,
-        "posting_date": posting_date,
-        "posting_time": posting_time,
-        "to_warehouse": target_warehouse,
-        "remarks": remarks,
-        "items": se_items,
-    }
-    if header_from_wh:
-        se_payload["from_warehouse"] = header_from_wh
-
-    se = frappe.get_doc(se_payload)
-    se.insert(ignore_permissions=True)
-    se.submit()
-
-    _sync_transferred_box_labels(resolved_rows, target_warehouse)
-
     total_qty = flt(sum(r["qty"] for r in resolved_rows))
     return {
         "ok": True,
-        "stock_entry": se.name,
+        "stock_entry": direct_se.name if direct_se else split_stock_entries[0],
+        "stock_entries": stock_entries,
+        "split_stock_entries": split_stock_entries,
         "target_warehouse": target_warehouse,
         "transferred_count": len(resolved_rows),
         "total_qty": total_qty,
-        "items": [
-            {
-                "item_code": r["item_code"],
-                "batch_no": r["batch_no"],
-                "source_warehouse": r["source_warehouse"],
-                "target_warehouse": target_warehouse,
-                "qty": flt(r["qty"]),
-            }
-            for r in resolved_rows
-        ],
-        "owner": se.owner,
+        "items": result_items,
+        "owner": direct_se.owner if direct_se else frappe.session.user,
         "item_code": resolved_rows[0]["item_code"],
-        "batch_no": resolved_rows[0]["batch_no"],
+        "batch_no": result_items[0]["result_batch_no"],
         "qty": flt(resolved_rows[0]["qty"]) if len(resolved_rows) == 1 else total_qty,
         "source_warehouse": header_from_wh or resolved_rows[0]["source_warehouse"],
     }

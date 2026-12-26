@@ -45,6 +45,12 @@ const hasDuplicatePair = computed(() => {
   return false;
 });
 
+const splitItems = computed(() =>
+  (lastTransfer.value?.items || []).filter(
+    (it) => it.routing === "split" && it.result_batch_no,
+  ),
+);
+
 const canSubmit = computed(
   () =>
     scannedBoxes.value.length > 0 &&
@@ -197,9 +203,27 @@ async function submitTransfer() {
     >
       <div class="banner-title">✅ {{ __("Son Transfer Tamamlandı") }}</div>
       <div class="banner-meta">
-        <span>{{ lastTransfer.stock_entry }}</span>
+        <span>
+          {{
+            lastTransfer.stock_entries && lastTransfer.stock_entries.length > 1
+              ? lastTransfer.stock_entries.join(", ")
+              : lastTransfer.stock_entry
+          }}
+        </span>
         <span>→ {{ lastTransfer.target_warehouse }}</span>
         <span>({{ __("{0} Koli", [lastTransfer.transferred_count || 1]) }})</span>
+      </div>
+      <div v-if="splitItems.length > 0" class="banner-splits" data-testid="transfer-split-summary">
+        <div class="banner-splits-title">🏷️ {{ __("Yeni koli etiketi yazıcıya gönderildi:") }}</div>
+        <div class="banner-splits-list">
+          <span
+            v-for="(it, sIdx) in splitItems"
+            :key="`${it.batch_no}-${it.result_batch_no}-${sIdx}`"
+            class="banner-split-chip"
+          >
+            {{ it.batch_no }} → {{ it.result_batch_no }}
+          </span>
+        </div>
       </div>
     </div>
 
@@ -258,6 +282,13 @@ async function submitTransfer() {
                 <strong class="transfer-row-qty">
                   {{ selectedQty(entry) }} {{ entry.box.stock_uom || "" }}
                 </strong>
+              </div>
+              <div
+                v-if="entry.box.balances.length > 1"
+                class="transfer-multi-wh-hint"
+                data-testid="transfer-multi-wh-hint"
+              >
+                ⚠️ {{ __("Çoklu depo partisi: Transferde yeni kardeş koli numarası üretilip etiket basılır.") }}
               </div>
             </div>
             <button
@@ -349,6 +380,21 @@ async function submitTransfer() {
   font-weight: 700;
   word-break: break-word;
 }
+.banner-splits { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.banner-splits-title { font-size: 0.78rem; font-weight: 700; color: var(--text-color); word-break: break-word; }
+.banner-splits-list { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.banner-split-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, 0.16);
+  border: 1px solid rgba(22, 163, 74, 0.32);
+  color: var(--pda-success);
+  font-family: monospace;
+  font-size: 0.75rem;
+  font-weight: 800;
+  word-break: break-word;
+}
+[data-theme="dark"] .banner-split-chip { background: rgba(34, 197, 94, 0.2); border-color: rgba(74, 222, 128, 0.35); color: #86efac; }
 .transfer-card-header { flex-wrap: wrap; }
 .transfer-header-title { min-width: 0; }
 .rule-badge {
@@ -423,5 +469,19 @@ async function submitTransfer() {
 }
 .transfer-wh-label { font-size: 0.8rem; color: var(--text-muted); word-break: break-word; }
 .transfer-row-qty { font-size: 0.9rem; font-weight: 800; color: var(--pda-primary); white-space: nowrap; }
+.transfer-multi-wh-hint {
+  margin-top: 2px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(217, 119, 6, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.3);
+  color: #b45309;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  min-width: 0;
+  word-break: break-word;
+}
+[data-theme="dark"] .transfer-multi-wh-hint { background: rgba(245, 158, 11, 0.16); border-color: rgba(251, 191, 36, 0.35); color: #fcd34d; }
 .transfer-remove-btn { min-height: 38px; padding: 6px 10px; flex-shrink: 0; }
 </style>
