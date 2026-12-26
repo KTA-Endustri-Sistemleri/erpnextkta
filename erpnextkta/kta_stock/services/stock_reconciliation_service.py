@@ -88,6 +88,64 @@ def get_items_for_stock_reco_static(warehouse: str, company: str):
     return deduped
 
 
+def _load_positive_fallback_valuation_rates(item_codes: list[str]) -> dict[str, float]:
+    """Resolve positive fallback valuation rates for items with negative Bin rates."""
+    unique_codes = list({str(c) for c in (item_codes or []) if c})
+    if not unique_codes:
+        return {}
+
+    fallback_map: dict[str, float] = {}
+    bin_rows = frappe.db.sql(
+        """
+        SELECT item_code, AVG(valuation_rate) AS avg_rate
+        FROM `tabBin`
+        WHERE item_code IN %(item_codes)s
+          AND IFNULL(actual_qty, 0) > 0
+          AND IFNULL(valuation_rate, 0) > 0
+        GROUP BY item_code
+        """,
+        {"item_codes": tuple(unique_codes)},
+        as_dict=True,
+    )
+    for row in bin_rows:
+        avg_rate = flt(row.avg_rate)
+        if avg_rate > 0:
+            fallback_map[row.item_code] = avg_rate
+
+    missing_codes = [c for c in unique_codes if c not in fallback_map]
+    if missing_codes:
+        item_rows = frappe.get_all(
+            "Item",
+            filters={"name": ["in", missing_codes]},
+            fields=["name", "last_purchase_rate", "valuation_rate"],
+        )
+        for row in item_rows:
+            last_purchase_rate = flt(row.get("last_purchase_rate"))
+            item_val_rate = flt(row.get("valuation_rate"))
+            if last_purchase_rate > 0:
+                fallback_map[row.name] = last_purchase_rate
+            elif item_val_rate > 0:
+                fallback_map[row.name] = item_val_rate
+
+    return fallback_map
+
+
+def _resolve_safe_valuation_rate(
+    raw_rate: float,
+    *,
+    item_code: str,
+    fallback_map: dict[str, float],
+) -> tuple[float, int]:
+    """Return a non-negative valuation_rate and allow_zero_valuation_rate flag."""
+    rate = flt(raw_rate)
+    if rate >= 0:
+        return rate, 0
+    fallback = flt(fallback_map.get(item_code))
+    if fallback > 0:
+        return fallback, 0
+    return 0.0, 1
+
+
 @frappe.whitelist()
 def get_items_static(
     warehouse: str,
@@ -131,12 +189,17 @@ def get_items_static(
         qty, valuation_rate = balances.get(key, (0.0, 0.0))
 
         if key in itemwise_batch_data:
-            # Batch items: valuation rate comes from item-warehouse balance (standard ERPNext behavior)
+            # Prefer positive batch-level valuation rate over warehouse Bin rate
             for row in itemwise_batch_data.get(key):
                 if ignore_empty_stock and not row.qty:
                     continue
 
-                args = get_item_data(row, row.qty, valuation_rate)
+                batch_rate = (
+                    flt(row.get("valuation_rate"))
+                    if flt(row.get("valuation_rate")) > 0
+                    else flt(valuation_rate)
+                )
+                args = get_item_data(row, row.qty, batch_rate)
                 res.append(args)
         else:
             # Serialized or Normal items
@@ -147,6 +210,20 @@ def get_items_static(
 
             args = get_item_data(d, qty, valuation_rate, serial_no)
             res.append(args)
+
+    neg_items = list({r["item_code"] for r in res if flt(r.get("valuation_rate")) < 0})
+    if neg_items:
+        fallback_map = _load_positive_fallback_valuation_rates(neg_items)
+        for r in res:
+            if flt(r.get("valuation_rate")) < 0:
+                safe_rate, allow_zero = _resolve_safe_valuation_rate(
+                    r["valuation_rate"],
+                    item_code=r["item_code"],
+                    fallback_map=fallback_map,
+                )
+                r["valuation_rate"] = safe_rate
+                if allow_zero:
+                    r["allow_zero_valuation_rate"] = 1
 
     # stable ordering by item_code / warehouse / batch_no
     res.sort(key=lambda r: (r["item_code"], r["warehouse"], (r.get("batch_no") or "")))
@@ -327,6 +404,7 @@ def _job_create_stock_reco_docs_for_warehouse_group(
 
     created = []
     skipped = []
+    failed: list[dict] = []
 
     # Get leaf warehouses under this group (to identify empty ones)
     leaf_warehouses = frappe.get_all(
@@ -340,32 +418,41 @@ def _job_create_stock_reco_docs_for_warehouse_group(
         order_by="name asc",
     )
 
-    for wh in leaf_warehouses:
+    for idx, wh in enumerate(leaf_warehouses):
         rows = warehouse_partition.get(wh)
 
         if not rows:
             skipped.append(wh)
             continue
 
-        doc = frappe.new_doc("Stock Reconciliation")
-        doc.company = company
-        doc.posting_date = posting_date
-        doc.posting_time = posting_time
-        doc.purpose = "Stock Reconciliation"
+        sp = f"bulk_sr_{idx}"
+        frappe.db.savepoint(sp)
+        try:
+            doc = frappe.new_doc("Stock Reconciliation")
+            doc.company = company
+            doc.posting_date = posting_date
+            doc.posting_time = posting_time
+            doc.purpose = "Stock Reconciliation"
 
-        if doc.meta.has_field("set_warehouse"):
-            doc.set_warehouse = wh
-        if doc.meta.has_field("warehouse"):
-            doc.warehouse = wh
+            if doc.meta.has_field("set_warehouse"):
+                doc.set_warehouse = wh
+            if doc.meta.has_field("warehouse"):
+                doc.warehouse = wh
 
-        doc.set("items", [])
-        for row in rows:
-            row["use_serial_batch_fields"] = 1
-            doc.append("items", row)
+            doc.set("items", [])
+            for row in rows:
+                row["use_serial_batch_fields"] = 1
+                doc.append("items", row)
 
-        doc.insert()  # DRAFT
-
-        created.append({"warehouse": wh, "name": doc.name, "item_count": len(rows)})
+            doc.insert()  # DRAFT
+            created.append({"warehouse": wh, "name": doc.name, "item_count": len(rows)})
+        except Exception as exc:  # noqa: BLE001
+            frappe.db.rollback(save_point=sp)
+            frappe.log_error(
+                title=f"Bulk Stock Reco Error: {wh}",
+                message=frappe.get_traceback(),
+            )
+            failed.append({"warehouse": wh, "error": str(exc)})
 
     if requested_by:
         _notify_bulk_stock_reco_result(
@@ -373,6 +460,7 @@ def _job_create_stock_reco_docs_for_warehouse_group(
             warehouse_group=warehouse_group,
             created=created,
             skipped=skipped,
+            failed=failed,
         )
 
     return {
@@ -380,17 +468,25 @@ def _job_create_stock_reco_docs_for_warehouse_group(
         "documents": created,
         "skipped_count": len(skipped),
         "skipped_warehouses": skipped,
+        "failed_count": len(failed),
+        "failed_warehouses": failed,
     }
 
 
 def _notify_bulk_stock_reco_result(
-    user: str, warehouse_group: str, created: list, skipped: list
+    user: str,
+    warehouse_group: str,
+    created: list,
+    skipped: list,
+    failed: list | None = None,
 ):
     """
     Notify user via Notification Log when the background job is done.
     """
+    failed_list = failed or []
     created_count = len(created)
     skipped_count = len(skipped)
+    failed_count = len(failed_list)
 
     preview = "\n".join([f"- {d['name']} ({d['warehouse']})" for d in created[:20]])
     more = "" if created_count <= 20 else f"\n... (+{created_count - 20} more)"
@@ -398,9 +494,18 @@ def _notify_bulk_stock_reco_result(
     msg = (
         f"Warehouse Group: {warehouse_group}\n"
         f"Created: {created_count}\n"
-        f"Skipped (no stock): {skipped_count}\n\n"
-        f"Created docs:\n{preview}{more}"
+        f"Skipped (no stock): {skipped_count}\n"
     )
+    if failed_count:
+        failed_preview = "\n".join(
+            [f"- {f['warehouse']}: {f['error']}" for f in failed_list[:20]]
+        )
+        failed_more = "" if failed_count <= 20 else f"\n... (+{failed_count - 20} more)"
+        msg += (
+            f"Failed: {failed_count}\n\n"
+            f"Failed warehouses:\n{failed_preview}{failed_more}\n"
+        )
+    msg += f"\nCreated docs:\n{preview}{more}"
 
     frappe.get_doc(
         {

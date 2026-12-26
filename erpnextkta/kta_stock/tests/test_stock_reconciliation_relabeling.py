@@ -1739,3 +1739,294 @@ class TestListStockReconciliationsLabelHealth(KTAUnitTestCase):
         self.assertEqual(rows[0]["qty_changed_count"], 0)
         self.assertEqual(rows[0]["non_valid_count"], 1)
         self.assertEqual(rows[0]["label_health"], "non_valid")
+
+
+class TestGetItemsStaticValuationRateFallback(KTAUnitTestCase):
+    def setUp(self):
+        super().setUp()
+        if not hasattr(frappe, "local"):
+            frappe.local = MagicMock()
+        self.mock_db = MagicMock()
+        self._orig_db = getattr(frappe.local, "db", None)
+        frappe.local.db = self.mock_db
+
+    def tearDown(self):
+        frappe.local.db = self._orig_db
+        super().tearDown()
+
+    def test_resolve_safe_valuation_rate_handles_positive_zero_and_negative(self):
+        """_resolve_safe_valuation_rate keeps >=0, replaces <0 with fallback, else (0.0, 1)."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            _resolve_safe_valuation_rate,
+        )
+
+        fallbacks = {"ITEM-FB": 12.5, "ITEM-ZERO": 0.0}
+        self.assertEqual(
+            _resolve_safe_valuation_rate(
+                7.25, item_code="ITEM-FB", fallback_map=fallbacks
+            ),
+            (7.25, 0),
+        )
+        self.assertEqual(
+            _resolve_safe_valuation_rate(
+                0.0, item_code="ITEM-FB", fallback_map=fallbacks
+            ),
+            (0.0, 0),
+        )
+        self.assertEqual(
+            _resolve_safe_valuation_rate(
+                -5.0, item_code="ITEM-FB", fallback_map=fallbacks
+            ),
+            (12.5, 0),
+        )
+        self.assertEqual(
+            _resolve_safe_valuation_rate(
+                -3.0, item_code="ITEM-ZERO", fallback_map=fallbacks
+            ),
+            (0.0, 1),
+        )
+        self.assertEqual(
+            _resolve_safe_valuation_rate(
+                -1.0, item_code="ITEM-MISS", fallback_map=fallbacks
+            ),
+            (0.0, 1),
+        )
+
+    def test_get_items_static_prefers_positive_batch_rate_and_sanitizes_negative_rates(
+        self,
+    ):
+        """get_items_static prefers positive batch rate, sanitizes negative rates, and preserves current_valuation_rate."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            get_items_static,
+        )
+
+        items = [
+            frappe._dict(
+                {
+                    "item_code": "ITEM-BATCH-POS",
+                    "item_name": "Batch Pos",
+                    "warehouse": "WH-1 - KTA",
+                    "has_serial_no": 0,
+                    "has_batch_no": 1,
+                }
+            ),
+            frappe._dict(
+                {
+                    "item_code": "ITEM-NEG-FB",
+                    "item_name": "Neg Fallback",
+                    "warehouse": "WH-1 - KTA",
+                    "has_serial_no": 0,
+                    "has_batch_no": 0,
+                }
+            ),
+            frappe._dict(
+                {
+                    "item_code": "ITEM-NEG-ZERO",
+                    "item_name": "Neg Zero",
+                    "warehouse": "WH-1 - KTA",
+                    "has_serial_no": 0,
+                    "has_batch_no": 0,
+                }
+            ),
+        ]
+        itemwise_batch_data = {
+            ("ITEM-BATCH-POS", "WH-1 - KTA"): [
+                frappe._dict(
+                    {
+                        "item_code": "ITEM-BATCH-POS",
+                        "warehouse": "WH-1 - KTA",
+                        "batch_no": "B1234560001",
+                        "qty": 10.0,
+                        "valuation_rate": 24.0,
+                    }
+                )
+            ]
+        }
+        balances = {
+            ("ITEM-BATCH-POS", "WH-1 - KTA"): (10.0, -99.0),
+            ("ITEM-NEG-FB", "WH-1 - KTA"): (5.0, -15.0),
+            ("ITEM-NEG-ZERO", "WH-1 - KTA"): (3.0, -4.0),
+        }
+
+        def _fake_get_item_data(row, qty, rate, serial_no=""):
+            return {
+                "item_code": row.item_code,
+                "warehouse": row.warehouse,
+                "batch_no": row.get("batch_no"),
+                "qty": qty,
+                "valuation_rate": rate,
+                "current_valuation_rate": rate,
+            }
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.get_items_for_stock_reco_static",
+                return_value=items,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.get_itemwise_batch",
+                return_value=itemwise_batch_data,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.get_bulk_stock_balances",
+                return_value=balances,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.get_item_data",
+                side_effect=_fake_get_item_data,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._load_positive_fallback_valuation_rates",
+                return_value={"ITEM-NEG-FB": 18.5},
+            ) as mock_fallback,
+        ):
+            res = get_items_static(
+                warehouse="WH-1 - KTA",
+                posting_date="2026-12-26",
+                posting_time="10:00:00",
+                company="_Test Company",
+            )
+
+        by_code = {r["item_code"]: r for r in res}
+        self.assertEqual(
+            set(mock_fallback.call_args[0][0]),
+            {"ITEM-NEG-FB", "ITEM-NEG-ZERO"},
+        )
+
+        # Positive batch rate wins over negative Bin rate
+        self.assertEqual(by_code["ITEM-BATCH-POS"]["valuation_rate"], 24.0)
+        self.assertNotIn("allow_zero_valuation_rate", by_code["ITEM-BATCH-POS"])
+
+        # Negative rate with positive fallback gets fallback; current_valuation_rate stays untouched
+        self.assertEqual(by_code["ITEM-NEG-FB"]["valuation_rate"], 18.5)
+        self.assertEqual(by_code["ITEM-NEG-FB"]["current_valuation_rate"], -15.0)
+        self.assertNotIn("allow_zero_valuation_rate", by_code["ITEM-NEG-FB"])
+
+        # Negative rate with no fallback becomes 0.0 with allow_zero_valuation_rate=1
+        self.assertEqual(by_code["ITEM-NEG-ZERO"]["valuation_rate"], 0.0)
+        self.assertEqual(by_code["ITEM-NEG-ZERO"]["current_valuation_rate"], -4.0)
+        self.assertEqual(by_code["ITEM-NEG-ZERO"]["allow_zero_valuation_rate"], 1)
+
+    def test_job_create_stock_reco_isolates_failing_warehouse_with_savepoint(self):
+        """_job_create_stock_reco_docs_for_warehouse_group rolls back failing warehouse and creates remaining docs."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            _job_create_stock_reco_docs_for_warehouse_group,
+        )
+
+        group_doc = frappe._dict({"is_group": 1, "lft": 1, "rgt": 10})
+        all_rows = [
+            {"warehouse": "WH-FAIL - KTA", "item_code": "ITEM-1", "qty": 5.0},
+            {"warehouse": "WH-OK - KTA", "item_code": "ITEM-2", "qty": 3.0},
+        ]
+        created_docs = []
+
+        def _fake_new_doc(dt):
+            doc = MagicMock()
+            doc.meta.has_field.return_value = True
+
+            def _fake_insert():
+                if doc.set_warehouse == "WH-FAIL - KTA":
+                    raise frappe.ValidationError(
+                        "Negative Valuation Rate is not allowed"
+                    )
+                doc.name = "MAT-RECO-OK-01"
+                created_docs.append(doc)
+
+            doc.insert.side_effect = _fake_insert
+            return doc
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_doc",
+                return_value=group_doc,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.get_items_static",
+                return_value=all_rows,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_all",
+                return_value=["WH-EMPTY - KTA", "WH-FAIL - KTA", "WH-OK - KTA"],
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.new_doc",
+                side_effect=_fake_new_doc,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.log_error"
+            ) as mock_log_error,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._notify_bulk_stock_reco_result"
+            ) as mock_notify,
+        ):
+            res = _job_create_stock_reco_docs_for_warehouse_group(
+                warehouse_group="GRP - KTA",
+                company="_Test Company",
+                posting_date="2026-12-26",
+                posting_time="10:00:00",
+                ignore_empty_stock=1,
+                requested_by="user@example.com",
+            )
+
+        self.assertEqual(res["count"], 1)
+        self.assertEqual(res["documents"][0]["warehouse"], "WH-OK - KTA")
+        self.assertEqual(res["skipped_count"], 1)
+        self.assertEqual(res["skipped_warehouses"], ["WH-EMPTY - KTA"])
+        self.assertEqual(res["failed_count"], 1)
+        self.assertEqual(res["failed_warehouses"][0]["warehouse"], "WH-FAIL - KTA")
+        self.assertIn("Negative Valuation Rate", res["failed_warehouses"][0]["error"])
+
+        self.mock_db.savepoint.assert_any_call("bulk_sr_1")
+        self.mock_db.rollback.assert_called_once_with(save_point="bulk_sr_1")
+        mock_log_error.assert_called_once()
+        mock_notify.assert_called_once()
+        self.assertEqual(len(mock_notify.call_args.kwargs["failed"]), 1)
+        self.assertEqual(len(created_docs), 1)
+
+    def test_load_positive_fallback_valuation_rates_priority(self):
+        """Priority: positive Bin avg > Item.last_purchase_rate > Item.valuation_rate."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            _load_positive_fallback_valuation_rates,
+        )
+
+        self.assertEqual(_load_positive_fallback_valuation_rates([]), {})
+        self.mock_db.sql.return_value = [
+            frappe._dict({"item_code": "ITEM-BIN", "avg_rate": 30.0}),
+        ]
+        item_rows = [
+            frappe._dict(
+                {
+                    "name": "ITEM-LPR",
+                    "last_purchase_rate": 14.0,
+                    "valuation_rate": 9.0,
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "ITEM-VAL",
+                    "last_purchase_rate": 0.0,
+                    "valuation_rate": 8.5,
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "ITEM-NONE",
+                    "last_purchase_rate": 0.0,
+                    "valuation_rate": 0.0,
+                }
+            ),
+        ]
+
+        with patch(
+            "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_all",
+            return_value=item_rows,
+        ) as mock_get_all:
+            res = _load_positive_fallback_valuation_rates(
+                ["ITEM-BIN", "ITEM-LPR", "ITEM-VAL", "ITEM-NONE"]
+            )
+
+        self.assertEqual(res, {"ITEM-BIN": 30.0, "ITEM-LPR": 14.0, "ITEM-VAL": 8.5})
+        self.assertEqual(
+            set(mock_get_all.call_args.kwargs["filters"]["name"][1]),
+            {"ITEM-LPR", "ITEM-VAL", "ITEM-NONE"},
+        )
