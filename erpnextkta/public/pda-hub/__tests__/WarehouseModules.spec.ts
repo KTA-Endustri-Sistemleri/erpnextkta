@@ -438,6 +438,76 @@ describe("Task 6 Warehouse Modules", () => {
       expect(document.activeElement).toBe(targetInput.element);
       wrapper.unmount();
     });
+
+    it("shows multi-warehouse sibling split hint and split summary on transfer success", async () => {
+      const multiWhBox = makeBoxPayload({
+        item_code: "ITEM-SPLIT",
+        batch_no: "06D77D70001",
+        sut_barcode: "06D77D70001",
+        total_qty: 400,
+        balances: [
+          { warehouse: "WH-A - KTA", qty: 150 },
+          { warehouse: "WH-B - KTA", qty: 250 },
+        ],
+      });
+      const transferResp = {
+        ok: true,
+        stock_entry: "MAT-STE-2026-00090",
+        stock_entries: ["MAT-STE-2026-00090", "MAT-STE-2026-00091"],
+        split_stock_entries: ["MAT-STE-2026-00090"],
+        target_warehouse: "170-W1F-02-04 - KTA",
+        transferred_count: 1,
+        total_qty: 150,
+        items: [
+          {
+            item_code: "ITEM-SPLIT",
+            batch_no: "06D77D70001",
+            result_batch_no: "06D77D70002",
+            routing: "split",
+            stock_entry: "MAT-STE-2026-00090",
+            source_warehouse: "WH-A - KTA",
+            target_warehouse: "170-W1F-02-04 - KTA",
+            qty: 150,
+          },
+        ],
+        owner: "pda@example.com",
+      };
+
+      window.frappe.call = vi.fn(async (opts: any) => {
+        if (opts.method.endsWith("pda_scan_box")) {
+          return { message: multiWhBox };
+        }
+        if (opts.method.endsWith("pda_material_transfer")) {
+          return { message: transferResp };
+        }
+        return { message: {} };
+      });
+
+      const wrapper = mount(MaterialTransferView, { attachTo: document.body });
+      const scanInput = wrapper.find("#pda-barcode-input");
+
+      await scanInput.setValue("06D77D70001");
+      await scanInput.trigger("keydown.enter");
+      await flushPromises();
+
+      const hint = wrapper.find('[data-testid="transfer-multi-wh-hint"]');
+      expect(hint.exists()).toBe(true);
+      expect(hint.text()).toContain("Çoklu depo partisi");
+
+      await wrapper.find('[data-testid="transfer-target-input"]').setValue("170-W1F-02-04");
+      await wrapper.find('[data-testid="transfer-submit-btn"]').trigger("click");
+      await flushPromises();
+
+      const banner = wrapper.find('[data-testid="transfer-success-banner"]');
+      expect(banner.exists()).toBe(true);
+      expect(banner.text()).toContain("MAT-STE-2026-00090, MAT-STE-2026-00091");
+
+      const splitSummary = wrapper.find('[data-testid="transfer-split-summary"]');
+      expect(splitSummary.exists()).toBe(true);
+      expect(splitSummary.text()).toContain("06D77D70001");
+      expect(splitSummary.text()).toContain("06D77D70002");
+      wrapper.unmount();
+    });
   });
 
   describe("StockLookupView", () => {

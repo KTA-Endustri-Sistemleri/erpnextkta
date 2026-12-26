@@ -33,6 +33,7 @@ from erpnextkta.kta_stock.setup import (
 )
 from erpnextkta.tests.test_utils import (
     KTABaseTestCase,
+    KTAUnitTestCase,
     create_test_company,
     create_test_item_group,
 )
@@ -3060,3 +3061,242 @@ class TestPdaService(KTABaseTestCase):
             pda_reprint_box_labels(
                 [{"item_code": item_1, "batch_no": batch_existing, "warehouse": wh_b}]
             )
+
+
+class TestPdaTransferMultiWarehouseSplit(KTAUnitTestCase):
+    def setUp(self):
+        super().setUp()
+        if not hasattr(frappe, "local"):
+            frappe.local = MagicMock()
+        self.mock_db = MagicMock()
+        self._orig_db = getattr(frappe.local, "db", None)
+        frappe.local.db = self.mock_db
+        self._orig_system_settings = getattr(frappe.local, "system_settings", None)
+        frappe.local.system_settings = frappe._dict({"time_zone": "Europe/Istanbul"})
+
+    def tearDown(self):
+        frappe.local.db = self._orig_db
+        if self._orig_system_settings is None:
+            if hasattr(frappe.local, "system_settings"):
+                delattr(frappe.local, "system_settings")
+        else:
+            frappe.local.system_settings = self._orig_system_settings
+        super().tearDown()
+
+    def test_partition_transfer_rows_single_partial_and_reunited(self):
+        """Single-warehouse and reunited multi-warehouse moves stay direct; partial moves split."""
+        from erpnextkta.kta_stock.services.pda_service import (
+            _partition_transfer_rows_for_multi_warehouse,
+        )
+
+        row_single = {
+            "item_code": "ITEM-1",
+            "batch_no": "A1234560001",
+            "source_warehouse": "WH-A - KTA",
+            "qty": 100.0,
+            "other_warehouses": [],
+        }
+        row_partial = {
+            "item_code": "ITEM-2",
+            "batch_no": "06D77D70001",
+            "source_warehouse": "W1C-23-02 - KTA",
+            "qty": 500.0,
+            "other_warehouses": ["W1C-22-02 - KTA"],
+        }
+        row_reunited_a = {
+            "item_code": "ITEM-3",
+            "batch_no": "B1234560001",
+            "source_warehouse": "WH-X - KTA",
+            "qty": 20.0,
+            "other_warehouses": ["WH-Y - KTA"],
+        }
+        row_reunited_b = {
+            "item_code": "ITEM-3",
+            "batch_no": "B1234560001",
+            "source_warehouse": "WH-Y - KTA",
+            "qty": 30.0,
+            "other_warehouses": ["WH-X - KTA"],
+        }
+
+        direct_rows, split_rows = _partition_transfer_rows_for_multi_warehouse(
+            [row_single, row_partial, row_reunited_a, row_reunited_b]
+        )
+        self.assertEqual(direct_rows, [row_single, row_reunited_a, row_reunited_b])
+        self.assertEqual(split_rows, [row_partial])
+
+    def test_pda_material_transfer_splits_multi_warehouse_batch(self):
+        """Partial transfer of a multi-warehouse batch creates a sibling Package Split without touching Material Transfer."""
+        from erpnextkta.kta_stock.services.pda_service import pda_material_transfer
+
+        resolved_rows = [
+            {
+                "item_code": "ITEM-SHARED",
+                "batch_no": "06D77D70001",
+                "source_warehouse": "W1C-23-02 - KTA",
+                "qty": 500.0,
+                "other_warehouses": ["W1C-22-02 - KTA"],
+            }
+        ]
+        target_wh = {"name": "W1F-01-01 - KTA"}
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.pda_service._require_pda_screen_access",
+                return_value="operator@example.com",
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.pda_service._parse_transfer_boxes",
+                return_value=[
+                    {
+                        "item_code": "ITEM-SHARED",
+                        "batch_no": "06D77D70001",
+                        "source_warehouse": "W1C-23-02 - KTA",
+                        "qty": 500.0,
+                    }
+                ],
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.pda_service._validate_and_resolve_transfer_rows",
+                return_value=("_Test Company", target_wh, resolved_rows),
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.pda_service.create_package_split_repack",
+                return_value={
+                    "stock_entry": "MAT-STE-SPLIT-01",
+                    "created_batches": [{"batch_no": "06D77D70002", "qty": 500.0}],
+                },
+            ) as mock_split,
+            patch(
+                "erpnextkta.kta_stock.services.pda_service.frappe.get_doc"
+            ) as mock_get_doc,
+            patch(
+                "erpnextkta.kta_stock.services.pda_service._sync_transferred_box_labels"
+            ) as mock_sync_labels,
+        ):
+            res = pda_material_transfer(
+                item_code="ITEM-SHARED",
+                batch_no="06D77D70001",
+                source_warehouse="W1C-23-02 - KTA",
+                target_warehouse_barcode="W1F-01-01",
+                qty=500.0,
+            )
+
+        mock_get_doc.assert_not_called()
+        mock_sync_labels.assert_not_called()
+        mock_split.assert_called_once()
+        split_kwargs = mock_split.call_args.kwargs
+        self.assertEqual(split_kwargs["item_code"], "ITEM-SHARED")
+        self.assertEqual(split_kwargs["source_warehouse"], "W1C-23-02 - KTA")
+        self.assertEqual(split_kwargs["target_warehouse"], "W1F-01-01 - KTA")
+        self.assertEqual(split_kwargs["source_batch"], "06D77D70001")
+        self.assertEqual(split_kwargs["split_qtys"], [500.0])
+
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["stock_entry"], "MAT-STE-SPLIT-01")
+        self.assertEqual(res["stock_entries"], ["MAT-STE-SPLIT-01"])
+        self.assertEqual(res["split_stock_entries"], ["MAT-STE-SPLIT-01"])
+        self.assertEqual(res["batch_no"], "06D77D70002")
+        self.assertEqual(res["transferred_count"], 1)
+        self.assertEqual(res["total_qty"], 500.0)
+        self.assertEqual(
+            res["items"],
+            [
+                {
+                    "item_code": "ITEM-SHARED",
+                    "batch_no": "06D77D70001",
+                    "result_batch_no": "06D77D70002",
+                    "source_warehouse": "W1C-23-02 - KTA",
+                    "target_warehouse": "W1F-01-01 - KTA",
+                    "qty": 500.0,
+                    "routing": "split",
+                    "stock_entry": "MAT-STE-SPLIT-01",
+                }
+            ],
+        )
+
+    def test_pda_material_transfer_mixed_direct_and_split(self):
+        """Mixed cart routes single-warehouse box to Material Transfer and shared box to Package Split."""
+        from erpnextkta.kta_stock.services.pda_service import pda_material_transfer
+
+        direct_row = {
+            "item_code": "ITEM-SINGLE",
+            "batch_no": "S1234560001",
+            "source_warehouse": "W1C-10-01 - KTA",
+            "qty": 100.0,
+            "other_warehouses": [],
+        }
+        shared_row = {
+            "item_code": "ITEM-SHARED",
+            "batch_no": "06D77D70001",
+            "source_warehouse": "W1C-23-02 - KTA",
+            "qty": 500.0,
+            "other_warehouses": ["W1C-22-02 - KTA"],
+        }
+        # Put shared row first to verify original cart order is preserved in response items
+        resolved_rows = [shared_row, direct_row]
+        mock_se = MagicMock(name="MAT-STE-MT-01", owner="operator@example.com")
+        mock_se.name = "MAT-STE-MT-01"
+        target_wh = {"name": "W1F-01-01 - KTA"}
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.pda_service._require_pda_screen_access",
+                return_value="operator@example.com",
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.pda_service._parse_transfer_boxes",
+                return_value=[{}, {}],
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.pda_service._validate_and_resolve_transfer_rows",
+                return_value=("_Test Company", target_wh, resolved_rows),
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.pda_service._resolve_transfer_rate",
+                return_value=12.0,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.pda_service.frappe.get_doc",
+                return_value=mock_se,
+            ) as mock_get_doc,
+            patch(
+                "erpnextkta.kta_stock.services.pda_service._sync_transferred_box_labels"
+            ) as mock_sync_labels,
+            patch(
+                "erpnextkta.kta_stock.services.pda_service.create_package_split_repack",
+                return_value={
+                    "stock_entry": "MAT-STE-SPLIT-02",
+                    "created_batches": [{"batch_no": "06D77D70002", "qty": 500.0}],
+                },
+            ) as mock_split,
+        ):
+            res = pda_material_transfer(
+                target_warehouse_barcode="W1F-01-01",
+                boxes=[shared_row, direct_row],
+            )
+
+        mock_get_doc.assert_called_once()
+        mt_payload = mock_get_doc.call_args[0][0]
+        self.assertEqual(mt_payload["stock_entry_type"], "Material Transfer")
+        self.assertEqual(len(mt_payload["items"]), 1)
+        self.assertEqual(mt_payload["items"][0]["batch_no"], "S1234560001")
+        mock_se.insert.assert_called_once_with(ignore_permissions=True)
+        mock_se.submit.assert_called_once()
+        mock_sync_labels.assert_called_once_with([direct_row], "W1F-01-01 - KTA")
+        mock_split.assert_called_once()
+
+        self.assertEqual(res["stock_entry"], "MAT-STE-MT-01")
+        self.assertEqual(res["stock_entries"], ["MAT-STE-MT-01", "MAT-STE-SPLIT-02"])
+        self.assertEqual(res["split_stock_entries"], ["MAT-STE-SPLIT-02"])
+        self.assertEqual(res["transferred_count"], 2)
+        self.assertEqual(res["total_qty"], 600.0)
+        self.assertEqual(
+            [
+                (i["batch_no"], i["result_batch_no"], i["routing"], i["stock_entry"])
+                for i in res["items"]
+            ],
+            [
+                ("06D77D70001", "06D77D70002", "split", "MAT-STE-SPLIT-02"),
+                ("S1234560001", "S1234560001", "transfer", "MAT-STE-MT-01"),
+            ],
+        )

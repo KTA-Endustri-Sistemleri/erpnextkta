@@ -2629,3 +2629,6 @@ Durum Önceliği,Statuspriorität
 Sadece Uyumsuz Belgeler,Nur Ungültige Belege
 {0} Uyumsuz,{0} Ungültig
 Uyumsuz,Ungültig
+PDA Çoklu Depo Koli Transferi (Kardeş Koli): {0} ({1} -> {2}),PDA Mehrlager-Gebindetransfer (Geschwistergebinde): {0} ({1} -> {2})
+Çoklu depo partisi: Transferde yeni kardeş koli numarası üretilip etiket basılır.,Mehrlager-Charge: Beim Transfer wird eine neue Geschwistergebindenummer erzeugt und etikettiert.
+Yeni koli etiketi yazıcıya gönderildi:,Neues Gebindeetikett an Drucker gesendet:

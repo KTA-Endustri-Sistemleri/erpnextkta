@@ -148,11 +148,16 @@ export interface MaterialTransferItemResult {
   source_warehouse: string;
   target_warehouse: string;
   qty: number;
+  result_batch_no?: string;
+  routing?: "transfer" | "split";
+  stock_entry?: string;
 }
 
 export interface MaterialTransferResponse {
   ok: boolean;
   stock_entry: string;
+  stock_entries?: string[];
+  split_stock_entries?: string[];
   target_warehouse: string;
   transferred_count: number;
   total_qty: number;
