@@ -3,6 +3,35 @@
 
 
 
+## 🚀 v4.22.2 (2026-12-27)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **pda**: backfill pda stock role with tiered operator desk isolation
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.22.1 (2026-12-27)
 
 
