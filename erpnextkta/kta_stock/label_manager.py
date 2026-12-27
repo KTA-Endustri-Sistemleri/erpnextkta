@@ -87,6 +87,166 @@ def _resolve_label_template(
     return label_type
 
 
+def _get_draft_protected_batches(distinct_batches: list[str]) -> set[str]:
+    """Return batch numbers referenced in positive Draft SR/SE/PR items or Draft SABB entries."""
+    unique_batches = [b for b in dict.fromkeys(distinct_batches or []) if b]
+    if not unique_batches:
+        return set()
+
+    has_sabb = frappe.db.table_exists(
+        "Serial and Batch Bundle"
+    ) and frappe.db.table_exists("Serial and Batch Entry")
+    has_sr = frappe.db.table_exists("Stock Reconciliation") and frappe.db.table_exists(
+        "Stock Reconciliation Item"
+    )
+    has_se = frappe.db.table_exists("Stock Entry") and frappe.db.table_exists(
+        "Stock Entry Detail"
+    )
+    has_pr = frappe.db.table_exists("Purchase Receipt") and frappe.db.table_exists(
+        "Purchase Receipt Item"
+    )
+
+    protected: set[str] = set()
+    chunk_size = 2000
+
+    for idx in range(0, len(unique_batches), chunk_size):
+        batch_chunk = tuple(unique_batches[idx : idx + chunk_size])
+        params = {"batches": batch_chunk}
+
+        if has_sr:
+            sr_rows = frappe.db.sql(
+                """
+                SELECT DISTINCT sri.batch_no AS batch_no
+                FROM `tabStock Reconciliation Item` sri
+                INNER JOIN `tabStock Reconciliation` sr ON sr.name = sri.parent
+                WHERE sr.docstatus = 0
+                  AND sri.batch_no IN %(batches)s
+                  AND IFNULL(sri.qty, 0) > 0
+                """,
+                params,
+                as_dict=True,
+            )
+            protected.update(r.batch_no for r in (sr_rows or []) if r.get("batch_no"))
+
+        if has_sabb:
+            sr_bundle_rows = frappe.db.sql(
+                """
+                SELECT DISTINCT sabe.batch_no AS batch_no
+                FROM `tabSerial and Batch Entry` sabe
+                INNER JOIN `tabSerial and Batch Bundle` sabb ON sabb.name = sabe.parent
+                WHERE sabb.voucher_type = 'Stock Reconciliation'
+                  AND sabb.docstatus = 0
+                  AND sabb.is_cancelled = 0
+                  AND sabe.is_outward = 0
+                  AND IFNULL(sabe.qty, 0) > 0
+                  AND sabe.batch_no IN %(batches)s
+                """,
+                params,
+                as_dict=True,
+            )
+            protected.update(
+                r.batch_no for r in (sr_bundle_rows or []) if r.get("batch_no")
+            )
+
+        if has_se:
+            se_rows = frappe.db.sql(
+                """
+                SELECT DISTINCT sed.batch_no AS batch_no
+                FROM `tabStock Entry Detail` sed
+                INNER JOIN `tabStock Entry` se ON se.name = sed.parent
+                WHERE se.docstatus = 0
+                  AND sed.batch_no IN %(batches)s
+                  AND IFNULL(sed.qty, 0) > 0
+                """,
+                params,
+                as_dict=True,
+            )
+            protected.update(r.batch_no for r in (se_rows or []) if r.get("batch_no"))
+
+        if has_sabb:
+            se_bundle_rows = frappe.db.sql(
+                """
+                SELECT DISTINCT sabe.batch_no AS batch_no
+                FROM `tabSerial and Batch Entry` sabe
+                INNER JOIN `tabSerial and Batch Bundle` sabb ON sabb.name = sabe.parent
+                WHERE sabb.voucher_type = 'Stock Entry'
+                  AND sabb.docstatus = 0
+                  AND sabb.is_cancelled = 0
+                  AND sabe.batch_no IN %(batches)s
+                """,
+                params,
+                as_dict=True,
+            )
+            protected.update(
+                r.batch_no for r in (se_bundle_rows or []) if r.get("batch_no")
+            )
+
+        if has_pr:
+            pr_rows = frappe.db.sql(
+                """
+                SELECT DISTINCT pri.batch_no AS batch_no
+                FROM `tabPurchase Receipt Item` pri
+                INNER JOIN `tabPurchase Receipt` pr ON pr.name = pri.parent
+                WHERE pr.docstatus = 0
+                  AND pri.batch_no IN %(batches)s
+                  AND IFNULL(pri.qty, 0) > 0
+                """,
+                params,
+                as_dict=True,
+            )
+            protected.update(r.batch_no for r in (pr_rows or []) if r.get("batch_no"))
+
+        if has_sabb:
+            pr_bundle_rows = frappe.db.sql(
+                """
+                SELECT DISTINCT sabe.batch_no AS batch_no
+                FROM `tabSerial and Batch Entry` sabe
+                INNER JOIN `tabSerial and Batch Bundle` sabb ON sabb.name = sabe.parent
+                WHERE sabb.voucher_type = 'Purchase Receipt'
+                  AND sabb.docstatus = 0
+                  AND sabb.is_cancelled = 0
+                  AND sabe.batch_no IN %(batches)s
+                """,
+                params,
+                as_dict=True,
+            )
+            protected.update(
+                r.batch_no for r in (pr_bundle_rows or []) if r.get("batch_no")
+            )
+
+    return protected
+
+
+def _parse_optional_override_dict(
+    raw_value: dict | str | None, *, cast_float: bool = False
+) -> dict:
+    if not raw_value:
+        return {}
+    if isinstance(raw_value, str):
+        import json
+
+        parsed = json.loads(raw_value) if raw_value.strip() else {}
+    else:
+        parsed = raw_value
+    if not isinstance(parsed, dict):
+        return {}
+
+    result: dict = {}
+    for key, val in parsed.items():
+        if key is None or val is None:
+            continue
+        str_key = str(key).strip()
+        if not str_key:
+            continue
+        if cast_float:
+            result[str_key] = flt(val)
+        else:
+            str_val = str(val).strip()
+            if str_val:
+                result[str_key] = str_val
+    return result
+
+
 class LabelPrinter:
     @staticmethod
     def print_pr_labels(gr_number=None, label=None, q_ref=None, label_type=None):
@@ -584,15 +744,18 @@ class LabelPrinter:
             valid_pair_set = set(valid_pairs)
             params["items"] = tuple({ic for ic, _ in valid_pairs})
             params["batches"] = tuple({bn for _, bn in valid_pairs})
-            pair_filter = "AND item_code IN %(items)s AND batch IN %(batches)s"
+            pair_filter = (
+                "AND item_code IN %(items)s "
+                "AND (batch IN %(batches)s OR sut_barcode IN %(batches)s)"
+            )
 
         candidates = frappe.db.sql(
             f"""
-            SELECT name, item_code, batch
+            SELECT name, item_code, batch, sut_barcode, label_type
             FROM `tabKTA Stock Label`
             WHERE label_type IN ('Depo Giriş Etiketi', 'İş Emri Etiketi')
               AND IFNULL(item_code, '') != ''
-              AND IFNULL(batch, '') != ''
+              AND (IFNULL(batch, '') != '' OR IFNULL(sut_barcode, '') != '')
               {pair_filter}
             """,
             params,
@@ -600,13 +763,23 @@ class LabelPrinter:
         )
         if valid_pair_set is not None:
             candidates = [
-                c for c in candidates if (c.item_code, c.batch) in valid_pair_set
+                c
+                for c in candidates
+                if (c.batch and (c.item_code, c.batch) in valid_pair_set)
+                or (c.sut_barcode and (c.item_code, c.sut_barcode) in valid_pair_set)
             ]
 
         if not candidates:
             return frappe.utils.nowdate()
 
-        distinct_batches = list({c.batch for c in candidates})
+        distinct_batches = list(
+            {
+                bn
+                for c in candidates
+                for bn in (c.get("batch"), c.get("sut_barcode"))
+                if bn
+            }
+        )
         balances: dict[tuple[str, str], float] = {}
         chunk_size = 2000
 
@@ -646,11 +819,26 @@ class LabelPrinter:
                 key = (row.item_code, row.batch_no)
                 balances[key] = flt(balances.get(key, 0.0)) + flt(row.qty)
 
-        empty_label_names = [
-            c.name
-            for c in candidates
-            if flt(balances.get((c.item_code, c.batch), 0.0)) <= 1e-6
-        ]
+        protected_batches = _get_draft_protected_batches(distinct_batches)
+
+        empty_label_names = []
+        for c in candidates:
+            batch_val = c.get("batch")
+            sut_val = c.get("sut_barcode")
+            if (batch_val and batch_val in protected_batches) or (
+                sut_val and sut_val in protected_batches
+            ):
+                continue
+            batch_qty = (
+                flt(balances.get((c.item_code, batch_val), 0.0)) if batch_val else 0.0
+            )
+            sut_qty = (
+                flt(balances.get((c.item_code, sut_val), 0.0)) if sut_val else 0.0
+            )
+            if batch_qty > 1e-6 or sut_qty > 1e-6:
+                continue
+            empty_label_names.append(c.name)
+
         if empty_label_names:
             delete_labels_with_print_logs(empty_label_names)
 
@@ -838,9 +1026,16 @@ def _build_zpl_batch_for_labels(
     source_doctype: str | None = None,
     source_name: str | None = None,
     force_source_ref: bool = False,
+    qty_overrides: dict[str, float] | str | None = None,
+    warehouse_overrides: dict[str, str] | str | None = None,
 ) -> tuple[list[str], list[str]]:
     if not label_names:
         return [], []
+
+    parsed_qty_overrides = _parse_optional_override_dict(qty_overrides, cast_float=True)
+    parsed_wh_overrides = _parse_optional_override_dict(
+        warehouse_overrides, cast_float=False
+    )
 
     zpl_batch: list[str] = []
     lbl_names: list[str] = []
@@ -877,6 +1072,11 @@ def _build_zpl_batch_for_labels(
     ordered_rows = [rows_by_name[n] for n in ordered_names if n in rows_by_name]
 
     for data in ordered_rows:
+        label_key = str(data.name)
+        override_wh = parsed_wh_overrides.get(label_key)
+        if override_wh:
+            data.target_warehouse = override_wh
+
         data.gr_number = data.reference_name
         data.gr_source_warehouse = data.source_warehouse
         data.to_warehouse = data.target_warehouse
@@ -890,7 +1090,11 @@ def _build_zpl_batch_for_labels(
         ):
             data.supplier_delivery_note = data.reference_name
         data.print_date = frappe.utils.nowdate()
-        data.qty = ZebraPrinterManager.format_qty(data.qty)
+
+        qty_for_print = data.qty
+        if label_key in parsed_qty_overrides and flt(parsed_qty_overrides[label_key]) > 0:
+            qty_for_print = parsed_qty_overrides[label_key]
+        data.qty = ZebraPrinterManager.format_qty(qty_for_print)
 
         effective_ref_dt = source_doctype or data.get("reference_doctype")
         if (data.get("label_type") or "Depo Giriş Etiketi") == "Depo Giriş Etiketi":
@@ -983,6 +1187,16 @@ def _normalize_print_batches(batches) -> list[dict]:
             entry["source_name"] = batch["source_name"]
         if batch.get("force_source_ref"):
             entry["force_source_ref"] = True
+        parsed_qty_ov = _parse_optional_override_dict(
+            batch.get("qty_overrides"), cast_float=True
+        )
+        if parsed_qty_ov:
+            entry["qty_overrides"] = parsed_qty_ov
+        parsed_wh_ov = _parse_optional_override_dict(
+            batch.get("warehouse_overrides"), cast_float=False
+        )
+        if parsed_wh_ov:
+            entry["warehouse_overrides"] = parsed_wh_ov
         cleaned_batches.append(entry)
 
     return cleaned_batches
@@ -995,6 +1209,8 @@ def _print_pr_labels_by_names(
     source_doctype=None,
     source_name=None,
     force_source_ref=False,
+    qty_overrides=None,
+    warehouse_overrides=None,
     **kwargs,
 ):
     if not label_names:
@@ -1029,6 +1245,8 @@ def _print_pr_labels_by_names(
         source_doctype=source_doctype,
         source_name=source_name,
         force_source_ref=bool(force_source_ref),
+        qty_overrides=qty_overrides,
+        warehouse_overrides=warehouse_overrides,
     )
 
     if zpl_batch:
@@ -1069,6 +1287,8 @@ def _print_ordered_label_batches(batches, user=None, **kwargs):
             source_doctype=batch.get("source_doctype"),
             source_name=batch.get("source_name"),
             force_source_ref=bool(batch.get("force_source_ref")),
+            qty_overrides=batch.get("qty_overrides"),
+            warehouse_overrides=batch.get("warehouse_overrides"),
         )
         combined_zpl.extend(zpl_batch)
         combined_label_names.extend(lbl_names)
@@ -1194,6 +1414,8 @@ def enqueue_print_label_chunks(
     source_doctype: str | None = None,
     source_name: str | None = None,
     force_source_ref: bool = False,
+    qty_overrides: dict[str, float] | str | None = None,
+    warehouse_overrides: dict[str, str] | str | None = None,
 ) -> dict:
     if isinstance(label_names, str):
         import json
@@ -1203,6 +1425,9 @@ def enqueue_print_label_chunks(
     cleaned_names = [str(name) for name in (label_names or []) if name]
     if not cleaned_names:
         return {"queued": 0, "label_names": []}
+
+    parsed_qty_ov = _parse_optional_override_dict(qty_overrides, cast_float=True)
+    parsed_wh_ov = _parse_optional_override_dict(warehouse_overrides, cast_float=False)
 
     target_user = user or frappe.session.user
     is_test = bool(frappe.flags.in_test)
@@ -1228,6 +1453,14 @@ def enqueue_print_label_chunks(
             enqueue_kwargs["source_name"] = source_name
         if force_source_ref:
             enqueue_kwargs["force_source_ref"] = True
+        if parsed_qty_ov:
+            chunk_qty_ov = {n: parsed_qty_ov[n] for n in chunk if n in parsed_qty_ov}
+            if chunk_qty_ov:
+                enqueue_kwargs["qty_overrides"] = chunk_qty_ov
+        if parsed_wh_ov:
+            chunk_wh_ov = {n: parsed_wh_ov[n] for n in chunk if n in parsed_wh_ov}
+            if chunk_wh_ov:
+                enqueue_kwargs["warehouse_overrides"] = chunk_wh_ov
         frappe.enqueue(
             "erpnextkta.kta_stock.label_manager._print_pr_labels_by_names",
             **enqueue_kwargs,
@@ -1268,6 +1501,8 @@ def enqueue_print_labels_by_names(
     source_doctype: str | None = None,
     source_name: str | None = None,
     force_source_ref: bool = False,
+    qty_overrides: dict[str, float] | str | None = None,
+    warehouse_overrides: dict[str, str] | str | None = None,
 ) -> dict:
     return enqueue_print_label_chunks(
         label_names,
@@ -1276,6 +1511,8 @@ def enqueue_print_labels_by_names(
         source_doctype=source_doctype,
         source_name=source_name,
         force_source_ref=force_source_ref,
+        qty_overrides=qty_overrides,
+        warehouse_overrides=warehouse_overrides,
     )
 
 

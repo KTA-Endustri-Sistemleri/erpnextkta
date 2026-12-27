@@ -59,6 +59,10 @@ export interface StockRecoPreviewRow {
   label_name: string | null;
   label_qty: number | null;
   label_type?: string | null;
+  is_multi_warehouse?: boolean;
+  warehouse_count?: number;
+  total_batch_qty?: number | null;
+  other_warehouses?: string[];
   status: RecoPreviewStatus;
   suggested_mode1_selected: boolean;
   has_batch_no: number | boolean;
@@ -95,6 +99,7 @@ export interface StockRecoRelabelSelection {
   source_batch: string | null;
   qty: number;
   convert_legacy: number;
+  split_sibling_box?: number;
   box_splits: number[];
 }
 

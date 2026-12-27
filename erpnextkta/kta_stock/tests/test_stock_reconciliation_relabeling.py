@@ -1363,6 +1363,10 @@ class TestStockReconciliationPreviewOrdering(KTAUnitTestCase):
                 "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_all",
                 side_effect=_fake_get_all,
             ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._load_multi_warehouse_batch_context",
+                return_value={},
+            ),
         ):
             preview = get_stock_reconciliation_label_preview("MAT-RECO-ORDER-01")
 
@@ -1520,6 +1524,10 @@ class TestListStockReconciliationsLabelHealth(KTAUnitTestCase):
                 "erpnextkta.kta_stock.services.stock_reconciliation_service._load_label_map_for_batches",
                 return_value=label_map,
             ) as mock_labels,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._load_multi_warehouse_batch_context",
+                return_value={},
+            ),
         ):
             result = _compute_label_health_summary_map(
                 [
@@ -2029,4 +2037,685 @@ class TestGetItemsStaticValuationRateFallback(KTAUnitTestCase):
         self.assertEqual(
             set(mock_get_all.call_args.kwargs["filters"]["name"][1]),
             {"ITEM-LPR", "ITEM-VAL", "ITEM-NONE"},
+        )
+
+
+class TestConvertLegacyAndMultiWarehouseBehavior(KTAUnitTestCase):
+    def setUp(self):
+        super().setUp()
+        if not hasattr(frappe, "local"):
+            frappe.local = MagicMock()
+        self.mock_db = MagicMock()
+        self._orig_db = getattr(frappe.local, "db", None)
+        frappe.local.db = self.mock_db
+
+    def tearDown(self):
+        frappe.local.db = self._orig_db
+        super().tearDown()
+
+    def test_convert_legacy_zero_single_split_does_not_convert_draft_or_submitted(self):
+        """convert_legacy=0 with single-item box_splits=[qty] never converts a legacy batch in Draft or Submitted."""
+        from types import SimpleNamespace
+
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            relabel_submitted_stock_reconciliation,
+            submit_and_print_stock_reconciliation,
+        )
+
+        draft_row = frappe._dict(
+            {
+                "name": "ROW-LEG-1",
+                "idx": 1,
+                "item_code": "ITEM-LEG",
+                "item_name": "Legacy Item",
+                "warehouse": "WH-A - KTA",
+                "batch_no": "LEGACY-KEEP-01",
+                "qty": 40.0,
+                "current_qty": 40.0,
+                "valuation_rate": 10.0,
+                "current_valuation_rate": 10.0,
+                "serial_and_batch_bundle": None,
+                "use_serial_batch_fields": 1,
+            }
+        )
+        draft_doc = SimpleNamespace(
+            name="MAT-RECO-DRF-LEG",
+            docstatus=0,
+            posting_date="2026-12-27",
+            items=[draft_row],
+            save=MagicMock(),
+            submit=MagicMock(),
+        )
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_doc",
+                return_value=draft_doc,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._load_multi_warehouse_batch_context",
+                return_value={},
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.generate_new_base_lot"
+            ) as mock_gen_lot,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.allocate_next_box_batches"
+            ) as mock_alloc,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.upsert_box_label",
+                return_value="LBL-LEG-1",
+            ) as mock_upsert,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.enqueue_print_labels_by_names",
+                return_value={"queued": 1},
+            ),
+        ):
+            res_draft = submit_and_print_stock_reconciliation(
+                stock_reconciliation="MAT-RECO-DRF-LEG",
+                selected_items=[
+                    {
+                        "row_name": "ROW-LEG-1",
+                        "batch_no": "LEGACY-KEEP-01",
+                        "qty": 40.0,
+                        "convert_legacy": 0,
+                        "box_splits": [40.0],
+                    }
+                ],
+                print_labels=1,
+                submit_doc=0,
+            )
+
+        mock_gen_lot.assert_not_called()
+        mock_alloc.assert_not_called()
+        self.assertEqual(draft_row.batch_no, "LEGACY-KEEP-01")
+        mock_upsert.assert_called_once()
+        self.assertEqual(mock_upsert.call_args.kwargs["batch_no"], "LEGACY-KEEP-01")
+        self.assertEqual(res_draft["labels"], ["LBL-LEG-1"])
+        self.assertEqual(res_draft["qty_overrides"], {})
+        self.assertEqual(res_draft["warehouse_overrides"], {})
+
+        # Submitted scenario
+        sub_doc = SimpleNamespace(
+            name="MAT-RECO-SUB-LEG",
+            docstatus=1,
+            posting_date="2026-12-27",
+            items=[draft_row],
+        )
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_doc",
+                return_value=sub_doc,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_roles",
+                return_value=["Stock Manager"],
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._load_multi_warehouse_batch_context",
+                return_value={},
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.create_package_split_repack"
+            ) as mock_repack,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.upsert_box_label",
+                return_value="LBL-LEG-1",
+            ) as mock_upsert_sub,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.LabelPrinter.clear_empty_labels"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.enqueue_print_labels_by_names",
+                return_value={"queued": 1},
+            ),
+        ):
+            res_sub = relabel_submitted_stock_reconciliation(
+                stock_reconciliation="MAT-RECO-SUB-LEG",
+                selected_items=[
+                    {
+                        "row_name": "ROW-LEG-1",
+                        "batch_no": "LEGACY-KEEP-01",
+                        "qty": 40.0,
+                        "convert_legacy": 0,
+                        "box_splits": [40.0],
+                    }
+                ],
+                print_labels=1,
+            )
+
+        mock_repack.assert_not_called()
+        mock_upsert_sub.assert_called_once()
+        self.assertEqual(mock_upsert_sub.call_args.kwargs["batch_no"], "LEGACY-KEEP-01")
+        self.assertEqual(res_sub["stock_entries"], [])
+        self.assertEqual(res_sub["labels"], ["LBL-LEG-1"])
+
+    def test_multi_warehouse_draft_srs_avoid_ping_pong_and_pass_print_overrides(self):
+        """Two Draft SRs sharing a standard 7+4 batch both report valid, store total_batch_qty in DB, and print shelf qty/wh."""
+        from types import SimpleNamespace
+
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            _classify_label_entry_status,
+            _load_multi_warehouse_batch_context,
+            get_stock_reconciliation_label_preview,
+            submit_and_print_stock_reconciliation,
+        )
+
+        batch_no = "M1234560001"
+
+        def _fake_context_sql(query, params=None, as_dict=False):
+            q = " ".join(query.split())
+            if "FROM `tabStock Reconciliation Item` sri" in q:
+                return [
+                    frappe._dict(
+                        {"batch_no": batch_no, "warehouse": "WH-A - KTA", "qty": 30.0}
+                    ),
+                    frappe._dict(
+                        {"batch_no": batch_no, "warehouse": "WH-B - KTA", "qty": 70.0}
+                    ),
+                ]
+            if "FROM `tabStock Ledger Entry`" in q:
+                # Stale live ledger in WH-A must be overridden by Draft SR qty (30.0)
+                return [
+                    frappe._dict(
+                        {"batch_no": batch_no, "warehouse": "WH-A - KTA", "qty": 50.0}
+                    ),
+                ]
+            return []
+
+        self.mock_db.table_exists.return_value = True
+        self.mock_db.sql.side_effect = _fake_context_sql
+
+        ctx = _load_multi_warehouse_batch_context([batch_no])
+        self.assertTrue(ctx[batch_no]["is_multi_warehouse"])
+        self.assertEqual(ctx[batch_no]["warehouse_count"], 2)
+        self.assertEqual(ctx[batch_no]["total_batch_qty"], 100.0)
+        self.assertEqual(ctx[batch_no]["warehouses"], ["WH-A - KTA", "WH-B - KTA"])
+        self.assertEqual(
+            ctx[batch_no]["warehouse_qtys"], {"WH-A - KTA": 30.0, "WH-B - KTA": 70.0}
+        )
+
+        # Label qty == total_batch_qty (100.0) -> BOTH Draft SRs classify as valid (no ping-pong!)
+        label_map = {
+            batch_no: frappe._dict(
+                {
+                    "name": "LBL-M1",
+                    "sut_barcode": batch_no,
+                    "batch": batch_no,
+                    "qty": 100.0,
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            )
+        }
+        st_a, _ = _classify_label_entry_status(batch_no, 30.0, label_map, ctx)
+        st_b, _ = _classify_label_entry_status(batch_no, 70.0, label_map, ctx)
+        self.assertEqual(st_a, "valid")
+        self.assertEqual(st_b, "valid")
+
+        # Preview exposes multi-warehouse metadata
+        sr_a_doc = SimpleNamespace(
+            name="MAT-RECO-MULTI-A",
+            docstatus=0,
+            posting_date="2026-12-27",
+            posting_time="10:00:00",
+            set_warehouse="WH-A - KTA",
+            company="_Test Company",
+            purpose="Stock Reconciliation",
+            items=[
+                frappe._dict(
+                    {
+                        "name": "R-A",
+                        "idx": 1,
+                        "item_code": "ITEM-M",
+                        "item_name": "Multi Item",
+                        "stock_uom": "Nos",
+                        "warehouse": "WH-A - KTA",
+                        "batch_no": batch_no,
+                        "qty": 30.0,
+                        "current_qty": 30.0,
+                        "valuation_rate": 10.0,
+                        "current_valuation_rate": 10.0,
+                        "serial_and_batch_bundle": None,
+                        "use_serial_batch_fields": 1,
+                    }
+                )
+            ],
+            save=MagicMock(),
+            submit=MagicMock(),
+        )
+
+        def _fake_get_all(dt, *args, **kwargs):
+            if dt == "Item":
+                return [
+                    frappe._dict(
+                        {
+                            "name": "ITEM-M",
+                            "item_name": "Multi Item",
+                            "stock_uom": "Nos",
+                            "has_batch_no": 1,
+                        }
+                    )
+                ]
+            if dt == "KTA Stock Label":
+                return [label_map[batch_no]]
+            return []
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_doc",
+                return_value=sr_a_doc,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_all",
+                side_effect=_fake_get_all,
+            ),
+        ):
+            prv = get_stock_reconciliation_label_preview("MAT-RECO-MULTI-A")
+
+        self.assertEqual(prv["rows"][0]["status"], "valid")
+        self.assertTrue(prv["rows"][0]["is_multi_warehouse"])
+        self.assertEqual(prv["rows"][0]["warehouse_count"], 2)
+        self.assertEqual(prv["rows"][0]["total_batch_qty"], 100.0)
+        self.assertEqual(prv["rows"][0]["other_warehouses"], ["WH-B - KTA"])
+
+        # Saving/printing SR-A writes total_batch_qty (100.0) to DB, and passes rack overrides (30.0, WH-A)
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_doc",
+                return_value=sr_a_doc,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.upsert_box_label",
+                return_value="LBL-M1",
+            ) as mock_upsert,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.enqueue_print_labels_by_names",
+                return_value={"queued": 1},
+            ) as mock_enqueue,
+        ):
+            res = submit_and_print_stock_reconciliation(
+                stock_reconciliation="MAT-RECO-MULTI-A",
+                selected_items=[
+                    {
+                        "row_name": "R-A",
+                        "batch_no": batch_no,
+                        "qty": 30.0,
+                        "convert_legacy": 0,
+                        "box_splits": [30.0],
+                    }
+                ],
+                print_labels=1,
+                submit_doc=0,
+            )
+
+        self.assertEqual(mock_upsert.call_args.kwargs["qty"], 100.0)
+        self.assertEqual(res["qty_overrides"], {"LBL-M1": 30.0})
+        self.assertEqual(res["warehouse_overrides"], {"LBL-M1": "WH-A - KTA"})
+        mock_enqueue.assert_called_once_with(
+            ["LBL-M1"],
+            source_doctype="Stock Reconciliation",
+            source_name="MAT-RECO-MULTI-A",
+            qty_overrides={"LBL-M1": 30.0},
+            warehouse_overrides={"LBL-M1": "WH-A - KTA"},
+        )
+
+    def test_split_sibling_box_mints_sibling_from_same_lot_and_resyncs_original_label(
+        self,
+    ):
+        """split_sibling_box=1 allocates sibling boxes under the same 7-char lot and updates original label to remaining total."""
+        from types import SimpleNamespace
+
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            submit_and_print_stock_reconciliation,
+        )
+
+        source_batch = "S7654320001"
+        sibling_batch = "S7654320002"
+        orig_row = frappe._dict(
+            {
+                "name": "R-SIB",
+                "idx": 1,
+                "item_code": "ITEM-SIB",
+                "item_name": "Sibling Item",
+                "warehouse": "WH-A - KTA",
+                "batch_no": source_batch,
+                "qty": 30.0,
+                "current_qty": 30.0,
+                "valuation_rate": 15.0,
+                "current_valuation_rate": 15.0,
+                "serial_and_batch_bundle": None,
+                "use_serial_batch_fields": 1,
+            }
+        )
+        added_rows = []
+
+        class _FakeSRDoc:
+            name = "MAT-RECO-SIB"
+            docstatus = 0
+            posting_date = "2026-12-27"
+
+            def __init__(self):
+                self.items = [orig_row]
+
+            def append(self, field, payload):
+                new_r = frappe._dict(payload)
+                self.items.append(new_r)
+                added_rows.append(new_r)
+                return new_r
+
+            def save(self, **kwargs):
+                pass
+
+            def submit(self):
+                self.docstatus = 1
+
+        doc = _FakeSRDoc()
+
+        def _fake_upsert(**kwargs):
+            return f"LBL-{kwargs['batch_no']}"
+
+        post_ctx = {
+            source_batch: {
+                "is_multi_warehouse": False,
+                "warehouse_count": 1,
+                "total_batch_qty": 70.0,
+                "warehouses": ["WH-B - KTA"],
+                "warehouse_qtys": {"WH-B - KTA": 70.0},
+            },
+            sibling_batch: {
+                "is_multi_warehouse": False,
+                "warehouse_count": 1,
+                "total_batch_qty": 30.0,
+                "warehouses": ["WH-A - KTA"],
+                "warehouse_qtys": {"WH-A - KTA": 30.0},
+            },
+        }
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_doc",
+                return_value=doc,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.allocate_next_box_batches",
+                return_value=[sibling_batch],
+            ) as mock_alloc,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._load_multi_warehouse_batch_context",
+                return_value=post_ctx,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.upsert_box_label",
+                side_effect=_fake_upsert,
+            ) as mock_upsert,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_all",
+                return_value=["LBL-ORIG-S1"],
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.enqueue_print_labels_by_names",
+                return_value={"queued": 1},
+            ) as mock_enqueue,
+        ):
+            res = submit_and_print_stock_reconciliation(
+                stock_reconciliation="MAT-RECO-SIB",
+                selected_items=[
+                    {
+                        "row_name": "R-SIB",
+                        "batch_no": source_batch,
+                        "qty": 30.0,
+                        "split_sibling_box": 1,
+                    }
+                ],
+                print_labels=1,
+                submit_doc=0,
+            )
+
+        # Allocated from same 7-char lot prefix!
+        self.assertEqual(mock_alloc.call_args.kwargs["base_lot"], "S765432")
+        self.assertEqual(mock_alloc.call_args.kwargs["count"], 1)
+        # Original row zeroed out because current_qty > 0; sibling added right after
+        self.assertEqual(orig_row.batch_no, source_batch)
+        self.assertEqual(orig_row.qty, 0)
+        self.assertEqual(len(added_rows), 1)
+        self.assertEqual(added_rows[0].batch_no, sibling_batch)
+        self.assertEqual(added_rows[0].qty, 30.0)
+        # Only sibling label is printed; original label qty is silently resynced to 70.0
+        self.assertEqual(res["labels"], [f"LBL-{sibling_batch}"])
+        mock_upsert.assert_called_once()
+        self.assertEqual(mock_upsert.call_args.kwargs["batch_no"], sibling_batch)
+        self.mock_db.set_value.assert_called_once_with(
+            "KTA Stock Label", "LBL-ORIG-S1", "qty", 70.0
+        )
+        mock_enqueue.assert_called_once_with(
+            [f"LBL-{sibling_batch}"],
+            source_doctype="Stock Reconciliation",
+            source_name="MAT-RECO-SIB",
+        )
+
+    def test_relabel_submitted_split_sibling_box_and_multi_warehouse_override(self):
+        """Submitted SR supports split_sibling_box=1 with silent original label resync and multi-wh overrides."""
+        from types import SimpleNamespace
+
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            relabel_submitted_stock_reconciliation,
+        )
+
+        row_split = frappe._dict(
+            {
+                "name": "R-SUB-SIB",
+                "idx": 1,
+                "item_code": "ITEM-SIB",
+                "item_name": "Sibling Item",
+                "warehouse": "WH-A - KTA",
+                "batch_no": "S7654320001",
+                "qty": 30.0,
+                "current_qty": 30.0,
+                "serial_and_batch_bundle": None,
+            }
+        )
+        row_multi = frappe._dict(
+            {
+                "name": "R-SUB-MULTI",
+                "idx": 2,
+                "item_code": "ITEM-M",
+                "item_name": "Multi Item",
+                "warehouse": "WH-A - KTA",
+                "batch_no": "M1234560001",
+                "qty": 40.0,
+                "current_qty": 40.0,
+                "serial_and_batch_bundle": None,
+            }
+        )
+        doc = SimpleNamespace(
+            name="MAT-RECO-SUB-OPT",
+            docstatus=1,
+            posting_date="2026-12-27",
+            items=[row_split, row_multi],
+        )
+
+        post_ctx = {
+            "S7654320001": {
+                "is_multi_warehouse": False,
+                "warehouse_count": 1,
+                "total_batch_qty": 70.0,
+                "warehouses": ["WH-B - KTA"],
+                "warehouse_qtys": {"WH-B - KTA": 70.0},
+            },
+            "S7654320002": {
+                "is_multi_warehouse": False,
+                "warehouse_count": 1,
+                "total_batch_qty": 30.0,
+                "warehouses": ["WH-A - KTA"],
+                "warehouse_qtys": {"WH-A - KTA": 30.0},
+            },
+            "M1234560001": {
+                "is_multi_warehouse": True,
+                "warehouse_count": 2,
+                "total_batch_qty": 100.0,
+                "warehouses": ["WH-A - KTA", "WH-B - KTA"],
+                "warehouse_qtys": {"WH-A - KTA": 40.0, "WH-B - KTA": 60.0},
+            },
+        }
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_doc",
+                return_value=doc,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_roles",
+                return_value=["Stock Reconciliation Manager"],
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.create_package_split_repack",
+                return_value={
+                    "stock_entry": "MAT-STE-SPLIT-1",
+                    "created_batches": [{"batch_no": "S7654320002", "qty": 30.0}],
+                },
+            ) as mock_repack,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service._load_multi_warehouse_batch_context",
+                return_value=post_ctx,
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.upsert_box_label",
+                side_effect=lambda **kw: f"LBL-{kw['batch_no']}",
+            ) as mock_upsert,
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.get_all",
+                return_value=["LBL-ORIG-S765"],
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.LabelPrinter.clear_empty_labels"
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.enqueue_print_labels_by_names",
+                return_value={"queued": 2},
+            ) as mock_enqueue,
+        ):
+            res = relabel_submitted_stock_reconciliation(
+                stock_reconciliation="MAT-RECO-SUB-OPT",
+                selected_items=[
+                    {
+                        "row_name": "R-SUB-SIB",
+                        "batch_no": "S7654320001",
+                        "qty": 30.0,
+                        "split_sibling_box": 1,
+                    },
+                    {
+                        "row_name": "R-SUB-MULTI",
+                        "batch_no": "M1234560001",
+                        "qty": 40.0,
+                        "convert_legacy": 0,
+                    },
+                ],
+                print_labels=1,
+            )
+
+        mock_repack.assert_called_once()
+        self.assertEqual(mock_repack.call_args.kwargs["split_qtys"], [30.0])
+        self.assertEqual(res["stock_entries"], ["MAT-STE-SPLIT-1"])
+        self.assertEqual(res["labels"], ["LBL-S7654320002", "LBL-M1234560001"])
+        self.assertEqual(res["qty_overrides"], {"LBL-M1234560001": 40.0})
+        self.assertEqual(
+            res["warehouse_overrides"], {"LBL-M1234560001": "WH-A - KTA"}
+        )
+        # DB qty for multi-warehouse batch is total_batch_qty (100.0)
+        upsert_by_batch = {
+            c.kwargs["batch_no"]: c.kwargs["qty"] for c in mock_upsert.call_args_list
+        }
+        self.assertEqual(upsert_by_batch["S7654320002"], 30.0)
+        self.assertEqual(upsert_by_batch["M1234560001"], 100.0)
+        # Original sibling source label resynced to remaining total (70.0)
+        self.mock_db.set_value.assert_called_once_with(
+            "KTA Stock Label", "LBL-ORIG-S765", "qty", 70.0
+        )
+        mock_enqueue.assert_called_once_with(
+            ["LBL-S7654320002", "LBL-M1234560001"],
+            source_doctype="Stock Reconciliation",
+            source_name="MAT-RECO-SUB-OPT",
+            qty_overrides={"LBL-M1234560001": 40.0},
+            warehouse_overrides={"LBL-M1234560001": "WH-A - KTA"},
+        )
+
+    def test_bulk_print_draft_forwards_qty_and_warehouse_overrides(self):
+        """bulk_print_draft_stock_reconciliations forwards qty_overrides and warehouse_overrides into ordered batches."""
+        from erpnextkta.kta_stock.services.stock_reconciliation_service import (
+            bulk_print_draft_stock_reconciliations,
+        )
+
+        self.mock_db.get_value.return_value = frappe._dict(
+            {"name": "MAT-RECO-OV", "docstatus": 0}
+        )
+        with (
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.frappe.has_permission"
+            ),
+            patch(
+                "kta_system_utils.kta_zebra_utils.printer_manager.ZebraPrinterManager.get_printer_for_user",
+                return_value=MagicMock(),
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.get_stock_reconciliation_label_preview",
+                return_value={
+                    "rows": [
+                        {
+                            "row_name": "R-OV",
+                            "item_code": "ITEM-M",
+                            "warehouse": "WH-A - KTA",
+                            "batch_no": "M1234560001",
+                            "qty": 30.0,
+                            "has_batch_no": 1,
+                            "is_standard_batch": True,
+                            "is_legacy": False,
+                        }
+                    ]
+                },
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.submit_and_print_stock_reconciliation",
+                return_value={
+                    "labels": ["LBL-M1"],
+                    "queued_print_count": 0,
+                    "qty_overrides": {"LBL-M1": 30.0},
+                    "warehouse_overrides": {"LBL-M1": "WH-A - KTA"},
+                },
+            ),
+            patch(
+                "erpnextkta.kta_stock.services.stock_reconciliation_service.enqueue_ordered_print_batches",
+                return_value={"queued": 1, "batch_count": 1},
+            ) as mock_enqueue_ordered,
+        ):
+            bulk_print_draft_stock_reconciliations(["MAT-RECO-OV"])
+
+        mock_enqueue_ordered.assert_called_once_with(
+            [
+                {
+                    "label_names": ["LBL-M1"],
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": "MAT-RECO-OV",
+                    "qty_overrides": {"LBL-M1": 30.0},
+                    "warehouse_overrides": {"LBL-M1": "WH-A - KTA"},
+                }
+            ],
+            user=frappe.session.user,
         )

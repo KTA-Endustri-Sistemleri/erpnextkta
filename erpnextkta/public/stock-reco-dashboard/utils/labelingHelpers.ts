@@ -2,8 +2,16 @@ import type {
   RecoLabelingSortMode,
   RecoLabelingStatusFilter,
   RecoPreviewStatus,
+  RecoRelabelMode,
   StockRecoPreviewRow,
 } from "../types";
+
+export interface RowDraft {
+  selected: boolean;
+  convertLegacy: boolean;
+  splitSiblingBox: boolean;
+  boxSplits: number[];
+}
 
 export interface IndexedPreviewRow {
   row: StockRecoPreviewRow;
@@ -120,6 +128,54 @@ export function getPreviewRowKey(row: StockRecoPreviewRow, origIdx: number): str
 
 export function isNonStandardRow(row: StockRecoPreviewRow): boolean {
   return !row.is_standard_batch || Boolean(row.is_legacy);
+}
+
+export function canSplitSiblingBox(row: StockRecoPreviewRow): boolean {
+  return Boolean(row.is_standard_batch && row.is_multi_warehouse);
+}
+
+export function buildDefaultDraft(row: StockRecoPreviewRow, mode: RecoRelabelMode): RowDraft {
+  const isSelected = mode === "mode2_all" ? true : Boolean(row.suggested_mode1_selected);
+  return {
+    selected: isSelected,
+    convertLegacy: Boolean(isSelected && isNonStandardRow(row)),
+    splitSiblingBox: false,
+    boxSplits: [Number(row.qty) || 0],
+  };
+}
+
+export function isDraftEqual(a: RowDraft, b: RowDraft): boolean {
+  if (
+    Boolean(a.selected) !== Boolean(b.selected) ||
+    Boolean(a.convertLegacy) !== Boolean(b.convertLegacy) ||
+    Boolean(a.splitSiblingBox) !== Boolean(b.splitSiblingBox) ||
+    a.boxSplits.length !== b.boxSplits.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.boxSplits.length; i += 1) {
+    const av = Number(a.boxSplits[i]);
+    const bv = Number(b.boxSplits[i]);
+    if (Number.isNaN(av) !== Number.isNaN(bv)) return false;
+    if (!Number.isNaN(av) && Math.abs(av - bv) > 0.0001) return false;
+  }
+  return true;
+}
+
+export function hasUnsavedDraftChanges(
+  rows: StockRecoPreviewRow[],
+  drafts: Record<string, RowDraft>,
+  mode: RecoRelabelMode
+): boolean {
+  for (let origIdx = 0; origIdx < rows.length; origIdx += 1) {
+    const row = rows[origIdx];
+    const draft = drafts[getPreviewRowKey(row, origIdx)];
+    if (!draft) continue;
+    if (!isDraftEqual(draft, buildDefaultDraft(row, mode))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function formatPreviewQty(val: number | null | undefined): string {

@@ -1,20 +1,34 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import type { RecoLabelingSortMode, RecoLabelingStatusFilter, RecoRelabelMode, StockRecoPreviewResponse, StockRecoPreviewRow, StockRecoRelabelSelection } from "../types";
+import RecoLabelingBatchCell from "./RecoLabelingBatchCell.vue";
 import RecoLabelingToolbar from "./RecoLabelingToolbar.vue";
-import { annotateItemGroups, filterPreviewRows, formatPreviewQty, getPreviewRowKey, isNonStandardRow, previewLabelTypeClass, previewStatusClass, sortPreviewRows, type AnnotatedPreviewRow, type IndexedPreviewRow } from "../utils/labelingHelpers";
+import {
+  annotateItemGroups,
+  buildDefaultDraft,
+  canSplitSiblingBox,
+  filterPreviewRows,
+  formatPreviewQty,
+  getPreviewRowKey,
+  hasUnsavedDraftChanges,
+  isNonStandardRow,
+  sortPreviewRows,
+  type AnnotatedPreviewRow,
+  type IndexedPreviewRow,
+  type RowDraft,
+} from "../utils/labelingHelpers";
 
 const __ = (...args: any[]) => (window as any).__(...args);
 
-interface RowDraft {
-  selected: boolean;
-  convertLegacy: boolean;
-  boxSplits: number[];
-}
-
-const props = defineProps<{ preview: StockRecoPreviewResponse | null; loading: boolean; submitting: boolean }>();
+const props = defineProps<{
+  preview: StockRecoPreviewResponse | null;
+  loading: boolean;
+  submitting: boolean;
+  hasPendingUpdate?: boolean;
+}>();
 const emit = defineEmits<{
   (e: "refresh"): void;
+  (e: "dirty-change", dirty: boolean): void;
   (e: "execute", payload: { mode: RecoRelabelMode; selectedItems: StockRecoRelabelSelection[]; isDraftSubmit: boolean; printLabels: boolean; submitDoc: boolean }): void;
 }>();
 
@@ -24,11 +38,6 @@ const rowDrafts = ref<Record<string, RowDraft>>({});
 const searchQuery = ref<string>("");
 const statusFilter = ref<RecoLabelingStatusFilter>("all");
 const sortMode = ref<RecoLabelingSortMode>("original_item_order");
-
-function buildDefaultDraft(row: StockRecoPreviewRow, mode: RecoRelabelMode): RowDraft {
-  const isSelected = mode === "mode2_all" ? true : Boolean(row.suggested_mode1_selected);
-  return { selected: isSelected, convertLegacy: Boolean(isSelected && isNonStandardRow(row)), boxSplits: [Number(row.qty) || 0] };
-}
 
 function initRowDrafts(mode: RecoRelabelMode) {
   const next: Record<string, RowDraft> = {};
@@ -67,7 +76,15 @@ function onRowSelectionChange(row: StockRecoPreviewRow, origIdx: number, event: 
   if (checked && isNonStandardRow(row)) draft.convertLegacy = true;
 }
 
+function onSiblingBoxChange(row: StockRecoPreviewRow, origIdx: number, checked: boolean) {
+  const draft = getDraft(row, origIdx);
+  draft.splitSiblingBox = checked;
+  if (checked) draft.selected = true;
+}
+
 const rows = computed(() => props.preview?.rows || []);
+const hasUnsavedEdits = computed(() => hasUnsavedDraftChanges(rows.value, rowDrafts.value, activeMode.value));
+watch(hasUnsavedEdits, (dirty) => emit("dirty-change", dirty), { immediate: true });
 const indexedRows = computed<IndexedPreviewRow[]>(() => rows.value.map((row, origIdx) => ({ row, origIdx })));
 const orderedRows = computed<IndexedPreviewRow[]>(() => sortPreviewRows(indexedRows.value, sortMode.value));
 const visibleRows = computed<AnnotatedPreviewRow[]>(() => annotateItemGroups(filterPreviewRows(orderedRows.value, searchQuery.value, statusFilter.value)));
@@ -119,20 +136,6 @@ const nonValidCount = computed(
     (props.preview?.summary?.legacy_batch || 0)
 );
 
-function statusLabel(status: StockRecoPreviewRow["status"]): string {
-  if (status === "valid") return __("Uyumlu");
-  if (status === "qty_changed") return __("Miktar Değişti");
-  if (status === "missing_label") return __("Etiket Eksik");
-  return __("LEGACY / Partisiz");
-}
-
-function getLabelTypeDisplay(type: string | null | undefined): string {
-  if (!type) return "";
-  if (type === "İş Emri Etiketi") return `🏭 ${__("İş Emri")}`;
-  if (type === "Depo Giriş Etiketi") return `📦 ${__("Depo")}`;
-  return `🏷️ ${__(type)}`;
-}
-
 function showRowWarehouse(row: StockRecoPreviewRow): boolean {
   const docWh = props.preview?.doc?.set_warehouse;
   return !docWh || row.warehouse !== docWh;
@@ -151,6 +154,7 @@ function handleExecute(submitDoc: boolean = true) {
     source_batch: row.batch_no || null,
     qty: Number(row.qty),
     convert_legacy: isNonStandardRow(row) && draft.convertLegacy ? 1 : 0,
+    split_sibling_box: canSplitSiblingBox(row) && draft.splitSiblingBox ? 1 : 0,
     box_splits: draft.boxSplits.map((v) => Number(v)),
   }));
   emit("execute", { mode: activeMode.value, selectedItems, isDraftSubmit: props.preview.doc.docstatus === 0, printLabels: printLabels.value, submitDoc });
@@ -172,6 +176,13 @@ function handleExecute(submitDoc: boolean = true) {
 
     <template v-else-if="preview">
       <header class="rlw-header">
+        <div v-if="props.hasPendingUpdate" class="rlw-pending-banner" role="status">
+          <span class="rlw-pending-text">⚠️ {{ __("Belge arka planda güncellendi. Kaydedilmemiş seçimleriniz korundu.") }}</span>
+          <button type="button" class="rlw-pending-btn" :disabled="loading || submitting" @click="emit('refresh')">
+            🔄 {{ __("Yenile") }}
+          </button>
+        </div>
+
         <div class="rlw-doc-meta">
           <div class="rlw-doc-row">
             <button type="button" class="rlw-doc-link" @click="openDocInDesk(preview.doc.name)">{{ preview.doc.name }} ↗</button>
@@ -274,17 +285,13 @@ function handleExecute(submitDoc: boolean = true) {
                 </div>
               </td>
               <td>
-                <div class="rlw-batch-col">
-                  <div class="rlw-batch-top">
-                    <span class="rlw-batch-code">{{ entry.row.batch_no || __("Partisiz") }}</span>
-                    <span v-if="entry.row.label_type" class="rlw-badge-type" :class="previewLabelTypeClass(entry.row.label_type)" :title="entry.row.label_type">{{ getLabelTypeDisplay(entry.row.label_type) }}</span>
-                    <span class="rlw-badge" :class="previewStatusClass(entry.row.status)">{{ statusLabel(entry.row.status) }}</span>
-                  </div>
-                  <label v-if="isNonStandardRow(entry.row)" class="rlw-legacy-toggle">
-                    <input v-model="getDraft(entry.row, entry.origIdx).convertLegacy" type="checkbox" class="rlw-check-sm" :disabled="submitting" />
-                    <span>{{ __("Standart Koliye Çevir") }}</span>
-                  </label>
-                </div>
+                <RecoLabelingBatchCell
+                  :row="entry.row"
+                  :draft="getDraft(entry.row, entry.origIdx)"
+                  :submitting="submitting"
+                  @update:convert-legacy="getDraft(entry.row, entry.origIdx).convertLegacy = $event"
+                  @update:split-sibling-box="onSiblingBoxChange(entry.row, entry.origIdx, $event)"
+                />
               </td>
               <td class="text-right">
                 <div class="rlw-qty-col">
@@ -355,6 +362,14 @@ function handleExecute(submitDoc: boolean = true) {
 .rlw-empty p { margin: 0; font-size: 0.85rem; color: var(--text-muted, #64748b); max-width: 460px; }
 .rlw-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.9rem; flex-wrap: wrap; padding: 0.95rem 1.1rem; background: var(--card-bg, #ffffff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 0.75rem; min-width: 0; }
 [data-theme="dark"] .rlw-header { background: var(--ck-glass-bg, #1c2127); border-color: var(--ck-glass-border, rgba(255, 255, 255, 0.12)); }
+.rlw-pending-banner { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; flex-wrap: wrap; padding: 0.6rem 0.85rem; border-radius: 0.55rem; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 0.8rem; font-weight: 700; min-width: 0; }
+[data-theme="dark"] .rlw-pending-banner { background: rgba(245, 158, 11, 0.18); border-color: rgba(251, 191, 36, 0.4); color: #fcd34d; }
+.rlw-pending-text { min-width: 0; overflow-wrap: anywhere; }
+.rlw-pending-btn { padding: 0.32rem 0.7rem; border-radius: 0.4rem; border: 1px solid #d97706; background: #fef3c7; color: #92400e; font-size: 0.76rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.rlw-pending-btn:hover:not(:disabled) { background: #fde68a; }
+.rlw-pending-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+[data-theme="dark"] .rlw-pending-btn { background: rgba(245, 158, 11, 0.28); border-color: rgba(251, 191, 36, 0.55); color: #fef3c7; }
+[data-theme="dark"] .rlw-pending-btn:hover:not(:disabled) { background: rgba(245, 158, 11, 0.4); }
 .rlw-doc-meta { display: flex; flex-direction: column; gap: 0.55rem; min-width: 0; }
 .rlw-doc-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .rlw-doc-link { background: transparent; border: none; padding: 0; font-family: monospace; font-size: 1rem; font-weight: 800; color: #2563eb; cursor: pointer; text-decoration: underline; }
@@ -403,20 +418,15 @@ function handleExecute(submitDoc: boolean = true) {
 .rlw-seq { display: block; font-weight: 700; font-size: 0.78rem; color: var(--text-color, #334155); }
 [data-theme="dark"] .rlw-seq { color: #e2e8f0; }
 .rlw-orig-idx { display: block; font-size: 0.68rem; color: var(--text-muted, #64748b); }
-.rlw-check, .rlw-check-sm { accent-color: #2563eb; cursor: pointer; }
-.rlw-check { width: 16px; height: 16px; }
+.rlw-check { accent-color: #2563eb; cursor: pointer; width: 16px; height: 16px; }
 .text-right { text-align: right !important; }
-.rlw-item-col, .rlw-batch-col, .rlw-qty-col, .rlw-splits-col { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.rlw-item-col, .rlw-qty-col, .rlw-splits-col { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
 .rlw-item-head { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; min-width: 0; }
 .rlw-item-code { font-family: monospace; font-weight: 800; font-size: 0.82rem; }
 .rlw-group-pill { display: inline-flex; align-items: center; padding: 0.08rem 0.42rem; border-radius: 9999px; font-size: 0.68rem; font-weight: 700; background: rgba(37, 99, 235, 0.1); color: #1d4ed8; border: 1px solid rgba(37, 99, 235, 0.22); white-space: nowrap; }
 [data-theme="dark"] .rlw-group-pill { background: rgba(96, 165, 250, 0.16); color: #93c5fd; border-color: rgba(96, 165, 250, 0.35); }
 .rlw-item-name { font-size: 0.74rem; color: var(--text-muted, #64748b); max-width: 260px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rlw-wh { font-size: 0.73rem; color: var(--text-muted, #64748b); }
-.rlw-batch-top { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
-.rlw-batch-code { font-family: monospace; font-weight: 700; font-size: 0.8rem; }
-.rlw-legacy-toggle { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.73rem; font-weight: 700; color: #b45309; cursor: pointer; margin: 0; }
-[data-theme="dark"] .rlw-legacy-toggle { color: #fcd34d; }
 .rlw-qty-col { align-items: flex-end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rlw-sys-qty { font-weight: 800; }
 .rlw-lbl-qty { font-size: 0.73rem; color: var(--text-muted, #64748b); }
@@ -437,13 +447,6 @@ function handleExecute(submitDoc: boolean = true) {
 .rlw-action-buttons { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .rlw-print-toggle { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; font-weight: 700; cursor: pointer; margin: 0; }
 .rlw-counters { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.84rem; }
-.rlw-badge-type { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.12rem 0.45rem; border-radius: 0.35rem; font-size: 0.7rem; font-weight: 700; white-space: nowrap; border: 1px solid var(--border-color, #cbd5e1); }
-.rlw-badge-type.lt-work-order { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
-.rlw-badge-type.lt-warehouse { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
-.rlw-badge-type.lt-default { background: var(--bg-color, #f1f5f9); color: var(--text-muted, #475569); }
-[data-theme="dark"] .rlw-badge-type.lt-work-order { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border-color: rgba(96, 165, 250, 0.35); }
-[data-theme="dark"] .rlw-badge-type.lt-warehouse { background: rgba(34, 197, 94, 0.18); color: #86efac; border-color: rgba(74, 222, 128, 0.35); }
-[data-theme="dark"] .rlw-badge-type.lt-default { background: rgba(255, 255, 255, 0.08); color: #cbd5e1; border-color: rgba(255, 255, 255, 0.16); }
 .rlw-save-draft-btn { padding: 0.58rem 1.15rem; border-radius: 0.5rem; border: 1px solid var(--border-color, #cbd5e1); background: var(--bg-color, #f8fafc); color: var(--text-color, #0f172a); font-size: 0.86rem; font-weight: 700; cursor: pointer; transition: all 0.15s ease; }
 .rlw-save-draft-btn:hover:not(:disabled) { background: #f1f5f9; border-color: #94a3b8; }
 .rlw-save-draft-btn:disabled { opacity: 0.5; cursor: not-allowed; }
