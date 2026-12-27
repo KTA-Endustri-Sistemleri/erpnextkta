@@ -3,6 +3,42 @@
 
 
 
+## 🚀 v4.22.1 (2026-12-27)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **stock**: add idempotent patch to restore missing stock labels
+      
+      
+    
+      
+      
+        
+- **stock**: protect draft labels and resolve multi-warehouse reco ping-pong
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.22.0 (2026-12-26)
 
 
