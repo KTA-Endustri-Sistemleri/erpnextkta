@@ -39,6 +39,8 @@ const selectedDocName = ref<string | null>(null);
 const preview = ref<StockRecoPreviewResponse | null>(null);
 const previewLoading = ref<boolean>(false);
 const submittingRelabel = ref<boolean>(false);
+const workspaceDirty = ref<boolean>(false);
+const pendingPreviewUpdate = ref<boolean>(false);
 
 const errorMessage = ref<string | null>(null);
 const lastResult = ref<StockRecoRelabelResult | null>(null);
@@ -97,10 +99,12 @@ async function fetchPreview(docName: string | null) {
 function selectDoc(docName: string) {
   selectedDocName.value = docName;
   lastResult.value = null;
+  pendingPreviewUpdate.value = false;
   fetchPreview(docName);
 }
 
 function refreshActivePreview() {
+  pendingPreviewUpdate.value = false;
   if (selectedDocName.value) fetchPreview(selectedDocName.value);
 }
 
@@ -140,6 +144,7 @@ async function handleExecuteRelabel(payload: {
       message: successMsg,
       indicator: "green",
     });
+    pendingPreviewUpdate.value = false;
     await Promise.all([fetchDocs(), fetchPreview(selectedDocName.value)]);
     analyticsRefreshTick.value += 1;
   } catch (err: any) {
@@ -244,6 +249,7 @@ async function applyRouteOptions(opts?: RecoRouteOptions | null) {
     activeTab.value = "operations";
     selectedDocName.value = opts.doc;
     lastResult.value = null;
+    pendingPreviewUpdate.value = false;
     await fetchPreview(opts.doc);
   }
 }
@@ -258,7 +264,12 @@ function scheduleRealtimeRefresh() {
   realtimeTimer = window.setTimeout(async () => {
     await fetchDocs();
     if (selectedDocName.value && activeTab.value === "operations") {
-      await fetchPreview(selectedDocName.value);
+      if (!workspaceDirty.value && !submittingRelabel.value) {
+        pendingPreviewUpdate.value = false;
+        await fetchPreview(selectedDocName.value);
+      } else {
+        pendingPreviewUpdate.value = true;
+      }
     }
     analyticsRefreshTick.value += 1;
   }, 450);
@@ -412,6 +423,8 @@ onBeforeUnmount(() => {
         :preview="preview"
         :loading="previewLoading"
         :submitting="submittingRelabel"
+        :has-pending-update="pendingPreviewUpdate"
+        @dirty-change="workspaceDirty = $event"
         @refresh="refreshActivePreview"
         @execute="handleExecuteRelabel"
       />

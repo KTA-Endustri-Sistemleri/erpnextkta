@@ -2123,3 +2123,281 @@ class TestLabelManagerIntegration(KTABaseTestCase):
                 "custom_etiket_sablonu",
                 orig_tmpl,
             )
+
+
+class TestLabelProtectionAndOverrides(KTAUnitTestCase):
+    def setUp(self):
+        super().setUp()
+        if not hasattr(frappe, "local"):
+            frappe.local = MagicMock()
+        self.mock_db = MagicMock()
+        self._orig_db = getattr(frappe.local, "db", None)
+        frappe.local.db = self.mock_db
+
+    def tearDown(self):
+        frappe.local.db = self._orig_db
+        super().tearDown()
+
+    def test_clear_empty_labels_protects_draft_sr_se_pr_and_wo_sut_barcode(self):
+        """clear_empty_labels protects batches in Draft SR (batch_no & SABB), Draft SE, Draft PR, and WO labels matched via sut_barcode."""
+        candidates = [
+            frappe._dict(
+                {
+                    "name": "LBL-DRAFT-SR",
+                    "item_code": "ITEM-1",
+                    "batch": "A1111110001",
+                    "sut_barcode": "A1111110001",
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-DRAFT-SR-SABB",
+                    "item_code": "ITEM-1",
+                    "batch": "A1111110002",
+                    "sut_barcode": "A1111110002",
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-DRAFT-SE",
+                    "item_code": "ITEM-1",
+                    "batch": "A1111110003",
+                    "sut_barcode": "A1111110003",
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-DRAFT-PR",
+                    "item_code": "ITEM-1",
+                    "batch": "A1111110004",
+                    "sut_barcode": "A1111110004",
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-WO-ACTIVE",
+                    "item_code": "ITEM-WO",
+                    "batch": "W777777",
+                    "sut_barcode": "W7777770001",
+                    "label_type": "İş Emri Etiketi",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-EMPTY",
+                    "item_code": "ITEM-1",
+                    "batch": "E9999990001",
+                    "sut_barcode": "E9999990001",
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+        ]
+
+        def _fake_sql(query, params=None, as_dict=False):
+            q = " ".join(query.split())
+            if "FROM `tabKTA Stock Label`" in q:
+                return candidates
+            if "FROM `tabStock Ledger Entry`" in q:
+                return []
+            if "sabb.docstatus = 1" in q:
+                # Active Work Order stock is stored under 11-char sut_barcode, not 7-char base batch
+                return [
+                    frappe._dict(
+                        {
+                            "item_code": "ITEM-WO",
+                            "batch_no": "W7777770001",
+                            "qty": 12.0,
+                        }
+                    )
+                ]
+            if "FROM `tabStock Reconciliation Item` sri" in q:
+                return [frappe._dict({"batch_no": "A1111110001"})]
+            if "sabb.voucher_type = 'Stock Reconciliation'" in q:
+                return [frappe._dict({"batch_no": "A1111110002"})]
+            if "FROM `tabStock Entry Detail` sed" in q:
+                return [frappe._dict({"batch_no": "A1111110003"})]
+            if "sabb.voucher_type = 'Stock Entry'" in q:
+                return []
+            if "FROM `tabPurchase Receipt Item` pri" in q:
+                return [frappe._dict({"batch_no": "A1111110004"})]
+            if "sabb.voucher_type = 'Purchase Receipt'" in q:
+                return []
+            return []
+
+        self.mock_db.table_exists.return_value = True
+        self.mock_db.sql.side_effect = _fake_sql
+
+        with patch(
+            "erpnextkta.kta_stock.label_manager.delete_labels_with_print_logs"
+        ) as mock_delete:
+            LabelPrinter.clear_empty_labels(
+                pairs=[
+                    ("ITEM-1", "A1111110001"),
+                    ("ITEM-1", "A1111110002"),
+                    ("ITEM-1", "A1111110003"),
+                    ("ITEM-1", "A1111110004"),
+                    ("ITEM-WO", "W7777770001"),
+                    ("ITEM-1", "E9999990001"),
+                ]
+            )
+
+        mock_delete.assert_called_once_with(["LBL-EMPTY"])
+
+    def test_clear_empty_labels_protects_draft_se_and_pr_sabb_entries(self):
+        """clear_empty_labels also protects batches referenced solely in Draft SE/PR Serial and Batch Bundles."""
+        candidates = [
+            frappe._dict(
+                {
+                    "name": "LBL-SE-SABB",
+                    "item_code": "ITEM-1",
+                    "batch": "B2222220001",
+                    "sut_barcode": "B2222220001",
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-PR-SABB",
+                    "item_code": "ITEM-1",
+                    "batch": "B2222220002",
+                    "sut_barcode": "B2222220002",
+                    "label_type": "Depo Giriş Etiketi",
+                }
+            ),
+        ]
+
+        def _fake_sql(query, params=None, as_dict=False):
+            q = " ".join(query.split())
+            if "FROM `tabKTA Stock Label`" in q:
+                return candidates
+            if "sabb.voucher_type = 'Stock Entry'" in q:
+                return [frappe._dict({"batch_no": "B2222220001"})]
+            if "sabb.voucher_type = 'Purchase Receipt'" in q:
+                return [frappe._dict({"batch_no": "B2222220002"})]
+            return []
+
+        self.mock_db.table_exists.return_value = True
+        self.mock_db.sql.side_effect = _fake_sql
+
+        with patch(
+            "erpnextkta.kta_stock.label_manager.delete_labels_with_print_logs"
+        ) as mock_delete:
+            LabelPrinter.clear_empty_labels()
+
+        mock_delete.assert_not_called()
+
+    def test_build_zpl_batch_for_labels_applies_qty_and_warehouse_overrides_without_db_mutation(
+        self,
+    ):
+        """_build_zpl_batch_for_labels overrides qty/warehouse solely for ZPL rendering without mutating DB."""
+        from erpnextkta.kta_stock.label_manager import (
+            _build_zpl_batch_for_labels,
+            _normalize_print_batches,
+        )
+
+        rows = [
+            frappe._dict(
+                {
+                    "name": "LBL-MULTI-1",
+                    "item_code": "ITEM-M1",
+                    "item_name": "Multi Item",
+                    "qty": 100.0,
+                    "uom": "Nos",
+                    "batch": "M1234560001",
+                    "sut_barcode": "M1234560001",
+                    "reference_doctype": "Stock Reconciliation",
+                    "reference_name": "MAT-RECO-1",
+                    "label_type": "Depo Giriş Etiketi",
+                    "source_warehouse": None,
+                    "target_warehouse": "WH-TOTAL - KTA",
+                }
+            ),
+            frappe._dict(
+                {
+                    "name": "LBL-MULTI-2",
+                    "item_code": "ITEM-M2",
+                    "item_name": "Multi Item 2",
+                    "qty": 50.0,
+                    "uom": "Nos",
+                    "batch": "M1234560002",
+                    "sut_barcode": "M1234560002",
+                    "reference_doctype": "Stock Reconciliation",
+                    "reference_name": "MAT-RECO-1",
+                    "label_type": "Depo Giriş Etiketi",
+                    "source_warehouse": None,
+                    "target_warehouse": "WH-ORIG - KTA",
+                }
+            ),
+        ]
+        captured = []
+
+        def _fake_format(tmpl, data):
+            captured.append(
+                (data.name, data.qty, data.target_warehouse, data.to_warehouse)
+            )
+            return f"ZPL:{data.name}:{data.qty}:{data.target_warehouse}"
+
+        with (
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.get_all",
+                return_value=rows,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_qty",
+                side_effect=lambda q: f"{flt(q):g}",
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.ZebraPrinterManager.format_data",
+                side_effect=_fake_format,
+            ),
+            patch(
+                "erpnextkta.kta_stock.label_manager.frappe.db.exists",
+                return_value=True,
+            ),
+        ):
+            zpl_batch, lbl_names = _build_zpl_batch_for_labels(
+                ["LBL-MULTI-1", "LBL-MULTI-2"],
+                source_doctype="Stock Reconciliation",
+                source_name="MAT-RECO-1",
+                qty_overrides='{"LBL-MULTI-1": 35.5, "LBL-MULTI-2": 0}',
+                warehouse_overrides={"LBL-MULTI-1": "WH-RACK-A - KTA"},
+            )
+
+        self.assertEqual(lbl_names, ["LBL-MULTI-1", "LBL-MULTI-2"])
+        self.assertEqual(
+            captured,
+            [
+                ("LBL-MULTI-1", "35.5", "WH-RACK-A - KTA", "WH-RACK-A - KTA"),
+                ("LBL-MULTI-2", "50", "WH-ORIG - KTA", "WH-ORIG - KTA"),
+            ],
+        )
+        self.assertEqual(
+            zpl_batch,
+            [
+                "ZPL:LBL-MULTI-1:35.5:WH-RACK-A - KTA",
+                "ZPL:LBL-MULTI-2:50:WH-ORIG - KTA",
+            ],
+        )
+        self.mock_db.set_value.assert_not_called()
+        self.mock_db.sql.assert_not_called()
+
+        normalized = _normalize_print_batches(
+            [
+                {
+                    "label_names": ["LBL-MULTI-1"],
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": "MAT-RECO-1",
+                    "qty_overrides": '{"LBL-MULTI-1": 35.5}',
+                    "warehouse_overrides": {"LBL-MULTI-1": "WH-RACK-A - KTA"},
+                }
+            ]
+        )
+        self.assertEqual(normalized[0]["qty_overrides"], {"LBL-MULTI-1": 35.5})
+        self.assertEqual(
+            normalized[0]["warehouse_overrides"],
+            {"LBL-MULTI-1": "WH-RACK-A - KTA"},
+        )

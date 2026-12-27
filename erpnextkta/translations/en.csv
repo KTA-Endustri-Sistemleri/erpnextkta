@@ -2643,3 +2643,7 @@ Uyumsuz,Non-Valid
 PDA Çoklu Depo Koli Transferi (Kardeş Koli): {0} ({1} -> {2}),PDA Multi-Warehouse Box Transfer (Sibling Box): {0} ({1} -> {2})
 Çoklu depo partisi: Transferde yeni kardeş koli numarası üretilip etiket basılır.,Multi-warehouse batch: A new sibling box number will be generated and labeled on transfer.
 Yeni koli etiketi yazıcıya gönderildi:,New box label sent to printer:
+Belge arka planda güncellendi. Kaydedilmemiş seçimleriniz korundu.,Document updated in the background. Your unsaved selections were preserved.
+{0} lokasyon (Toplam: {1}),{0} locations (Total: {1})
+Kardeş Koliye Ayır,Split into Sibling Box
+Sayım sonrası kardeş koli ayrıştırma ({0}),Post-reconciliation sibling box split ({0})

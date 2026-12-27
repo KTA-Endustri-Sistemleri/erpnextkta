@@ -1832,3 +1832,7 @@ Uyumsuz,Uyumsuz
 PDA Çoklu Depo Koli Transferi (Kardeş Koli): {0} ({1} -> {2}),PDA Çoklu Depo Koli Transferi (Kardeş Koli): {0} ({1} -> {2})
 Çoklu depo partisi: Transferde yeni kardeş koli numarası üretilip etiket basılır.,Çoklu depo partisi: Transferde yeni kardeş koli numarası üretilip etiket basılır.
 Yeni koli etiketi yazıcıya gönderildi:,Yeni koli etiketi yazıcıya gönderildi:
+Belge arka planda güncellendi. Kaydedilmemiş seçimleriniz korundu.,Belge arka planda güncellendi. Kaydedilmemiş seçimleriniz korundu.
+{0} lokasyon (Toplam: {1}),{0} lokasyon (Toplam: {1})
+Kardeş Koliye Ayır,Kardeş Koliye Ayır
+Sayım sonrası kardeş koli ayrıştırma ({0}),Sayım sonrası kardeş koli ayrıştırma ({0})

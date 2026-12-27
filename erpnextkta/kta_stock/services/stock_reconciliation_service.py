@@ -608,19 +608,189 @@ def _fetch_stock_reco_item_counts(names: list[str]) -> dict[str, dict]:
     return {c.parent: c for c in counts}
 
 
+def _load_multi_warehouse_batch_context(batches: list[str]) -> dict[str, dict]:
+    """Build per-batch warehouse balance summary combining Draft SR overrides with live ledger."""
+    unique_batches = [b for b in dict.fromkeys(batches or []) if b]
+    if not unique_batches:
+        return {}
+
+    has_sabb = frappe.db.table_exists(
+        "Serial and Batch Bundle"
+    ) and frappe.db.table_exists("Serial and Batch Entry")
+    has_sr = frappe.db.table_exists("Stock Reconciliation") and frappe.db.table_exists(
+        "Stock Reconciliation Item"
+    )
+
+    draft_map: dict[tuple[str, str], float] = {}
+    ledger_map: dict[tuple[str, str], float] = {}
+    chunk_size = 2000
+
+    for idx in range(0, len(unique_batches), chunk_size):
+        batch_chunk = tuple(unique_batches[idx : idx + chunk_size])
+        params = {"batches": batch_chunk}
+
+        if has_sr:
+            draft_sri_rows = frappe.db.sql(
+                """
+                SELECT
+                    sri.batch_no AS batch_no,
+                    sri.warehouse AS warehouse,
+                    SUM(IFNULL(sri.qty, 0)) AS qty
+                FROM `tabStock Reconciliation Item` sri
+                INNER JOIN `tabStock Reconciliation` sr ON sr.name = sri.parent
+                WHERE sr.docstatus = 0
+                  AND sri.batch_no IN %(batches)s
+                  AND IFNULL(sri.qty, 0) > 0
+                  AND IFNULL(sri.warehouse, '') != ''
+                  AND (sri.serial_and_batch_bundle IS NULL OR sri.serial_and_batch_bundle = '')
+                GROUP BY sri.batch_no, sri.warehouse
+                """,
+                params,
+                as_dict=True,
+            )
+            for row in draft_sri_rows or []:
+                bn = row.get("batch_no")
+                wh = row.get("warehouse")
+                if bn and wh:
+                    key = (bn, wh)
+                    draft_map[key] = flt(draft_map.get(key, 0.0)) + flt(row.qty)
+
+        if has_sabb:
+            draft_sabb_rows = frappe.db.sql(
+                """
+                SELECT
+                    sabe.batch_no AS batch_no,
+                    COALESCE(NULLIF(sabe.warehouse, ''), sabb.warehouse) AS warehouse,
+                    SUM(IFNULL(sabe.qty, 0)) AS qty
+                FROM `tabSerial and Batch Entry` sabe
+                INNER JOIN `tabSerial and Batch Bundle` sabb ON sabb.name = sabe.parent
+                WHERE sabb.voucher_type = 'Stock Reconciliation'
+                  AND sabb.docstatus = 0
+                  AND sabb.is_cancelled = 0
+                  AND sabe.is_outward = 0
+                  AND IFNULL(sabe.qty, 0) > 0
+                  AND sabe.batch_no IN %(batches)s
+                GROUP BY sabe.batch_no, COALESCE(NULLIF(sabe.warehouse, ''), sabb.warehouse)
+                """,
+                params,
+                as_dict=True,
+            )
+            for row in draft_sabb_rows or []:
+                bn = row.get("batch_no")
+                wh = row.get("warehouse")
+                if bn and wh:
+                    key = (bn, wh)
+                    draft_map[key] = flt(draft_map.get(key, 0.0)) + flt(row.qty)
+
+        sle_rows = frappe.db.sql(
+            """
+            SELECT batch_no, warehouse, SUM(actual_qty) AS qty
+            FROM `tabStock Ledger Entry`
+            WHERE is_cancelled = 0
+              AND (serial_and_batch_bundle IS NULL OR serial_and_batch_bundle = '')
+              AND batch_no IN %(batches)s
+              AND IFNULL(warehouse, '') != ''
+            GROUP BY batch_no, warehouse
+            """,
+            params,
+            as_dict=True,
+        )
+        for row in sle_rows or []:
+            bn = row.get("batch_no")
+            wh = row.get("warehouse")
+            if bn and wh:
+                key = (bn, wh)
+                ledger_map[key] = flt(ledger_map.get(key, 0.0)) + flt(row.qty)
+
+        if has_sabb:
+            sbe_rows = frappe.db.sql(
+                """
+                SELECT
+                    sabe.batch_no AS batch_no,
+                    COALESCE(NULLIF(sabe.warehouse, ''), sabb.warehouse) AS warehouse,
+                    SUM(sabe.qty) AS qty
+                FROM `tabSerial and Batch Entry` sabe
+                INNER JOIN `tabSerial and Batch Bundle` sabb ON sabb.name = sabe.parent
+                WHERE sabb.docstatus = 1
+                  AND sabb.is_cancelled = 0
+                  AND sabe.batch_no IN %(batches)s
+                GROUP BY sabe.batch_no, COALESCE(NULLIF(sabe.warehouse, ''), sabb.warehouse)
+                """,
+                params,
+                as_dict=True,
+            )
+            for row in sbe_rows or []:
+                bn = row.get("batch_no")
+                wh = row.get("warehouse")
+                if bn and wh:
+                    key = (bn, wh)
+                    ledger_map[key] = flt(ledger_map.get(key, 0.0)) + flt(row.qty)
+
+    by_batch: dict[str, dict[str, float]] = {}
+    for key in set(ledger_map.keys()) | set(draft_map.keys()):
+        bn, wh = key
+        eff_qty = flt(draft_map[key]) if key in draft_map else flt(ledger_map[key])
+        if eff_qty > _QTY_EPSILON:
+            by_batch.setdefault(bn, {})[wh] = eff_qty
+
+    result: dict[str, dict] = {}
+    for bn, wh_qtys in by_batch.items():
+        warehouses = sorted(wh_qtys.keys())
+        result[bn] = {
+            "is_multi_warehouse": len(warehouses) > 1,
+            "warehouse_count": len(warehouses),
+            "total_batch_qty": flt(sum(wh_qtys.values())),
+            "warehouses": warehouses,
+            "warehouse_qtys": wh_qtys,
+        }
+    return result
+
+
+def _resync_remaining_batch_labels(
+    resync_batches: set[tuple[str, str]],
+    upserted_batches: set[str],
+    multi_wh_map: dict[str, dict],
+) -> None:
+    """Update existing label qty to remaining multi-warehouse total without reprinting."""
+    for _item_code, batch_no in resync_batches:
+        if not batch_no or batch_no in upserted_batches:
+            continue
+        multi_info = multi_wh_map.get(batch_no) or {}
+        remaining_qty = flt(multi_info.get("total_batch_qty"))
+        if remaining_qty <= _QTY_EPSILON:
+            continue
+        existing_labels = frappe.get_all(
+            "KTA Stock Label",
+            filters={"label_type": ["in", ["Depo Giriş Etiketi", "İş Emri Etiketi"]]},
+            or_filters=[["sut_barcode", "=", batch_no], ["batch", "=", batch_no]],
+            pluck="name",
+        )
+        for lbl_name in existing_labels or []:
+            frappe.db.set_value("KTA Stock Label", lbl_name, "qty", remaining_qty)
+
+
 def _classify_label_entry_status(
     batch_no: str | None,
     qty: float,
     label_map: dict[str, dict],
+    multi_wh_map: dict[str, dict] | None = None,
 ) -> tuple[str, dict | None]:
     lbl = label_map.get(batch_no) if batch_no else None
     if not is_standard_kta_box_batch(batch_no):
         return "legacy_batch", lbl
     if not lbl or not lbl.get("name"):
         return "missing_label", None
-    if abs(flt(lbl.get("qty")) - flt(qty)) > _QTY_EPSILON:
-        return "qty_changed", lbl
-    return "valid", lbl
+    lbl_qty = flt(lbl.get("qty"))
+    if abs(lbl_qty - flt(qty)) <= _QTY_EPSILON:
+        return "valid", lbl
+    multi_info = (multi_wh_map or {}).get(batch_no) if batch_no else None
+    if (
+        multi_info
+        and multi_info.get("is_multi_warehouse")
+        and abs(lbl_qty - flt(multi_info.get("total_batch_qty"))) <= _QTY_EPSILON
+    ):
+        return "valid", lbl
+    return "qty_changed", lbl
 
 
 def _compute_label_health_summary_map(sr_names: list[str]) -> dict[str, dict]:
@@ -668,13 +838,17 @@ def _compute_label_health_summary_map(sr_names: list[str]) -> dict[str, dict]:
                 standard_batches.add(batch_no)
 
     label_map = _load_label_map_for_batches(list(standard_batches))
+    multi_wh_map = _load_multi_warehouse_batch_context(list(standard_batches))
 
     for parent, entry in extracted_by_parent:
         stats = summary_map.get(parent)
         if stats is None:
             continue
         status, _ = _classify_label_entry_status(
-            entry.get("batch_no"), flt(entry.get("qty")), label_map
+            entry.get("batch_no"),
+            flt(entry.get("qty")),
+            label_map,
+            multi_wh_map=multi_wh_map,
         )
         stats["total_positive"] += 1
         stats[status] += 1
@@ -901,6 +1075,8 @@ def get_stock_reconciliation_label_preview(stock_reconciliation: str) -> dict:
                 batch_set.add(entry["batch_no"])
 
     label_map = _load_label_map_for_batches(list(batch_set))
+    standard_batches = [b for b in batch_set if is_standard_kta_box_batch(b)]
+    multi_wh_map = _load_multi_warehouse_batch_context(standard_batches)
 
     preview_rows: list[dict] = []
     summary = {
@@ -919,10 +1095,26 @@ def get_stock_reconciliation_label_preview(stock_reconciliation: str) -> dict:
         is_standard = is_standard_kta_box_batch(batch_no)
         is_legacy = not is_standard
 
-        status, lbl = _classify_label_entry_status(batch_no, qty, label_map)
+        status, lbl = _classify_label_entry_status(
+            batch_no, qty, label_map, multi_wh_map=multi_wh_map
+        )
         label_name = str(lbl.get("name")) if lbl and lbl.get("name") else None
         label_qty = flt(lbl.get("qty")) if lbl else None
         label_type = lbl.get("label_type") if lbl else None
+
+        multi_info = (multi_wh_map.get(batch_no) or {}) if batch_no else {}
+        is_multi_wh = bool(multi_info.get("is_multi_warehouse"))
+        wh_count = cint(multi_info.get("warehouse_count"))
+        total_batch_qty = (
+            flt(multi_info.get("total_batch_qty"))
+            if multi_info.get("total_batch_qty") is not None
+            else None
+        )
+        other_warehouses = (
+            [w for w in (multi_info.get("warehouses") or []) if w != row.warehouse]
+            if is_multi_wh
+            else []
+        )
 
         summary["total_positive"] += 1
         summary[status] += 1
@@ -948,6 +1140,10 @@ def get_stock_reconciliation_label_preview(stock_reconciliation: str) -> dict:
                 "status": status,
                 "suggested_mode1_selected": status != "valid",
                 "has_batch_no": has_batch_no,
+                "is_multi_warehouse": is_multi_wh,
+                "warehouse_count": wh_count,
+                "total_batch_qty": total_batch_qty,
+                "other_warehouses": other_warehouses,
             }
         )
 
@@ -1216,16 +1412,19 @@ def submit_and_print_stock_reconciliation(
     cleared_bundles: set[str] = set()
     labels_to_upsert: list[tuple[str, str, str, float]] = []
     touched_pairs: set[tuple[str, str]] = set()
+    resync_multi_batches: set[tuple[str, str]] = set()
     inserted_after: dict[int, list[object]] = {}
 
     for orig_row, sel, source_batch, target_qty, splits in validated_selections:
         convert_legacy = cint(sel.get("convert_legacy"))
+        split_sibling_box = cint(sel.get("split_sibling_box"))
         is_std = is_standard_kta_box_batch(source_batch)
+        has_multi_split = bool(splits and len(splits) >= 2)
         rate = _get_reco_row_rate(orig_row)
         allow_zero = 1 if rate <= 0 else 0
         source_meta = _get_batch_inherited_meta(source_batch)
 
-        if convert_legacy or (not is_std and splits):
+        if convert_legacy or (not is_std and has_multi_split):
             target_splits = splits if splits else [target_qty]
             base_lot = generate_new_base_lot(
                 item_code=orig_row.item_code,
@@ -1279,6 +1478,52 @@ def submit_and_print_stock_reconciliation(
                 )
                 touched_pairs.add((orig_row.item_code, new_batch))
 
+        elif is_std and split_sibling_box == 1:
+            target_splits = splits if splits else [target_qty]
+            new_batches = allocate_next_box_batches(
+                base_lot=extract_base_lot(source_batch),
+                count=len(target_splits),
+                item_code=orig_row.item_code,
+                source_meta=source_meta,
+            )
+
+            _clear_draft_row_bundles(orig_row, cleared_bundles)
+            orig_current_qty = _resolve_current_qty_for_zero_out(orig_row, source_batch)
+
+            if source_batch and orig_current_qty > 0:
+                orig_row.batch_no = source_batch
+                orig_row.qty = 0
+                orig_row.current_qty = orig_current_qty
+                orig_row.valuation_rate = rate
+                orig_row.current_valuation_rate = (
+                    flt(orig_row.get("current_valuation_rate")) or rate
+                )
+                orig_row.allow_zero_valuation_rate = allow_zero
+                rows_to_add = list(zip(new_batches, target_splits))
+            else:
+                orig_row.batch_no = new_batches[0]
+                orig_row.qty = target_splits[0]
+                orig_row.current_qty = 0
+                orig_row.valuation_rate = rate
+                orig_row.allow_zero_valuation_rate = allow_zero
+                rows_to_add = list(zip(new_batches[1:], target_splits[1:]))
+
+            for new_batch, split_qty in rows_to_add:
+                new_row = _append_reco_batch_row(
+                    doc, orig_row, new_batch, split_qty, rate, allow_zero
+                )
+                inserted_after.setdefault(id(orig_row), []).append(new_row)
+
+            for new_batch, split_qty in zip(new_batches, target_splits):
+                labels_to_upsert.append(
+                    (orig_row.item_code, orig_row.warehouse, new_batch, split_qty)
+                )
+                touched_pairs.add((orig_row.item_code, new_batch))
+
+            if source_batch:
+                resync_multi_batches.add((orig_row.item_code, source_batch))
+                touched_pairs.add((orig_row.item_code, source_batch))
+
         elif is_std and splits and len(splits) >= 2:
             _clear_draft_row_bundles(orig_row, cleared_bundles)
             orig_row.batch_no = source_batch
@@ -1330,35 +1575,66 @@ def submit_and_print_stock_reconciliation(
     if cint(submit_doc) == 1:
         doc.submit()
 
+    upsert_std_batches = {
+        bn for _, _, bn, _ in labels_to_upsert if bn and is_standard_kta_box_batch(bn)
+    }
+    resync_std_batches = {
+        bn for _, bn in resync_multi_batches if bn and is_standard_kta_box_batch(bn)
+    }
+    post_multi_wh_map = _load_multi_warehouse_batch_context(
+        list(upsert_std_batches | resync_std_batches)
+    )
+
     label_names: list[str] = []
+    qty_overrides: dict[str, float] = {}
+    warehouse_overrides: dict[str, str] = {}
+    upserted_batch_set: set[str] = set()
+
     for item_code, wh, batch_no, box_qty in labels_to_upsert:
         if not batch_no or flt(box_qty) <= 0:
             continue
+        multi_info = post_multi_wh_map.get(batch_no) or {}
+        is_multi = bool(multi_info.get("is_multi_warehouse"))
+        db_qty = flt(multi_info.get("total_batch_qty")) if is_multi else flt(box_qty)
         lbl_name = upsert_box_label(
             item_code=item_code,
             batch_no=batch_no,
-            qty=flt(box_qty),
+            qty=db_qty,
             target_warehouse=wh,
             reference_doctype="Stock Reconciliation",
             reference_name=doc.name,
             posting_date=doc.posting_date,
             fallback_ref="SAYIM",
         )
+        upserted_batch_set.add(batch_no)
         if lbl_name is not None:
             lbl_str = str(lbl_name)
             if lbl_str not in label_names:
                 label_names.append(lbl_str)
+            if is_multi:
+                qty_overrides[lbl_str] = flt(box_qty)
+                if wh:
+                    warehouse_overrides[lbl_str] = wh
+
+    if resync_multi_batches:
+        _resync_remaining_batch_labels(
+            resync_multi_batches, upserted_batch_set, post_multi_wh_map
+        )
 
     if touched_pairs and cint(submit_doc) == 1:
         LabelPrinter.clear_empty_labels(pairs=list(touched_pairs))
 
     queued_print_count = 0
     if cint(print_labels) == 1 and label_names:
-        print_res = enqueue_print_labels_by_names(
-            label_names,
-            source_doctype="Stock Reconciliation",
-            source_name=doc.name,
-        )
+        enqueue_kwargs = {
+            "source_doctype": "Stock Reconciliation",
+            "source_name": doc.name,
+        }
+        if qty_overrides:
+            enqueue_kwargs["qty_overrides"] = qty_overrides
+        if warehouse_overrides:
+            enqueue_kwargs["warehouse_overrides"] = warehouse_overrides
+        print_res = enqueue_print_labels_by_names(label_names, **enqueue_kwargs)
         queued_print_count = cint(print_res.get("queued"))
 
     return {
@@ -1366,6 +1642,8 @@ def submit_and_print_stock_reconciliation(
         "docstatus": doc.docstatus,
         "labels": label_names,
         "queued_print_count": queued_print_count,
+        "qty_overrides": qty_overrides,
+        "warehouse_overrides": warehouse_overrides,
     }
 
 
@@ -1421,33 +1699,49 @@ def relabel_submitted_stock_reconciliation(
     created_se_names: list[str] = []
     label_names: list[str] = []
     touched_pairs: set[tuple[str, str]] = set()
-
-    def _upsert_and_collect(item_code: str, wh: str, batch_no: str, qty: float):
-        lbl_name = upsert_box_label(
-            item_code=item_code,
-            batch_no=batch_no,
-            qty=flt(qty),
-            target_warehouse=wh,
-            reference_doctype="Stock Reconciliation",
-            reference_name=doc.name,
-            posting_date=doc.posting_date,
-            fallback_ref="SAYIM",
-        )
-        if lbl_name is not None:
-            lbl_str = str(lbl_name)
-            if lbl_str not in label_names:
-                label_names.append(lbl_str)
-        touched_pairs.add((item_code, batch_no))
+    resync_multi_batches: set[tuple[str, str]] = set()
+    pending_labels: list[tuple[str, str, str, float]] = []
 
     for orig_row, sel, source_batch, target_qty, splits in validated_selections:
         convert_legacy = cint(sel.get("convert_legacy"))
+        split_sibling_box = cint(sel.get("split_sibling_box"))
         is_std = is_standard_kta_box_batch(source_batch)
 
-        if is_std and (not splits or len(splits) <= 1) and not convert_legacy:
-            eff_qty = splits[0] if splits else target_qty
-            _upsert_and_collect(
-                orig_row.item_code, orig_row.warehouse, source_batch, eff_qty
+        if is_std and split_sibling_box == 1:
+            target_splits = splits if splits else [target_qty]
+            split_res = create_package_split_repack(
+                item_code=orig_row.item_code,
+                source_warehouse=orig_row.warehouse,
+                target_warehouse=orig_row.warehouse,
+                source_batch=source_batch,
+                split_qtys=target_splits,
+                remarks=_("Sayım sonrası kardeş koli ayrıştırma ({0})").format(
+                    doc.name
+                ),
+                posting_date=doc.posting_date,
+                ignore_reco_lock=is_reco_manager,
             )
+            created_se_names.append(split_res["stock_entry"])
+            touched_pairs.add((orig_row.item_code, source_batch))
+            resync_multi_batches.add((orig_row.item_code, source_batch))
+            for created in split_res["created_batches"]:
+                pending_labels.append(
+                    (
+                        orig_row.item_code,
+                        orig_row.warehouse,
+                        created["batch_no"],
+                        flt(created["qty"]),
+                    )
+                )
+                touched_pairs.add((orig_row.item_code, created["batch_no"]))
+            continue
+
+        if not convert_legacy and (not splits or len(splits) <= 1):
+            eff_qty = splits[0] if splits else target_qty
+            pending_labels.append(
+                (orig_row.item_code, orig_row.warehouse, source_batch, flt(eff_qty))
+            )
+            touched_pairs.add((orig_row.item_code, source_batch))
             continue
 
         if is_std and splits and len(splits) > 1 and not convert_legacy:
@@ -1462,16 +1756,20 @@ def relabel_submitted_stock_reconciliation(
                 ignore_reco_lock=is_reco_manager,
             )
             created_se_names.append(split_res["stock_entry"])
-            _upsert_and_collect(
-                orig_row.item_code, orig_row.warehouse, source_batch, splits[0]
+            pending_labels.append(
+                (orig_row.item_code, orig_row.warehouse, source_batch, flt(splits[0]))
             )
+            touched_pairs.add((orig_row.item_code, source_batch))
             for created in split_res["created_batches"]:
-                _upsert_and_collect(
-                    orig_row.item_code,
-                    orig_row.warehouse,
-                    created["batch_no"],
-                    created["qty"],
+                pending_labels.append(
+                    (
+                        orig_row.item_code,
+                        orig_row.warehouse,
+                        created["batch_no"],
+                        flt(created["qty"]),
+                    )
                 )
+                touched_pairs.add((orig_row.item_code, created["batch_no"]))
         else:
             target_splits = splits if splits else [target_qty]
             split_res = create_package_split_repack(
@@ -1489,23 +1787,73 @@ def relabel_submitted_stock_reconciliation(
             created_se_names.append(split_res["stock_entry"])
             touched_pairs.add((orig_row.item_code, source_batch))
             for created in split_res["created_batches"]:
-                _upsert_and_collect(
-                    orig_row.item_code,
-                    orig_row.warehouse,
-                    created["batch_no"],
-                    created["qty"],
+                pending_labels.append(
+                    (
+                        orig_row.item_code,
+                        orig_row.warehouse,
+                        created["batch_no"],
+                        flt(created["qty"]),
+                    )
                 )
+                touched_pairs.add((orig_row.item_code, created["batch_no"]))
+
+    pending_std_batches = {
+        bn for _, _, bn, _ in pending_labels if bn and is_standard_kta_box_batch(bn)
+    }
+    resync_std_batches = {
+        bn for _, bn in resync_multi_batches if bn and is_standard_kta_box_batch(bn)
+    }
+    post_multi_wh_map = _load_multi_warehouse_batch_context(
+        list(pending_std_batches | resync_std_batches)
+    )
+
+    qty_overrides: dict[str, float] = {}
+    warehouse_overrides: dict[str, str] = {}
+    upserted_batch_set: set[str] = set()
+
+    for item_code, wh, batch_no, box_qty in pending_labels:
+        multi_info = post_multi_wh_map.get(batch_no) or {}
+        is_multi = bool(multi_info.get("is_multi_warehouse"))
+        db_qty = flt(multi_info.get("total_batch_qty")) if is_multi else flt(box_qty)
+        lbl_name = upsert_box_label(
+            item_code=item_code,
+            batch_no=batch_no,
+            qty=db_qty,
+            target_warehouse=wh,
+            reference_doctype="Stock Reconciliation",
+            reference_name=doc.name,
+            posting_date=doc.posting_date,
+            fallback_ref="SAYIM",
+        )
+        upserted_batch_set.add(batch_no)
+        if lbl_name is not None:
+            lbl_str = str(lbl_name)
+            if lbl_str not in label_names:
+                label_names.append(lbl_str)
+            if is_multi:
+                qty_overrides[lbl_str] = flt(box_qty)
+                if wh:
+                    warehouse_overrides[lbl_str] = wh
+
+    if resync_multi_batches:
+        _resync_remaining_batch_labels(
+            resync_multi_batches, upserted_batch_set, post_multi_wh_map
+        )
 
     if touched_pairs:
         LabelPrinter.clear_empty_labels(pairs=list(touched_pairs))
 
     queued_print_count = 0
     if cint(print_labels) == 1 and label_names:
-        print_res = enqueue_print_labels_by_names(
-            label_names,
-            source_doctype="Stock Reconciliation",
-            source_name=doc.name,
-        )
+        enqueue_kwargs = {
+            "source_doctype": "Stock Reconciliation",
+            "source_name": doc.name,
+        }
+        if qty_overrides:
+            enqueue_kwargs["qty_overrides"] = qty_overrides
+        if warehouse_overrides:
+            enqueue_kwargs["warehouse_overrides"] = warehouse_overrides
+        print_res = enqueue_print_labels_by_names(label_names, **enqueue_kwargs)
         queued_print_count = cint(print_res.get("queued"))
 
     return {
@@ -1513,6 +1861,8 @@ def relabel_submitted_stock_reconciliation(
         "stock_entries": created_se_names,
         "labels": label_names,
         "queued_print_count": queued_print_count,
+        "qty_overrides": qty_overrides,
+        "warehouse_overrides": warehouse_overrides,
     }
 
 
@@ -1647,13 +1997,16 @@ def bulk_print_draft_stock_reconciliations(
             doc_labels = [str(n) for n in (res.get("labels") or []) if n]
             label_count = len(doc_labels)
             if doc_labels:
-                ordered_print_batches.append(
-                    {
-                        "label_names": doc_labels,
-                        "source_doctype": "Stock Reconciliation",
-                        "source_name": sr_name,
-                    }
-                )
+                batch_entry = {
+                    "label_names": doc_labels,
+                    "source_doctype": "Stock Reconciliation",
+                    "source_name": sr_name,
+                }
+                if res.get("qty_overrides"):
+                    batch_entry["qty_overrides"] = res["qty_overrides"]
+                if res.get("warehouse_overrides"):
+                    batch_entry["warehouse_overrides"] = res["warehouse_overrides"]
+                ordered_print_batches.append(batch_entry)
             processed_docs.append(
                 {
                     "name": sr_name,

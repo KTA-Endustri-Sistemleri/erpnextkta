@@ -2632,3 +2632,7 @@ Uyumsuz,Ungültig
 PDA Çoklu Depo Koli Transferi (Kardeş Koli): {0} ({1} -> {2}),PDA Mehrlager-Gebindetransfer (Geschwistergebinde): {0} ({1} -> {2})
 Çoklu depo partisi: Transferde yeni kardeş koli numarası üretilip etiket basılır.,Mehrlager-Charge: Beim Transfer wird eine neue Geschwistergebindenummer erzeugt und etikettiert.
 Yeni koli etiketi yazıcıya gönderildi:,Neues Gebindeetikett an Drucker gesendet:
+Belge arka planda güncellendi. Kaydedilmemiş seçimleriniz korundu.,Dokument wurde im Hintergrund aktualisiert. Ihre nicht gespeicherten Auswahlen wurden beibehalten.
+{0} lokasyon (Toplam: {1}),{0} Standorte (Gesamt: {1})
+Kardeş Koliye Ayır,In Geschwistergebinde teilen
+Sayım sonrası kardeş koli ayrıştırma ({0}),Geschwistergebinde-Teilung nach Inventur ({0})
