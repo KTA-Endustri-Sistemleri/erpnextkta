@@ -3,6 +3,35 @@
 
 
 
+## 🚀 v4.22.3 (2026-12-31)
+
+
+
+
+
+  
+
+    
+    
+    
+
+### 🔧 Bug fixes
+
+    
+      
+      
+        
+- **stock**: refresh SR batch current_qty and add v4.22.3 batch patches
+      
+      
+    
+
+  
+
+
+---
+
+
 ## 🚀 v4.22.2 (2026-12-27)
 
 
