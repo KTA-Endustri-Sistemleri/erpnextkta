@@ -78,6 +78,7 @@ Zebra etiket basım işlemlerinde sunucu tıkanıklıklarını önlemek ve yazı
 
 Stock Reconciliation (Stok Mutabakatı) işlemlerinde binlerce satırlık veri güncellemelerinin sebep olduğu veritabanı darboğazları ve timeout sorunları için özel optimizasyon geliştirilmiştir:
 - **Toplu Sorgu Yükleme (Bulk Loading)**: Satırlar tek tek sorgulanmak yerine bellek üzerinde gruplanarak toplu şekilde veritabanından çekilir. Bu sayede veritabanı gidiş-dönüş (Round-Trip) maliyeti %90 oranında düşürülmüş ve arka plan işlem yükü minimize edilmiştir.
+- **Taslak Parti Güncel Miktar Yenileme (`StockReconciliation.validate()` / `_refresh_stale_batch_current_qty()`)**: Belge kaydedilmeden veya onaylanmadan önce, `current_serial_and_batch_bundle` içermeyen ve `use_serial_batch_fields = 1` olan partili satırların `current_qty` değeri, `get_sle_batch_warehouse_qty_map()` ile iptal edilmemiş `Stock Ledger Entry` bakiyelerinden `posting_date` / `posting_time` itibarıyla (belgenin kendi `voucher_no` kayıtları ve SLE bağlantısız bundle satırları hariç tutularak; `Opening Stock` amaçlı veya `docstatus = 2` iptal edilmiş belgeler atlanarak) toplu olarak yenilenir. Kullanıcının girdiği sayım miktarı (`qty`) ve değerleme oranı (`valuation_rate`) asla değiştirilmez; bu sayede taslak açıldıktan sonra tüketim gerçekleştiğinde onay sırasında oluşan eski taslak kaynaklı negatif stok hataları önlenir.
 
 ---
 

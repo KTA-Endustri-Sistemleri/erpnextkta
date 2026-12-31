@@ -100,6 +100,7 @@
 <p>Stock Reconciliation (Stok Mutabakatı) işlemlerinde binlerce satırlık veri güncellemelerinin sebep olduğu veritabanı darboğazları ve timeout sorunları için özel optimizasyon geliştirilmiştir:</p>
 <ul>
   <li><strong>Toplu Sorgu Yükleme (Bulk Loading)</strong>: Satırlar tek tek sorgulanmak yerine bellek üzerinde gruplanarak toplu şekilde veritabanından çekilir. Bu sayede veritabanı gidiş-dönüş (Round-Trip) maliyeti %90 oranında düşürülmüş ve arka plan işlem yükü minimize edilmiştir.</li>
+  <li><strong>Taslak Parti Güncel Miktar Yenileme (<code>StockReconciliation.validate()</code>)</strong>: Belge kaydedilmeden veya onaylanmadan önce, <code>current_serial_and_batch_bundle</code> içermeyen ve <code>use_serial_batch_fields = 1</code> olan partili satırların <code>current_qty</code> değeri, iptal edilmemiş <code>Stock Ledger Entry</code> bakiyelerinden <code>posting_date</code> / <code>posting_time</code> itibarıyla (belgenin kendi kayıtları hariç tutularak; <code>Opening Stock</code> amaçlı veya iptal edilmiş belgeler atlanarak) toplu olarak otomatik yenilenir. Kullanıcının girdiği sayım miktarı (<code>qty</code>) ve değerleme oranı (<code>valuation_rate</code>) alanlarına dokunulmaz; bu sayede taslak oluşturulduktan sonra stok tüketimi gerçekleşse bile onay sırasında eski taslak bakiyesinden kaynaklanan negatif stok hataları önlenir.</li>
 </ul>
 
 <hr />
